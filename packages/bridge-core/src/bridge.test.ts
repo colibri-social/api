@@ -1146,6 +1146,27 @@ describe("open channels", () => {
 		]);
 	});
 
+	it("hands a message over once when the AppView announces its creation twice", async () => {
+		openFrame("create", messageView({ channel: OPEN }));
+		openFrame("create", messageView({ channel: OPEN }));
+		openFrame("update", messageView({ channel: OPEN, text: "changed", facets: [] }));
+		await openBridge.idle();
+
+		expect(open.heard).toHaveLength(1);
+		expect(open.edits).toHaveLength(1);
+	});
+
+	it("hands a message over again after it was deleted or hidden", async () => {
+		openFrame("create", messageView({ channel: OPEN }));
+		deleteFrame(MEMBER, "3lkmsg0000001");
+		openFrame("create", messageView({ channel: OPEN }));
+		hiddenFrame(MEMBER, "3lkmsg0000001");
+		openFrame("create", messageView({ channel: OPEN }));
+		await openBridge.idle();
+
+		expect(open.heard).toHaveLength(3);
+	});
+
 	it("skips imported history and the messages it posted itself", async () => {
 		openFrame("create", messageView({ channel: OPEN }), { imported: true });
 		openFrame("create", messageView({ channel: OPEN, author: bridgeOwnAuthor }));

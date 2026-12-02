@@ -251,6 +251,7 @@ export class Bridge {
 	private readonly openDeleted = new BoundedSet(ECHO_CAPACITY);
 	private readonly openHidden = new BoundedSet(ECHO_CAPACITY);
 	private readonly openThreadEchoes = new BoundedSet(ECHO_CAPACITY);
+	private readonly deliveredCreates = new BoundedSet(ECHO_CAPACITY);
 	private readonly members = new ExpiringCache<MemberStanding>(
 		MEMBER_CACHE_CAPACITY,
 		MEMBER_CACHE_TTL_MS,
@@ -1431,6 +1432,12 @@ export class Bridge {
 
 		const channel = frame.channel as string;
 
+		if (this.isRepeatedCreate(frame)) {
+			this.log.debug({ channel }, "bridge.duplicateCreateSkipped");
+
+			return;
+		}
+
 		this.onOpenMessageFrame(frame);
 
 		for (const portal of this.portalsFor(channel)) {
@@ -1452,6 +1459,34 @@ export class Bridge {
 				}),
 			);
 		}
+	}
+
+	private messageFrameKey(frame: ServerFrame): string | null {
+		const message = frame.message as MessageView | undefined;
+		const subject = frame.subject as MessageRef | undefined;
+		const did = message?.author?.did ?? subject?.did;
+		const rkey = message?.rkey ?? subject?.rkey;
+
+		return did && rkey ? `${String(frame.channel)}|${did}|${rkey}` : null;
+	}
+
+	private isRepeatedCreate(frame: ServerFrame): boolean {
+		const key = this.messageFrameKey(frame);
+
+		if (!key) return false;
+
+		if (frame.event === "delete") {
+			this.deliveredCreates.take(key);
+
+			return false;
+		}
+
+		if (frame.event !== "create") return false;
+		if (this.deliveredCreates.has(key)) return true;
+
+		this.deliveredCreates.add(key);
+
+		return false;
 	}
 
 	private onReactionFrame(frame: ServerFrame): void {
@@ -1509,6 +1544,7 @@ export class Bridge {
 
 		const target = { did: subject.did, rkey: subject.rkey };
 
+		this.deliveredCreates.take(`${String(frame.space)}|${target.did}|${target.rkey}`);
 		this.onOpenLabelFrame(frame.space as string, target);
 
 		for (const portal of this.portalsFor(frame.space as string)) {
