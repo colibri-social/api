@@ -417,6 +417,8 @@ const MAX_IMAGE_BYTES: Record<CommunityImageKind, number> = {
 
 export type CommunityImageKind = "picture" | "banner";
 
+const COMMUNITY_IMAGE_KINDS: readonly CommunityImageKind[] = ["picture", "banner"];
+
 const unsupportedImage = (mimeType: string) => {
 	return new InvalidRequestError(
 		`${mimeType} is not an accepted community image type`,
@@ -480,6 +482,26 @@ const communityImageView = async (
 	};
 };
 
+const staleImageKind = (
+	record: Record<string, unknown>,
+	error: unknown,
+	written: { ref: { $link: string } } | null,
+): CommunityImageKind | null => {
+	if (!(error instanceof XrpcError)) return null;
+
+	const missing = error.missingBlob;
+
+	if (!missing || missing === written?.ref.$link) return null;
+
+	for (const kind of COMMUNITY_IMAGE_KINDS) {
+		const image = record[kind] as { ref?: { $link?: string } } | undefined;
+
+		if (image?.ref?.$link === missing) return kind;
+	}
+
+	return null;
+};
+
 const writeCommunityImage = async (
 	ctx: AppContext,
 	callerDid: string,
@@ -513,12 +535,24 @@ const writeCommunityImage = async (
 	if (blob) record[kind] = blob;
 	else delete record[kind];
 
-	try {
-		await ctx.writer.put(community, {
+	const put = (value: Record<string, unknown>) => {
+		return ctx.writer.put(community, {
 			space: spaces.profile,
 			collection: COLLECTIONS.community,
 			rkey: SELF,
-			record,
+			record: value,
+		});
+	};
+
+	try {
+		await put(record).catch((error: unknown) => {
+			const stale = staleImageKind(record, error, blob);
+
+			if (!stale) throw error;
+
+			delete record[stale];
+
+			return put(record);
 		});
 	} catch (error) {
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);

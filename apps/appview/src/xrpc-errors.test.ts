@@ -13,7 +13,7 @@ afterEach(async () => {
 });
 
 const serve = async () => {
-	const log = { error: vi.fn() };
+	const log = { error: vi.fn(), warn: vi.fn() };
 	const server = createServer(undefined, { catchall: undefined });
 	const app = server.routes;
 
@@ -27,6 +27,14 @@ const serve = async () => {
 
 	app.get("/xrpc/test.upstreamLimited", (_req, _res, next) => {
 		next(new XrpcError(429, "RateLimitExceeded", "Rate Limit Exceeded", "putRecord", 42));
+	});
+
+	app.get("/xrpc/test.upstreamSlow", (_req, _res, next) => {
+		next(new XrpcError(504, "UpstreamTimeout", "the upstream did not answer in time", "putRecord"));
+	});
+
+	app.get("/xrpc/test.blobMissing", (_req, _res, next) => {
+		next(new XrpcError(400, "InvalidRequest", "Could not find blob: bafkreiabc", "putRecord"));
 	});
 
 	app.get("/xrpc/test.retryLater", (_req, _res, next) => {
@@ -88,6 +96,27 @@ describe("respondWithError", () => {
 		expect(response.status).toBe(429);
 		expect(response.headers.get("retry-after")).toBe("42");
 		expect(await response.json()).toMatchObject({ error: "RateLimitExceeded" });
+		expect(log.error).not.toHaveBeenCalled();
+	});
+
+	it("answers an upstream timeout as 504 without reporting it", async () => {
+		const { log, request } = await serve();
+
+		const response = await request("/xrpc/test.upstreamSlow");
+
+		expect(response.status).toBe(504);
+		expect(await response.json()).toMatchObject({ error: "UpstreamTimeout" });
+		expect(log.error).not.toHaveBeenCalled();
+		expect(log.warn).toHaveBeenCalledWith({ method: "putRecord" }, "route.upstreamTimeout");
+	});
+
+	it("answers a missing upstream blob as a 400 BlobNotFound", async () => {
+		const { log, request } = await serve();
+
+		const response = await request("/xrpc/test.blobMissing");
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ error: "BlobNotFound" });
 		expect(log.error).not.toHaveBeenCalled();
 	});
 

@@ -74,7 +74,9 @@ describe("XrpcClient.stream", () => {
 		);
 
 		await expect(client.stream("com.atproto.space.getBlob")).rejects.toMatchObject({
-			name: "TimeoutError",
+			name: "XrpcError",
+			status: 504,
+			code: "UpstreamTimeout",
 		});
 	});
 
@@ -104,6 +106,24 @@ describe("XrpcClient.query", () => {
 		expect(captured.signal?.aborted).toBe(false);
 		await wait(100);
 		expect(captured.signal?.aborted).toBe(true);
+	});
+
+	it("reports a host that never answers as an upstream timeout", async () => {
+		const client = clientWith(
+			(signal) =>
+				new Promise<Response>((_resolve, reject) => {
+					signal?.addEventListener("abort", () => reject(signal.reason));
+				}),
+		);
+
+		await expect(
+			client.procedure("com.atproto.space.putRecord", { record: {} }),
+		).rejects.toMatchObject({
+			name: "XrpcError",
+			status: 504,
+			code: "UpstreamTimeout",
+			method: "com.atproto.space.putRecord",
+		});
 	});
 });
 

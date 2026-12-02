@@ -68,6 +68,7 @@ const BRIDGE_ERROR_NAMES: Record<BridgeError["failure"], string> = {
 	moderationMirrorOff: "ModerationMirrorOff",
 	backfillNotRequested: "BackfillNotRequested",
 	outsideBackfillRange: "OutsideBackfillRange",
+	blobNotFound: "BlobNotFound",
 	rateLimited: "RateLimited",
 };
 

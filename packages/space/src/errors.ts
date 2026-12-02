@@ -47,6 +47,12 @@ export class XrpcError extends Error {
 		return this.status === 404 || this.code.endsWith("NotFound");
 	}
 
+	get missingBlob(): string | null {
+		const match = /^Could not find blob: (\S+)/.exec(this.message);
+
+		return match?.[1] ?? null;
+	}
+
 	get isRepoUnavailable(): boolean {
 		return (
 			REPO_UNAVAILABLE_CODES.has(this.code) ||

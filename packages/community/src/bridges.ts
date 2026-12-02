@@ -20,6 +20,7 @@ import {
 	tidAt,
 	tryParseSpaceRef,
 	trySpaceRecordUri,
+	XrpcError,
 } from "@colibri-social/space";
 import { and, asc, desc, eq, gt, isNull, notInArray } from "drizzle-orm";
 import {
@@ -31,7 +32,7 @@ import {
 	type RoleState,
 } from "./authz.js";
 import { type CommunityLoader, toChannelState } from "./loader.js";
-import type { BlobRef, CommunityWriter } from "./writes.js";
+import type { BlobRef, CommunityWriter, RecordWrite } from "./writes.js";
 
 export type BridgeFailure =
 	| "communityNotFound"
@@ -50,6 +51,7 @@ export type BridgeFailure =
 	| "moderationMirrorOff"
 	| "backfillNotRequested"
 	| "outsideBackfillRange"
+	| "blobNotFound"
 	| "rateLimited";
 
 export class BridgeError extends Error {
@@ -305,6 +307,10 @@ class SerialQueues {
 		return next;
 	}
 }
+
+const isMissing = (error: unknown, blob: BlobRef): boolean => {
+	return error instanceof XrpcError && error.missingBlob === blob.ref.$link;
+};
 
 const isMessageSpace = (space: string): boolean => {
 	const type = spaceTypeOf(space);
@@ -613,12 +619,23 @@ export class Bridges {
 
 				if (!current || !bridged) return false;
 
-				await this.deps.writer.put(input.community, {
-					space,
-					collection,
-					rkey,
-					record: { ...current, bridged },
-				});
+				try {
+					await this.deps.writer.put(input.community, {
+						space,
+						collection,
+						rkey,
+						record: { ...current, bridged },
+					});
+				} catch (error) {
+					if (input.avatar && isMissing(error, input.avatar)) {
+						throw new BridgeError(
+							"blobNotFound",
+							"the new avatar isn't on the Space's host, upload it again",
+						);
+					}
+
+					throw error;
+				}
 
 				return true;
 			});
@@ -821,6 +838,26 @@ export class Bridges {
 		return this.deps.writer.uploadBlob(key.community, bytes, mimeType);
 	}
 
+	private async putBridged(
+		community: string,
+		write: RecordWrite,
+	): Promise<{ uri: string; rkey: string }> {
+		try {
+			return await this.deps.writer.put(community, write);
+		} catch (error) {
+			const bridged = write.record.bridged as { avatar?: BlobRef } | undefined;
+
+			if (!bridged?.avatar || !isMissing(error, bridged.avatar)) throw error;
+
+			const { avatar, ...withoutAvatar } = bridged;
+
+			return this.deps.writer.put(community, {
+				...write,
+				record: { ...write.record, bridged: withoutAvatar },
+			});
+		}
+	}
+
 	async postMessage(bridge: string, input: BridgedMessageInput): Promise<{ rkey: string }> {
 		const registration = await this.linked(bridge, input, input.channel);
 		const now = this.now().toISOString();
@@ -841,7 +878,7 @@ export class Bridges {
 		if (input.forward) record.forward = input.forward;
 
 		return this.queues.run(input.community, async () => {
-			const { rkey } = await this.deps.writer.put(input.community, {
+			const { rkey } = await this.putBridged(input.community, {
 				space: input.channel,
 				collection: COLLECTIONS.message,
 				record,
@@ -919,7 +956,7 @@ export class Bridges {
 				if (message.attachments?.length) record.attachments = message.attachments;
 				if (message.forward) record.forward = message.forward;
 
-				const { rkey } = await this.deps.writer.put(input.community, {
+				const { rkey } = await this.putBridged(input.community, {
 					space: input.channel,
 					collection: COLLECTIONS.message,
 					rkey: tidAt(message.createdAt, `${registration.id} ${message.remoteMessage}`),

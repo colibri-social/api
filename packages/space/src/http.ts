@@ -86,6 +86,14 @@ const idleTimeoutError = (method: string) => {
 	return new XrpcError(504, "UpstreamTimeout", "the upstream body stalled", method);
 };
 
+const answerTimeoutError = (method: string) => {
+	return new XrpcError(504, "UpstreamTimeout", "the upstream did not answer in time", method);
+};
+
+const isTimeout = (error: unknown): boolean => {
+	return error instanceof Error && error.name === "TimeoutError";
+};
+
 const withIdleTimeout = (
 	body: ReadableStream<Uint8Array>,
 	controller: AbortController,
@@ -306,7 +314,15 @@ export class XrpcClient {
 			});
 		};
 
-		const response = await attempt();
+		let response: Response;
+
+		try {
+			response = await attempt();
+		} catch (error) {
+			if (isTimeout(error)) throw answerTimeoutError(nsid);
+
+			throw error;
+		}
 
 		if (!response.ok) throw await parseFailure(response, nsid);
 

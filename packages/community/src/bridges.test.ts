@@ -8,6 +8,7 @@ import {
 	threadSpace,
 } from "@colibri-social/lexicons";
 import { applyChange, type ProjectionDeps } from "@colibri-social/projections";
+import { XrpcError } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { admitCommunityWrites } from "./admission.js";
@@ -33,13 +34,31 @@ let database: TestDatabase;
 let bridges: Bridges;
 let writer: CommunityWriter;
 let clock: Date;
+let missingBlobs: Set<string>;
 
 const fakeCredentials = (): CommunityCredentials => {
 	const pds = {
-		putRecord: async (_session: unknown, write: { collection: string; rkey: string }) => ({
-			uri: `at://${COMMUNITY}/${write.collection}/${write.rkey}`,
-			cid: `bafy${write.rkey}`,
-		}),
+		putRecord: async (
+			_session: unknown,
+			write: { collection: string; rkey: string; record: Record<string, unknown> },
+		) => {
+			const bridged = write.record.bridged as { avatar?: { ref: { $link: string } } } | undefined;
+			const avatar = bridged?.avatar?.ref.$link;
+
+			if (avatar && missingBlobs.has(avatar)) {
+				throw new XrpcError(
+					400,
+					"InvalidRequest",
+					`Could not find blob: ${avatar}`,
+					"com.atproto.space.putRecord",
+				);
+			}
+
+			return {
+				uri: `at://${COMMUNITY}/${write.collection}/${write.rkey}`,
+				cid: `bafy${write.rkey}`,
+			};
+		},
 		deleteRecord: async () => undefined,
 		uploadBlob: async (_session: unknown, bytes: Uint8Array, mimeType: string) => ({
 			blob: { $type: "blob", ref: { $link: "bafyblob" }, mimeType, size: bytes.byteLength },
@@ -101,6 +120,7 @@ const reactions = () => {
 beforeEach(async () => {
 	database = await openTestDatabase();
 	clock = new Date("2026-09-24T12:00:00.000Z");
+	missingBlobs = new Set();
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(clock);
 
@@ -1098,6 +1118,46 @@ describe("avatar replacement", () => {
 		await expectFailure(
 			bridges.replaceAvatar(OTHER_BRIDGE, { ...keyOf(registration), remoteId: "alice-1" }),
 			"forbidden",
+		);
+	});
+
+	it("posts without the avatar when the host lost its blob", async () => {
+		const registration = await linked();
+
+		missingBlobs.add(OLD_CID);
+
+		await bridges.postMessage(BRIDGE, {
+			...keyOf(registration),
+			channel: GENERAL,
+			author: { ...ALICE, avatar: blob(OLD_CID) },
+			text: "alice",
+		});
+
+		const [row] = await messages();
+
+		expect(row?.text).toBe("alice");
+		expect(row?.bridged).not.toHaveProperty("avatar");
+	});
+
+	it("reports a replacement avatar the host doesn't hold", async () => {
+		const registration = await linked();
+
+		await bridges.postMessage(BRIDGE, {
+			...keyOf(registration),
+			channel: GENERAL,
+			author: { ...ALICE, avatar: blob(OLD_CID) },
+			text: "alice",
+		});
+
+		missingBlobs.add(NEW_CID);
+
+		await expectFailure(
+			bridges.replaceAvatar(BRIDGE, {
+				...keyOf(registration),
+				remoteId: "alice-1",
+				avatar: blob(NEW_CID),
+			}),
+			"blobNotFound",
 		);
 	});
 });

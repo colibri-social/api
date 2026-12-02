@@ -1711,6 +1711,10 @@ export class Bridge {
 
 				this.log.debug({ registration, remoteId, updated }, "bridge.avatar.replaced");
 			} catch (error) {
+				if (error instanceof ColibriRequestError && error.error === "BlobNotFound") {
+					await this.store.removeAvatar(registration, remoteId);
+				}
+
 				this.log.warn(
 					{ registration, remoteId, error: String(error) },
 					"bridge.avatar.replaceFailed",

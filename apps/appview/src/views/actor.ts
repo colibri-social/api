@@ -139,6 +139,9 @@ export class ActorViews {
 					bsky: (bsky as Record<string, unknown>) ?? null,
 					fetchedAt: new Date().toISOString(),
 				},
+			})
+			.catch((error: unknown) => {
+				this.ctx.log.warn({ did, err: error }, "profile.cacheWriteFailed");
 			});
 
 		return { colibri, bsky };

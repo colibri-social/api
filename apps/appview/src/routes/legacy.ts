@@ -4,6 +4,7 @@ import {
 	legacyCandidates,
 	readLegacyCommunity,
 } from "@colibri-social/community";
+import { mapWithConcurrency } from "@colibri-social/identity";
 import {
 	asDid,
 	asHandleOrUndefined,
@@ -17,6 +18,8 @@ import { type MigrationRow, migrationJobs, progressOf } from "../migrations.js";
 
 type LegacyCommunityView = social.colibri.beta.community.defs.LegacyCommunityView;
 type MigratableList = social.colibri.beta.community.listMigratable.$OutputBody;
+
+const LEGACY_READ_CONCURRENCY = 8;
 
 export const legacyDeps = (ctx: AppContext) => {
 	return {
@@ -115,30 +118,25 @@ export const handleListMigratable = async (
 		).map((row) => row.did),
 	);
 
-	const communities: LegacyCommunityView[] = [];
-
-	for (const did of candidates) {
+	const viewOf = async (did: string): Promise<LegacyCommunityView | null> => {
 		const migration = migrations.get(did) ?? null;
 
-		if (migration?.state === "done") continue;
-		if (!migration && indexed.has(did)) continue;
+		if (migration?.state === "done") return null;
+		if (!migration && indexed.has(did)) return null;
 
 		const legacy = await readLegacyCommunity(deps, did, callerDid).catch(() => null);
 
-		if (!legacy) {
-			if (includeUnadministered) communities.push(unreadableView(did));
+		if (!legacy) return includeUnadministered ? unreadableView(did) : null;
+		if (legacy.ownerRepo) return null;
+		if (legacy.migratedTo && !migration) return null;
+		if (!legacy.viewerIsAdmin && !includeUnadministered) return null;
 
-			continue;
-		}
+		return legacyView(ctx, legacy, migration);
+	};
 
-		if (legacy.ownerRepo) continue;
-		if (legacy.migratedTo && !migration) continue;
-		if (!legacy.viewerIsAdmin && !includeUnadministered) continue;
+	const views = await mapWithConcurrency(candidates, LEGACY_READ_CONCURRENCY, viewOf);
 
-		communities.push(await legacyView(ctx, legacy, migration));
-	}
-
-	return { communities };
+	return { communities: views.filter((view) => view !== null) };
 };
 
 const communityNotFound = () => {
