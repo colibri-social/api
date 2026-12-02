@@ -33,7 +33,7 @@ import {
 	type RoleState,
 } from "./authz.js";
 import { type CommunityLoader, toChannelState } from "./loader.js";
-import type { BlobRef, CommunityWriter, RecordWrite } from "./writes.js";
+import type { BlobRef, CommunityWriter, RecordWrite, SpaceRecordWrite } from "./writes.js";
 
 export type BridgeFailure =
 	| "communityNotFound"
@@ -250,6 +250,14 @@ const DEFAULT_PAIRING_TTL_SECONDS = 600;
 const DEFAULT_MAX_PENDING_PAIRINGS = 10;
 const DEFAULT_RATE_LIMIT: RateLimit = { capacity: 30, refillPerSecond: 5 };
 const DEFAULT_IMPORT_RATE_LIMIT: RateLimit = { capacity: 50, refillPerSecond: 0.4 };
+const IMPORT_BATCH_SIZE = 50;
+
+const refusedBatch = (error: unknown): boolean => {
+	return (
+		error instanceof XrpcError && !error.isRateLimited && error.status >= 400 && error.status < 500
+	);
+};
+
 const DEFAULT_BLOB_RATE_LIMIT: RateLimit = { capacity: 20, refillPerSecond: 0.5 };
 const UNREFILLED_WAIT_SECONDS = 60;
 
@@ -867,6 +875,35 @@ export class Bridges {
 		return this.deps.writer.uploadBlob(key.community, bytes, mimeType);
 	}
 
+	private async importBatch(
+		community: string,
+		space: string,
+		batch: SpaceRecordWrite[],
+	): Promise<string[]> {
+		try {
+			const written = await this.deps.writer.putMany(community, space, batch);
+
+			return written.map((write) => write.rkey);
+		} catch (error) {
+			if (!refusedBatch(error)) throw error;
+		}
+
+		const rkeys: string[] = [];
+
+		for (const write of batch) {
+			const { rkey } = await this.putBridged(community, {
+				space,
+				collection: write.collection,
+				rkey: write.rkey,
+				record: write.record,
+			});
+
+			rkeys.push(rkey);
+		}
+
+		return rkeys;
+	}
+
 	private async putBridged(
 		community: string,
 		write: RecordWrite,
@@ -964,35 +1001,45 @@ export class Bridges {
 			throw new BridgeError("rateLimited", "the bridge is importing messages too quickly", wait);
 		}
 
+		const writes = input.messages.map((message) => {
+			const record: Record<string, unknown> = {
+				$type: COLLECTIONS.message,
+				text: message.text,
+				createdAt: message.createdAt,
+				bridged: {
+					...this.attribution(registration, message.author, message.remoteMessage),
+					imported: true,
+				},
+			};
+
+			if (message.facets?.length) record.facets = message.facets;
+
+			Object.assign(record, replyFields(input.channel, message.parentUri, message.parent));
+
+			if (message.attachments?.length) record.attachments = message.attachments;
+			if (message.forward) record.forward = message.forward;
+
+			return {
+				remoteMessage: message.remoteMessage,
+				collection: COLLECTIONS.message,
+				rkey: tidAt(message.createdAt, `${registration.id} ${message.remoteMessage}`),
+				record,
+			};
+		});
+
 		return this.queues.run(input.community, async () => {
 			const results: { remoteMessage: string; rkey: string }[] = [];
 
-			for (const message of input.messages) {
-				const record: Record<string, unknown> = {
-					$type: COLLECTIONS.message,
-					text: message.text,
-					createdAt: message.createdAt,
-					bridged: {
-						...this.attribution(registration, message.author, message.remoteMessage),
-						imported: true,
-					},
-				};
+			for (let start = 0; start < writes.length; start += IMPORT_BATCH_SIZE) {
+				const batch = writes.slice(start, start + IMPORT_BATCH_SIZE);
+				const written = await this.importBatch(input.community, input.channel, batch);
 
-				if (message.facets?.length) record.facets = message.facets;
-
-				Object.assign(record, replyFields(input.channel, message.parentUri, message.parent));
-
-				if (message.attachments?.length) record.attachments = message.attachments;
-				if (message.forward) record.forward = message.forward;
-
-				const { rkey } = await this.putBridged(input.community, {
-					space: input.channel,
-					collection: COLLECTIONS.message,
-					rkey: tidAt(message.createdAt, `${registration.id} ${message.remoteMessage}`),
-					record,
-				});
-
-				results.push({ remoteMessage: message.remoteMessage, rkey });
+				for (const [index, write] of batch.entries()) {
+					results.push({
+						remoteMessage: write.remoteMessage,
+						rkey: written[index] ?? write.rkey,
+					});
+				}
 			}
 
 			return results;

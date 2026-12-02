@@ -36,6 +36,22 @@ let bridges: Bridges;
 let writer: CommunityWriter;
 let clock: Date;
 let missingBlobs: Set<string>;
+let stored: Set<string>;
+let pdsCalls: string[];
+
+const missingAvatar = (record: Record<string, unknown>): string | undefined => {
+	const bridged = record.bridged as { avatar?: { ref: { $link: string } } } | undefined;
+	const avatar = bridged?.avatar?.ref.$link;
+
+	return avatar && missingBlobs.has(avatar) ? avatar : undefined;
+};
+
+type FakeWrite = {
+	$type: string;
+	collection: string;
+	rkey: string;
+	value: Record<string, unknown>;
+};
 
 const fakeCredentials = (): CommunityCredentials => {
 	const pds = {
@@ -43,10 +59,11 @@ const fakeCredentials = (): CommunityCredentials => {
 			_session: unknown,
 			write: { collection: string; rkey: string; record: Record<string, unknown> },
 		) => {
-			const bridged = write.record.bridged as { avatar?: { ref: { $link: string } } } | undefined;
-			const avatar = bridged?.avatar?.ref.$link;
+			pdsCalls.push("putRecord");
 
-			if (avatar && missingBlobs.has(avatar)) {
+			const avatar = missingAvatar(write.record);
+
+			if (avatar) {
 				throw new XrpcError(
 					400,
 					"InvalidRequest",
@@ -55,10 +72,38 @@ const fakeCredentials = (): CommunityCredentials => {
 				);
 			}
 
+			stored.add(`${write.collection} ${write.rkey}`);
+
 			return {
 				uri: `at://${COMMUNITY}/${write.collection}/${write.rkey}`,
 				cid: `bafy${write.rkey}`,
 			};
+		},
+		applyWrites: async (_session: unknown, params: { writes: FakeWrite[] }) => {
+			pdsCalls.push("applyWrites");
+
+			for (const write of params.writes) {
+				const avatar = missingAvatar(write.value);
+				const key = `${write.collection} ${write.rkey}`;
+				const creates = write.$type === "com.atproto.space.applyWrites#create";
+
+				if (avatar || (creates && stored.has(key))) {
+					throw new XrpcError(
+						400,
+						"InvalidRequest",
+						avatar ? `Could not find blob: ${avatar}` : `Record already exists: ${key}`,
+						"com.atproto.space.applyWrites",
+					);
+				}
+			}
+
+			for (const write of params.writes) stored.add(`${write.collection} ${write.rkey}`);
+
+			return params.writes.map((write) => ({
+				$type: write.$type.replace(/#(create|update)$/, "#$1Result"),
+				uri: `at://${COMMUNITY}/${write.collection}/${write.rkey}`,
+				cid: `bafy${write.rkey}`,
+			}));
 		},
 		deleteRecord: async () => undefined,
 		uploadBlob: async (_session: unknown, bytes: Uint8Array, mimeType: string) => ({
@@ -122,6 +167,8 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 	clock = new Date("2026-09-24T12:00:00.000Z");
 	missingBlobs = new Set();
+	stored = new Set();
+	pdsCalls = [];
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(clock);
 
@@ -1378,6 +1425,83 @@ describe("history import", () => {
 
 		expect(again?.rkey).toBe(first?.rkey);
 		expect(await messages()).toHaveLength(1);
+	});
+
+	it("writes a whole import request to the host in one commit", async () => {
+		const registration = await requested();
+
+		pdsCalls.length = 0;
+
+		await bridges.importMessages(BRIDGE, {
+			...keyOf(registration),
+			channel: GENERAL,
+			messages: [
+				earlier("old-1", "2026-09-05T08:00:00.000Z"),
+				earlier("old-2", "2026-09-06T08:00:00.000Z"),
+				earlier("old-3", "2026-09-07T08:00:00.000Z"),
+			],
+		});
+
+		expect(pdsCalls).toEqual(["applyWrites"]);
+		expect(await messages()).toHaveLength(3);
+	});
+
+	it("updates messages it already imported instead of creating them again", async () => {
+		const registration = await requested();
+
+		pdsCalls.length = 0;
+
+		const input = {
+			...keyOf(registration),
+			channel: GENERAL,
+			messages: [earlier("old-1", "2020-01-01T00:00:00.000Z")],
+		};
+
+		await bridges.importMessages(BRIDGE, input);
+		await bridges.importMessages(BRIDGE, input);
+
+		expect(pdsCalls).toEqual(["applyWrites", "applyWrites"]);
+	});
+
+	it("falls back to one write per message when the host refuses the batch", async () => {
+		const lost = "bafkreif62j6x5eug3jub6ympnpsoqzzz5wrqnvxzrna4c4watqfkdxms4e";
+
+		missingBlobs.add(lost);
+
+		const registration = await requested();
+
+		pdsCalls.length = 0;
+
+		await bridges.importMessages(BRIDGE, {
+			...keyOf(registration),
+			channel: GENERAL,
+			messages: [
+				{
+					...earlier("old-1", "2026-09-05T08:00:00.000Z"),
+					author: {
+						...ALICE,
+						avatar: {
+							$type: "blob" as const,
+							ref: { $link: lost },
+							mimeType: "image/png",
+							size: 1,
+						},
+					},
+				},
+				earlier("old-2", "2026-09-06T08:00:00.000Z"),
+			],
+		});
+
+		expect(pdsCalls[0]).toBe("applyWrites");
+		expect(pdsCalls.slice(1).every((call) => call === "putRecord")).toBe(true);
+
+		const rows = await messages();
+
+		expect(rows).toHaveLength(2);
+
+		expect(rows.find((row) => row.bridged?.remoteMessage === "old-1")?.bridged).not.toHaveProperty(
+			"avatar",
+		);
 	});
 
 	it("refuses an import no admin asked for", async () => {

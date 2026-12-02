@@ -1430,6 +1430,201 @@ describe("pausing the engine", () => {
 	});
 });
 
+describe("idle spaces", () => {
+	const idle = { idleAfterMs: 60_000, idleSweepIntervalMs: 600_000 };
+	const start = new Date("2026-08-23T00:00:00.000Z").getTime();
+
+	it("lets the registration of a space without writes lapse", async () => {
+		vi.useFakeTimers();
+
+		let clock = start;
+		const events: string[] = [];
+
+		const { engine, credentials } = engineFor([], async () => undefined, {
+			now: () => new Date(clock),
+			engine: {
+				idle,
+				registrationRenewMarginMs: 60_000,
+				log: (event) => void events.push(event),
+			},
+		});
+
+		credentials.reauthorize.mockImplementation(async () => ({
+			expiresAt: new Date(clock + 120_000),
+		}));
+
+		engine.notifyWrite(SPACE, ALICE);
+		await engine.start();
+		expect(credentials.reauthorize).toHaveBeenCalledTimes(1);
+
+		clock = start + 70_000;
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		expect(credentials.reauthorize).toHaveBeenCalledTimes(1);
+		expect(engine.isIdle(SPACE)).toBe(true);
+		await engine.stop();
+		vi.useRealTimers();
+	});
+
+	it("renews again once a write arrives, without reporting a lapse", async () => {
+		vi.useFakeTimers();
+
+		let clock = start;
+		const events: string[] = [];
+
+		const { engine, credentials } = engineFor([], async () => undefined, {
+			now: () => new Date(clock),
+			engine: {
+				idle,
+				registrationRenewMarginMs: 60_000,
+				log: (event) => void events.push(event),
+			},
+		});
+
+		credentials.reauthorize.mockImplementation(async () => ({
+			expiresAt: new Date(clock + 120_000),
+		}));
+
+		engine.notifyWrite(SPACE, ALICE);
+		await engine.start();
+
+		clock = start + 70_000;
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		clock = start + 130_000;
+		engine.notifyWrite(SPACE, ALICE);
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		expect(credentials.reauthorize).toHaveBeenCalledTimes(2);
+		expect(events).not.toContain("registration.lapsed");
+		await engine.stop();
+		vi.useRealTimers();
+	});
+
+	it("keeps renewing while writes keep arriving", async () => {
+		vi.useFakeTimers();
+
+		let clock = start;
+
+		const { engine, credentials } = engineFor([], async () => undefined, {
+			now: () => new Date(clock),
+			engine: { idle, registrationRenewMarginMs: 60_000 },
+		});
+
+		credentials.reauthorize.mockImplementation(async () => ({
+			expiresAt: new Date(clock + 120_000),
+		}));
+
+		engine.notifyWrite(SPACE, ALICE);
+		await engine.start();
+
+		clock = start + 50_000;
+		engine.notifyWrite(SPACE, ALICE);
+
+		clock = start + 70_000;
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		expect(credentials.reauthorize).toHaveBeenCalledTimes(2);
+		await engine.stop();
+		vi.useRealTimers();
+	});
+
+	it("sweeps an idle space once per idle sweep interval", async () => {
+		let clock = start;
+
+		const { engine, spaceClient } = engineFor([], async () => undefined, {
+			now: () => new Date(clock),
+			engine: { idle },
+		});
+
+		await engine.sweep();
+
+		clock += 600_000;
+		await engine.sweep();
+
+		const swept = spaceClient.allWriters.mock.calls.length;
+
+		clock += 300_000;
+		await engine.sweep();
+
+		expect(spaceClient.allWriters).toHaveBeenCalledTimes(swept);
+
+		clock += 300_000;
+		await engine.sweep();
+
+		expect(spaceClient.allWriters).toHaveBeenCalledTimes(swept + 1);
+	});
+
+	it("sweeps an active space on every pass", async () => {
+		const { engine, spaceClient } = engineFor([], async () => undefined, {
+			engine: { idle },
+		});
+
+		engine.notifyWrite(SPACE, ALICE);
+		await engine.sweep();
+		await engine.sweep();
+
+		expect(spaceClient.allWriters).toHaveBeenCalledTimes(2);
+	});
+
+	it("does not count its own sweep as activity", async () => {
+		const { engine } = engineFor([{ did: ALICE, rev: "3b" }], async () => undefined, {
+			engine: { idle },
+		});
+
+		await engine.sweepSpace(SPACE);
+		await engine.drain();
+
+		expect(engine.isIdle(SPACE)).toBe(true);
+	});
+
+	it("sweeps from stored cursors when an expiry notice arrives without a checkpoint", async () => {
+		const { engine, spaceClient, credentials } = engineFor(
+			[{ did: ALICE, rev: "3b", spaceRev: "3s1" }],
+			async () => advanced("3b"),
+			{ engine: { idle } },
+		);
+
+		await engine.renewLapsedRegistration(SPACE, "3s1");
+		await engine.drain();
+
+		expect(credentials.reauthorize).toHaveBeenCalledTimes(1);
+		expect(spaceClient.allWriters).toHaveBeenLastCalledWith(SPACE);
+		expect(engine.isIdle(SPACE)).toBe(false);
+	});
+
+	it("treats spaces registered within the idle sweep interval as active after a restart", async () => {
+		const other = "at:space/did:plc:community/social.colibri.beta.channel.text/3lkold";
+		const clock = start;
+
+		const { engine } = engineFor([], async () => undefined, {
+			now: () => new Date(clock),
+			engine: {
+				idle,
+				store: {
+					...store(),
+					listRegistrations: async () => [
+						{ space: SPACE, expiresAt: new Date(clock - 60_000) },
+						{ space: other, expiresAt: new Date(clock - 3_600_000) },
+					],
+				},
+			},
+		});
+
+		await engine.start();
+
+		expect(engine.isIdle(SPACE)).toBe(false);
+		expect(engine.isIdle(other)).toBe(true);
+		await engine.stop();
+	});
+
+	it("never calls a space idle without a policy", () => {
+		const { engine } = engineFor([], async () => undefined);
+
+		expect(engine.isIdle(SPACE)).toBe(false);
+	});
+});
+
 describe("repo failure backoff", () => {
 	it("backs off up to the configured maximum", async () => {
 		const now = new Date("2026-08-23T00:00:00.000Z");

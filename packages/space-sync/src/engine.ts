@@ -90,6 +90,11 @@ export type SpaceRevHint = {
 	prevSpaceRev?: string;
 };
 
+export type IdlePolicy = {
+	idleAfterMs: number;
+	idleSweepIntervalMs: number;
+};
+
 export type SyncEngineOptions = {
 	client: SpaceClient;
 	credentials: SpaceCredentials;
@@ -103,6 +108,7 @@ export type SyncEngineOptions = {
 	maxRepoBytes?: number;
 	registrationRenewMarginMs?: number;
 	canRenew?: (space: string) => Promise<boolean>;
+	idle?: IdlePolicy;
 	maxChaseAttempts?: number;
 	chaseDelaysMs?: readonly number[];
 	workerThreads?: number;
@@ -149,6 +155,16 @@ const backoffFor = (failures: number, maxMs: number) => {
 	return Math.min(maxMs, 2 ** Math.min(failures, 30) * 1000);
 };
 
+const spreadFraction = (key: string): number => {
+	let hash = 0;
+
+	for (let index = 0; index < key.length; index++) {
+		hash = (hash * 31 + key.charCodeAt(index)) >>> 0;
+	}
+
+	return hash / 0x1_0000_0000;
+};
+
 const laterRev = (a: string | null, b: string | null): string | null => {
 	if (!a) return b;
 	if (!b) return a;
@@ -172,6 +188,7 @@ type RegistrationState = {
 	retryAt: Date | null;
 	failures: number;
 	dormant: boolean;
+	released: boolean;
 };
 
 const isMissingDelegation = (error: unknown): boolean => {
@@ -197,6 +214,8 @@ export class SpaceSyncEngine {
 	private readonly catchingUp = new Set<string>();
 	private readonly registrations = new Map<string, RegistrationState>();
 	private readonly parkedHosts = new Set<string>();
+	private readonly activeAt = new Map<string, number>();
+	private readonly sweptAt = new Map<string, number>();
 	private readonly now: () => Date;
 	private sweepTimer: NodeJS.Timeout | null = null;
 	private registrationTimer: NodeJS.Timeout | null = null;
@@ -319,6 +338,7 @@ export class SpaceSyncEngine {
 	}
 
 	notifyWrite(space: string, author: string, hint: NotifyWriteHint = {}): void {
+		if ((hint.trigger ?? "notify") !== "sweep") this.markActive(space);
 		if (hint.spaceRev) this.trackSpaceRev(space, hint.spaceRev, hint.prevSpaceRev);
 
 		const key = encodeKey(space, author);
@@ -361,13 +381,50 @@ export class SpaceSyncEngine {
 	}
 
 	async renewLapsedRegistration(space: string, spaceRev: string): Promise<void> {
+		this.markActive(space);
 		await this.register(space, this.trackSpace(space));
 
 		const checkpoint = this.spaceRevs.get(space);
 
-		if (checkpoint !== undefined && spaceRev <= checkpoint) return;
+		if (checkpoint === undefined) {
+			await this.sweepSpace(space);
+
+			return;
+		}
+
+		if (spaceRev <= checkpoint) return;
 
 		await this.catchUp(space);
+	}
+
+	isIdle(space: string): boolean {
+		const policy = this.options.idle;
+
+		if (!policy) return false;
+
+		const activeAt = this.activeAt.get(space);
+
+		return activeAt === undefined || this.now().getTime() - activeAt >= policy.idleAfterMs;
+	}
+
+	private markActive(space: string): void {
+		if (this.options.idle) this.activeAt.set(space, this.now().getTime());
+	}
+
+	private idleSweepDue(space: string): boolean {
+		const policy = this.options.idle;
+
+		if (!policy || !this.isIdle(space)) return true;
+
+		const now = this.now().getTime();
+		let sweptAt = this.sweptAt.get(space);
+
+		if (sweptAt === undefined) {
+			sweptAt = now - spreadFraction(space) * policy.idleSweepIntervalMs;
+			this.sweptAt.set(space, sweptAt);
+		}
+
+		return now - sweptAt >= policy.idleSweepIntervalMs;
 	}
 
 	private async removeRepo(space: string, author: string): Promise<void> {
@@ -477,6 +534,7 @@ export class SpaceSyncEngine {
 			for (const space of spaces) {
 				if (this.paused) break;
 				if (this.registrations.get(space.uri)?.dormant) continue;
+				if (!this.idleSweepDue(space.uri)) continue;
 
 				if (!(await this.sweepEligible(space.uri))) {
 					this.log("sweep.idle", { space: space.uri }, "debug");
@@ -498,6 +556,8 @@ export class SpaceSyncEngine {
 	}
 
 	async sweepSpace(space: string): Promise<void> {
+		this.sweptAt.set(space, this.now().getTime());
+
 		if (!(await this.ensureRegistered(space))) return;
 
 		const cursors = new Map<string, RepoCursor>();
@@ -711,6 +771,8 @@ export class SpaceSyncEngine {
 			return [];
 		});
 
+		const recent = this.now().getTime() - (this.options.idle?.idleSweepIntervalMs ?? 0);
+
 		for (const row of rows) {
 			this.registrations.set(row.space, {
 				expiresAt: row.expiresAt,
@@ -718,7 +780,10 @@ export class SpaceSyncEngine {
 				retryAt: null,
 				failures: 0,
 				dormant: !(await this.renewable(row.space)),
+				released: false,
 			});
+
+			if (row.expiresAt.getTime() > recent) this.markActive(row.space);
 		}
 	}
 
@@ -746,6 +811,7 @@ export class SpaceSyncEngine {
 			retryAt: null,
 			failures: 0,
 			dormant: false,
+			released: false,
 		};
 
 		this.registrations.set(space, fresh);
@@ -786,6 +852,12 @@ export class SpaceSyncEngine {
 			for (const [space, state] of this.registrations) {
 				if (this.paused) break;
 				if (!this.registrationDue(state, now)) continue;
+
+				if (this.isIdle(space)) {
+					state.released = true;
+
+					continue;
+				}
 
 				await this.register(space, state).catch((error: unknown) =>
 					this.log("registration.renewFailed", { space, error }),
@@ -833,7 +905,7 @@ export class SpaceSyncEngine {
 	private async register(space: string, state: RegistrationState): Promise<void> {
 		const now = this.now();
 
-		if (state.expiresAt && state.expiresAt <= now) {
+		if (state.expiresAt && state.expiresAt <= now && !state.released) {
 			this.log("registration.lapsed", {
 				space,
 				downMs: now.getTime() - state.expiresAt.getTime(),
@@ -848,6 +920,7 @@ export class SpaceSyncEngine {
 			state.retryAt = null;
 			state.failures = 0;
 			state.dormant = false;
+			state.released = false;
 
 			await this.options.store
 				.saveRegistration?.({ space, expiresAt })
@@ -891,6 +964,8 @@ export class SpaceSyncEngine {
 	private async dropSpace(space: string): Promise<void> {
 		this.registrations.delete(space);
 		this.spaceRevs.delete(space);
+		this.activeAt.delete(space);
+		this.sweptAt.delete(space);
 
 		for (const key of [...this.targets.keys()]) {
 			if (decodeKey(key).space === space) this.targets.delete(key);

@@ -62,3 +62,51 @@ describe("CommunityWriter rate limits", () => {
 		expect(pds.uploadBlob).toHaveBeenCalledTimes(2);
 	});
 });
+
+describe("CommunityWriter.putMany", () => {
+	const SPACE =
+		"at:space/did:plc:communityxxxxxxxxxxxxxxxxxxx/social.colibri.beta.channel.text/3lk";
+
+	const write = (rkey: string) => {
+		return {
+			collection: "social.colibri.beta.message",
+			rkey,
+			record: { text: rkey },
+		};
+	};
+
+	it("sends every write in one applyWrites call", async () => {
+		const pds = {
+			applyWrites: vi.fn(async (_session: unknown, params: { writes: { rkey: string }[] }) =>
+				params.writes.map((entry) => ({
+					$type: "com.atproto.space.applyWrites#createResult",
+					uri: `at://${COMMUNITY}/x/${entry.rkey}`,
+					cid: `bafy${entry.rkey}`,
+				})),
+			),
+		};
+
+		const writer = writerFor(pds, { now: 0 });
+		const written = await writer.putMany(COMMUNITY, SPACE, [write("a"), write("b")]);
+
+		expect(pds.applyWrites).toHaveBeenCalledOnce();
+		expect(written.map((entry) => entry.rkey)).toEqual(["a", "b"]);
+	});
+
+	it("fails when the host leaves a write out of its answer", async () => {
+		const pds = { applyWrites: vi.fn(async () => []) };
+		const writer = writerFor(pds, { now: 0 });
+
+		await expect(writer.putMany(COMMUNITY, SPACE, [write("a")])).rejects.toMatchObject({
+			status: 502,
+		});
+	});
+
+	it("skips the host for an empty batch", async () => {
+		const pds = { applyWrites: vi.fn() };
+		const writer = writerFor(pds, { now: 0 });
+
+		expect(await writer.putMany(COMMUNITY, SPACE, [])).toEqual([]);
+		expect(pds.applyWrites).not.toHaveBeenCalled();
+	});
+});

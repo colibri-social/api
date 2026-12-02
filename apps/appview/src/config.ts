@@ -186,6 +186,10 @@ export const configSchema = z.object({
 	WRITE_QUEUE_SECONDS: z.coerce.number().int().nonnegative().default(90),
 
 	PDS_URL: z.url(),
+	PDS_LOCAL_URL: z
+		.url()
+		.optional()
+		.or(z.literal("").transform(() => undefined)),
 	HOST_OAUTH_PRIVATE_KEY: optionalString,
 	HOST_OAUTH_KEY_ID: z.string().trim().min(1).default("host-oauth-1"),
 	HOST_OAUTH_RETURN_URL: z
@@ -215,6 +219,16 @@ export const configSchema = z.object({
 		.default(64 * 1024 * 1024),
 	SYNC_WORKER_THREADS: z.coerce.number().int().nonnegative().default(0),
 	SYNC_SWEEP_SECONDS: z.coerce.number().int().positive().default(300),
+	SYNC_IDLE_AFTER_SECONDS: z.coerce
+		.number()
+		.int()
+		.nonnegative()
+		.default(30 * 60),
+	SYNC_IDLE_SWEEP_SECONDS: z.coerce
+		.number()
+		.int()
+		.positive()
+		.default(60 * 60),
 	THREAD_IDLE_SECONDS: z.coerce
 		.number()
 		.int()

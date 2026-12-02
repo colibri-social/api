@@ -78,6 +78,31 @@ export type WriteResult = {
 	cid: string;
 };
 
+export type SpaceWrite =
+	| {
+			$type: "com.atproto.space.applyWrites#create";
+			collection: string;
+			rkey?: string;
+			value: Record<string, unknown>;
+	  }
+	| {
+			$type: "com.atproto.space.applyWrites#update";
+			collection: string;
+			rkey: string;
+			value: Record<string, unknown>;
+	  }
+	| {
+			$type: "com.atproto.space.applyWrites#delete";
+			collection: string;
+			rkey: string;
+	  };
+
+export type SpaceWriteResult = {
+	$type: string;
+	uri?: string;
+	cid?: string;
+};
+
 export type PdsClientOptions = {
 	service: string;
 	fetch?: typeof globalThis.fetch;
@@ -168,14 +193,16 @@ export class PdsClient {
 
 	applyWrites(
 		session: HostSession,
-		params: { space: SpaceRefString; writes: unknown[] },
-	): Promise<void> {
+		params: { space: SpaceRefString; writes: SpaceWrite[] },
+	): Promise<SpaceWriteResult[]> {
 		return session.run(async (auth) => {
-			await this.xrpc.procedure(
+			const output = await this.xrpc.procedure<{ results?: SpaceWriteResult[] }>(
 				"com.atproto.space.applyWrites",
 				{ ...params, repo: session.did },
 				auth,
 			);
+
+			return output.results ?? [];
 		});
 	}
 

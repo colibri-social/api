@@ -16,6 +16,20 @@ Keeps a local, up-to-date copy of an atproto permissioned space.
   the writer set with each repo's revision. Anything ahead of our cursor is
   enqueued, and anything removed or missing is dropped
 
+## Idle spaces
+
+With the `idle` option, a space that has had no write for `idleAfterMs` stops
+renewing its registration and is swept once every `idleSweepIntervalMs`. Its own
+sweeps don't count as writes. The space host keeps a lapsed registration and
+sends a `registrationExpired` notice on the first write after the lapse.
+`renewLapsedRegistration(space, spaceRev)` re-registers the space, marks it
+active and catches up, with a full sweep when the engine holds no space revision
+for it yet.
+
+On start, a space whose stored registration expired less than
+`idleSweepIntervalMs` ago counts as active. The first idle sweep of every other
+space lands at a fixed offset within the interval, so the spaces spread out.
+
 ## Fail handling
 
 A repo that fails records `consecutiveFailures` and a `retryAfter`, backing off

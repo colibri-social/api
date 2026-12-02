@@ -2,7 +2,7 @@ import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { communitySpaces } from "@colibri-social/lexicons";
 import { applyChange, type ProjectionDeps } from "@colibri-social/projections";
 import { nextTid, type PdsClient, XrpcError } from "@colibri-social/space";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { CommunityCredentials } from "./credentials.js";
 
 export type WriteDeps = {
@@ -26,6 +26,12 @@ export type RecordWrite = {
 	space: string;
 	collection: string;
 	rkey?: string;
+	record: Record<string, unknown>;
+};
+
+export type SpaceRecordWrite = {
+	collection: string;
+	rkey: string;
 	record: Record<string, unknown>;
 };
 
@@ -132,6 +138,49 @@ export class CommunityWriter {
 		return { uri: result.uri, rkey };
 	}
 
+	async putMany(
+		community: string,
+		space: string,
+		writes: SpaceRecordWrite[],
+	): Promise<{ uri: string; rkey: string }[]> {
+		if (writes.length === 0) return [];
+
+		const existing = await this.existingRkeys(community, space, writes);
+
+		const operations = writes.map((write) => ({
+			$type: existing.has(`${write.collection} ${write.rkey}`)
+				? ("com.atproto.space.applyWrites#update" as const)
+				: ("com.atproto.space.applyWrites#create" as const),
+			collection: write.collection,
+			rkey: write.rkey,
+			value: write.record,
+		}));
+
+		const results = await this.upstream(community, "applyWrites", ({ pds, session }) => {
+			return pds.applyWrites(session, { space, writes: operations });
+		});
+
+		const written: { uri: string; rkey: string }[] = [];
+
+		for (const [index, write] of writes.entries()) {
+			const result = results[index];
+
+			if (!result?.uri || !result.cid) {
+				throw new XrpcError(
+					502,
+					"UpstreamFailure",
+					"the community's host left a write out of its answer",
+					"applyWrites",
+				);
+			}
+
+			await this.mirrorPut(community, { ...write, space }, result.cid);
+			written.push({ uri: result.uri, rkey: write.rkey });
+		}
+
+		return written;
+	}
+
 	async remove(
 		community: string,
 		params: { space: string; collection: string; rkey: string },
@@ -174,6 +223,35 @@ export class CommunityWriter {
 		await this.upstream(community, "deleteSpace", ({ pds, session }) => {
 			return pds.deleteSpace(session, space);
 		});
+	}
+
+	private async existingRkeys(
+		community: string,
+		space: string,
+		writes: SpaceRecordWrite[],
+	): Promise<Set<string>> {
+		const mirror = this.deps.mirror;
+
+		if (!mirror) return new Set();
+
+		const rows = await mirror.db
+			.select({
+				collection: mirror.tables.records.collection,
+				rkey: mirror.tables.records.rkey,
+			})
+			.from(mirror.tables.records)
+			.where(
+				and(
+					eq(mirror.tables.records.space, space),
+					eq(mirror.tables.records.author, community),
+					inArray(
+						mirror.tables.records.rkey,
+						writes.map((write) => write.rkey),
+					),
+				),
+			);
+
+		return new Set(rows.map((row) => `${row.collection} ${row.rkey}`));
 	}
 
 	private async mirrorPut(

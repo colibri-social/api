@@ -65,6 +65,7 @@ import {
 	PREVIEW_CACHE_MAX_ENTRIES,
 	PREVIEW_CACHE_TTL_MS,
 } from "./link-embeds.js";
+import { localRouteFetch } from "./local-route.js";
 import { migrateUnderLock, waitForMigrations } from "./locks.js";
 import { createLogger, type Logger } from "./logger.js";
 import { polyfillBlobIndex, polyfillBlobSource, polyfillBucket } from "./polyfill/blobs.js";
@@ -141,7 +142,20 @@ export const createContext = async (config: Config) => {
 		resolver: identity,
 	});
 
-	const pds = new PdsClient({ service: config.PDS_URL });
+	const pdsFetch = config.PDS_LOCAL_URL
+		? localRouteFetch({
+				publicUrl: config.PDS_URL,
+				localUrl: config.PDS_LOCAL_URL,
+				onFallback: (error) => log.warn({ err: error }, "pds.localUnreachable"),
+			})
+		: undefined;
+
+	const pdsFetchOption = pdsFetch ? { fetch: pdsFetch } : {};
+
+	const pds = new PdsClient({
+		service: config.PDS_URL,
+		...pdsFetchOption,
+	});
 
 	const admin = config.PDS_ADMIN_PASSWORD
 		? new PdsAdmin(pds.xrpc, { password: config.PDS_ADMIN_PASSWORD })
@@ -203,12 +217,14 @@ export const createContext = async (config: Config) => {
 			token: await notifyTokens.tokenFor(space),
 		}),
 		renewBeforeSeconds: 120,
+		...pdsFetchOption,
 	});
 
 	const spaceClient = new SpaceClient({
 		hosts,
 		credentials: spaceCredentials,
 		kemKeys: identity,
+		...pdsFetchOption,
 	});
 
 	const loader = new CommunityLoader({
@@ -269,6 +285,14 @@ export const createContext = async (config: Config) => {
 		maxRepoBytes: config.SYNC_MAX_CAR_BYTES,
 		workerThreads: config.SYNC_WORKER_THREADS,
 		sweepIntervalMs: config.SYNC_SWEEP_SECONDS * 1000,
+		...(config.SYNC_IDLE_AFTER_SECONDS > 0
+			? {
+					idle: {
+						idleAfterMs: config.SYNC_IDLE_AFTER_SECONDS * 1000,
+						idleSweepIntervalMs: config.SYNC_IDLE_SWEEP_SECONDS * 1000,
+					},
+				}
+			: {}),
 		log: (event, detail, level = "warn") => log[level](detail, event),
 	});
 
