@@ -40,6 +40,7 @@ import {
 	type PartialMessageReaction,
 	Partials,
 	PermissionFlagsBits,
+	RESTEvents,
 	RESTJSONErrorCodes,
 	SnowflakeUtil,
 	type TextChannel,
@@ -175,6 +176,19 @@ export class DiscordConnector
 		this.client.on(Events.Error, (error) =>
 			context.log.error({ error: error.message }, "discord.client.error"),
 		);
+
+		this.client.rest.on(RESTEvents.RateLimited, (limit) => {
+			const fields = {
+				route: limit.route,
+				method: limit.method,
+				scope: limit.scope,
+				global: limit.global,
+				retryAfterMs: limit.retryAfter,
+			};
+
+			if (limit.global) context.log.warn(fields, "discord.rateLimited");
+			else context.log.info(fields, "discord.rateLimited");
+		});
 
 		this.client.on(Events.GuildCreate, (guild) => this.roomsChanged(guild.id));
 

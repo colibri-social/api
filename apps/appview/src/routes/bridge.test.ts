@@ -15,6 +15,7 @@ import { IdentityResolver } from "@colibri-social/identity";
 import { communitySpaces } from "@colibri-social/lexicons";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "../context.js";
+import { RetryLaterError } from "../xrpc-errors.js";
 import {
 	bridgeFailureToXrpc,
 	handleInstallBridge,
@@ -37,6 +38,13 @@ describe("bridgeFailureToXrpc", () => {
 
 		expect((error as XRPCError).customErrorName).toBe("RateLimited");
 		expect((error as XRPCError).statusCode).toBe(429);
+	});
+
+	it("keeps the retry hint of a rate limit", () => {
+		const error = bridgeFailureToXrpc(new BridgeError("rateLimited", "slow down", 12));
+
+		expect(error).toBeInstanceOf(RetryLaterError);
+		expect((error as RetryLaterError).retryAfterSeconds).toBe(12);
 	});
 
 	it("reports unusable community credentials", () => {

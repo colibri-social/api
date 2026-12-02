@@ -37,6 +37,19 @@ export const frameKind = (frame: ServerFrame): string | null => {
 	return frame.$type.startsWith(FRAME_PREFIX) ? frame.$type.slice(FRAME_PREFIX.length) : null;
 };
 
+const repeatKey = (frame: ServerFrame, kind: string | null, raw: string): string => {
+	if (kind !== "messageEvent" || frame.event === "update") return raw;
+
+	const message = frame.message as { author?: { did?: string }; rkey?: string } | undefined;
+	const subject = frame.subject as { did?: string; rkey?: string } | undefined;
+	const did = message?.author?.did ?? subject?.did;
+	const rkey = message?.rkey ?? subject?.rkey;
+
+	if (!did || !rkey) return raw;
+
+	return `message|${String(frame.event)}|${String(frame.channel)}|${did}|${rkey}`;
+};
+
 const originOf = (url: string): string => {
 	return new URL(url).origin;
 };
@@ -238,7 +251,7 @@ export class EventStream {
 			return;
 		}
 
-		if (this.isRepeat(raw)) return;
+		if (this.isRepeat(repeatKey(parsed, kind, raw))) return;
 
 		this.options.onFrame(parsed);
 	}
@@ -251,16 +264,16 @@ export class EventStream {
 		if (link === this.active) this.options.client.setWriteMode(link.mode);
 	}
 
-	private isRepeat(raw: string): boolean {
+	private isRepeat(key: string): boolean {
 		if (!this.retiring) {
 			this.recent.clear();
 
 			return false;
 		}
 
-		if (this.recent.has(raw)) return true;
+		if (this.recent.has(key)) return true;
 
-		this.recent.add(raw);
+		this.recent.add(key);
 
 		if (this.recent.size > RECENT_LIMIT) {
 			const [oldest] = this.recent;

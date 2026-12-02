@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ColibriClient } from "./client.js";
+import { ColibriClient, ColibriRequestError, retryAfterSecondsOf } from "./client.js";
 
 const readOnly = () => {
 	return Response.json(
@@ -180,5 +180,60 @@ describe("ColibriClient reads", () => {
 		expect(url.pathname).toBe("/xrpc/social.colibri.beta.bridge.getMember");
 		expect(url.searchParams.get("did")).toBe("did:plc:member");
 		expect(url.searchParams.get("channel")).toBe("at://general");
+	});
+});
+
+describe("ColibriClient rate limits", () => {
+	const COMMUNITY = "did:plc:communityxxxxxxxxxxxxxxxxxxx";
+	const OTHER = "did:plc:otherxxxxxxxxxxxxxxxxxxxxxxx";
+
+	const limited = () => {
+		return Response.json(
+			{ error: "RateLimitExceeded", message: "slow down" },
+			{ status: 429, headers: { "retry-after": "20" } },
+		);
+	};
+
+	it("reads retry-after or a ratelimit-reset epoch", () => {
+		const now = 1_800_000_000_000;
+
+		expect(retryAfterSecondsOf(new Headers({ "retry-after": "5" }), now)).toBe(5);
+
+		expect(
+			retryAfterSecondsOf(new Headers({ "ratelimit-reset": String(now / 1000 + 45) }), now),
+		).toBe(45);
+
+		expect(retryAfterSecondsOf(new Headers(), now)).toBeNull();
+	});
+
+	it("holds a community's writes until its rate limit passes", async () => {
+		const { client, fetcher } = clientWith([limited]);
+		const input = { community: COMMUNITY, registration: "3lkbridgeaaaa" };
+
+		const first: unknown = await client
+			.procedure("social.colibri.beta.bridge.leave", input)
+			.catch((error: unknown) => error);
+
+		expect(first).toBeInstanceOf(ColibriRequestError);
+		expect((first as ColibriRequestError).retryAfterSeconds).toBe(20);
+
+		const second = client.procedure("social.colibri.beta.bridge.leave", input);
+
+		const other = client.procedure("social.colibri.beta.bridge.leave", {
+			...input,
+			community: OTHER,
+		});
+
+		await expect(other).resolves.toEqual({});
+		expect(fetcher).toHaveBeenCalledTimes(2);
+
+		await vi.advanceTimersByTimeAsync(19_000);
+
+		expect(fetcher).toHaveBeenCalledTimes(2);
+
+		await vi.advanceTimersByTimeAsync(1_000);
+
+		await expect(second).resolves.toEqual({});
+		expect(fetcher).toHaveBeenCalledTimes(3);
 	});
 });

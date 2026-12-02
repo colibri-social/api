@@ -229,10 +229,13 @@ export const handleGetHostAuthorization = async (
 	};
 };
 
+const FORWARDED_TO_APPVIEW = /com\.atproto\.space\..*(#|%23)bsky_appview/;
+
 const spacesUnsupported = (error: unknown): boolean => {
-	return (
-		error instanceof XrpcError && (error.status === 501 || error.code === "MethodNotImplemented")
-	);
+	if (!(error instanceof XrpcError)) return false;
+	if (error.status === 501 || error.code === "MethodNotImplemented") return true;
+
+	return FORWARDED_TO_APPVIEW.test(error.message);
 };
 
 const finishAdopt = async (
@@ -415,7 +418,13 @@ const returnTo = (
 		);
 };
 
-export const mountHostOAuthRoutes = (ctx: AppContext, app: Router): void => {
+const readingOwnWrites = (ctx: AppContext): AppContext => {
+	return { ...ctx, database: { ...ctx.database, db: ctx.database.primary } };
+};
+
+export const mountHostOAuthRoutes = (shared: AppContext, app: Router): void => {
+	const ctx = readingOwnWrites(shared);
+
 	app.get(HOST_OAUTH_PATHS.metadata, (_req: Request, res: Response) => {
 		if (!ctx.hostOAuth) {
 			res.status(404).json({ error: "NotFound", message: "host sign-in is not configured" });

@@ -153,6 +153,38 @@ describe("EventStream", () => {
 		expect(lau?.closedWith).toEqual([1000, "moved to another node"]);
 	});
 
+	it("passes one copy of a message that two nodes render differently during a move", async () => {
+		await start({ nodes: directory([LAU, HEL]) });
+
+		const [lau] = sockets;
+
+		lau?.open();
+		lau?.receive(drain);
+		await settle();
+
+		const hel = sockets[1];
+
+		hel?.open();
+		hel?.receive(frame("subscribed", { channels: [CHANNEL] }));
+
+		const message = (embeds: string[]) => {
+			return frame("messageEvent", {
+				event: "create",
+				channel: CHANNEL,
+				message: {
+					author: { did: "did:plc:alice" },
+					rkey: "3kaaa",
+					embeds,
+				},
+			});
+		};
+
+		lau?.receive(message([]));
+		hel?.receive(message(["https://static.klipy.com/a.gif"]));
+
+		expect(frames).toHaveLength(1);
+	});
+
 	it("tries another node when the next one is draining too", async () => {
 		await start({ nodes: directory([LAU, HEL, "https://stl-1.nodes.colibri.test"]) });
 

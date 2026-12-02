@@ -84,6 +84,7 @@ export type BridgeOptions = {
 	sleep?: (ms: number) => Promise<void>;
 	backfillBatchSize?: number;
 	backfillReportIntervalMs?: number;
+	maxConcurrentBackfills?: number;
 };
 
 type OpenChannel = RegistrationRef & { mirrorModeration: boolean };
@@ -132,6 +133,8 @@ const DEFAULT_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const DEFAULT_BACKFILL_BATCH_SIZE = 25;
 const DEFAULT_BACKFILL_REPORT_INTERVAL_MS = 5000;
 const BACKFILL_RETRIES = 8;
+const MAX_HINTED_WAITS = 30;
+const DEFAULT_MAX_CONCURRENT_BACKFILLS = 3;
 const INVALID_HANDLE = "handle.invalid";
 const INSTALLED_PLATFORM = "external";
 const MAX_THREAD_NAME = 128;
@@ -251,11 +254,14 @@ export class Bridge {
 	private readonly openDeleted = new BoundedSet(ECHO_CAPACITY);
 	private readonly openHidden = new BoundedSet(ECHO_CAPACITY);
 	private readonly openThreadEchoes = new BoundedSet(ECHO_CAPACITY);
+	private readonly deliveredCreates = new BoundedSet(ECHO_CAPACITY);
 	private readonly members = new ExpiringCache<MemberStanding>(
 		MEMBER_CACHE_CAPACITY,
 		MEMBER_CACHE_TTL_MS,
 	);
 	private readonly backfills = new Map<string, Promise<void>>();
+	private readonly backfillActive = new Set<string>();
+	private readonly backfillWaiting: { community: string; start: () => void }[] = [];
 	private refreshing: Promise<void> | null = null;
 	private streamOpened = false;
 	private stopped = false;
@@ -337,6 +343,7 @@ export class Bridge {
 	async stop(): Promise<void> {
 		this.stopped = true;
 		this.stream.stop();
+		this.startWaitingBackfills();
 		await Promise.all([...this.backfills.values()]);
 		await this.queues.drain();
 		await this.options.connector.stop();
@@ -1431,6 +1438,12 @@ export class Bridge {
 
 		const channel = frame.channel as string;
 
+		if (this.isRepeatedCreate(frame)) {
+			this.log.debug({ channel }, "bridge.duplicateCreateSkipped");
+
+			return;
+		}
+
 		this.onOpenMessageFrame(frame);
 
 		for (const portal of this.portalsFor(channel)) {
@@ -1452,6 +1465,34 @@ export class Bridge {
 				}),
 			);
 		}
+	}
+
+	private messageFrameKey(frame: ServerFrame): string | null {
+		const message = frame.message as MessageView | undefined;
+		const subject = frame.subject as MessageRef | undefined;
+		const did = message?.author?.did ?? subject?.did;
+		const rkey = message?.rkey ?? subject?.rkey;
+
+		return did && rkey ? `${String(frame.channel)}|${did}|${rkey}` : null;
+	}
+
+	private isRepeatedCreate(frame: ServerFrame): boolean {
+		const key = this.messageFrameKey(frame);
+
+		if (!key) return false;
+
+		if (frame.event === "delete") {
+			this.deliveredCreates.take(key);
+
+			return false;
+		}
+
+		if (frame.event !== "create") return false;
+		if (this.deliveredCreates.has(key)) return true;
+
+		this.deliveredCreates.add(key);
+
+		return false;
 	}
 
 	private onReactionFrame(frame: ServerFrame): void {
@@ -1509,6 +1550,7 @@ export class Bridge {
 
 		const target = { did: subject.did, rkey: subject.rkey };
 
+		this.deliveredCreates.take(`${String(frame.space)}|${target.did}|${target.rkey}`);
 		this.onOpenLabelFrame(frame.space as string, target);
 
 		for (const portal of this.portalsFor(frame.space as string)) {
@@ -1639,7 +1681,10 @@ export class Bridge {
 
 		try {
 			const { bytes, mimeType } = await this.options.client.fetchBytes(author.avatarUrl);
-			const blob = await this.options.client.uploadBlob(this.ref(owner), bytes, mimeType);
+
+			const blob = await this.retrying(() => {
+				return this.options.client.uploadBlob(this.ref(owner), bytes, mimeType);
+			});
 
 			await store.putAvatar(registration, author.id, { url: author.avatarUrl, blob });
 
@@ -1715,11 +1760,11 @@ export class Bridge {
 			}
 
 			try {
-				const blob = await this.options.client.uploadBlob(
-					this.ref(owner),
-					fetched.bytes,
-					fetched.mimeType,
-				);
+				const { bytes, mimeType } = fetched;
+
+				const blob = await this.retrying(() => {
+					return this.options.client.uploadBlob(this.ref(owner), bytes, mimeType);
+				});
 
 				out.push({
 					blob,
@@ -1970,6 +2015,43 @@ export class Bridge {
 	}
 
 	private async backfill(connector: HistoryConnector, parent: Portal, key: string): Promise<void> {
+		await this.backfillTurn(parent.community);
+
+		try {
+			if (!this.stopped) await this.runBackfill(connector, parent, key);
+		} finally {
+			this.backfillActive.delete(parent.community);
+			this.startWaitingBackfills();
+		}
+	}
+
+	private backfillTurn(community: string): Promise<void> {
+		return new Promise((resolve) => {
+			this.backfillWaiting.push({ community, start: resolve });
+			this.startWaitingBackfills();
+		});
+	}
+
+	private startWaitingBackfills(): void {
+		const cap = this.options.maxConcurrentBackfills ?? DEFAULT_MAX_CONCURRENT_BACKFILLS;
+
+		for (const entry of [...this.backfillWaiting]) {
+			if (!this.stopped) {
+				if (this.backfillActive.size >= cap) return;
+				if (this.backfillActive.has(entry.community)) continue;
+			}
+
+			this.backfillActive.add(entry.community);
+			this.backfillWaiting.splice(this.backfillWaiting.indexOf(entry), 1);
+			entry.start();
+		}
+	}
+
+	private async runBackfill(
+		connector: HistoryConnector,
+		parent: Portal,
+		key: string,
+	): Promise<void> {
 		const request = parent.backfill;
 
 		if (!request) return;
@@ -2235,16 +2317,30 @@ export class Bridge {
 	}
 
 	private async retrying<T>(work: () => Promise<T>, retries = BACKFILL_RETRIES): Promise<T> {
-		for (let attempt = 1; ; attempt++) {
+		let attempt = 0;
+		let hinted = 0;
+
+		for (;;) {
 			try {
 				return await work();
 			} catch (error) {
 				const retryable =
 					error instanceof ColibriRequestError && (error.status === 429 || error.status >= 500);
 
-				if (!retryable || attempt > retries || this.stopped) throw error;
+				if (!retryable || this.stopped) throw error;
 
-				await this.sleep((error.retryAfterSeconds ?? Math.min(2 ** attempt, 60)) * 1000);
+				if (error.retryAfterSeconds && hinted < MAX_HINTED_WAITS) {
+					hinted++;
+					await this.sleep(error.retryAfterSeconds * 1000);
+
+					continue;
+				}
+
+				attempt++;
+
+				if (attempt > retries) throw error;
+
+				await this.sleep(Math.min(2 ** attempt, 60) * 1000);
 			}
 		}
 	}

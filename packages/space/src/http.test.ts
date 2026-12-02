@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { XrpcError } from "./errors.js";
-import { XrpcClient } from "./http.js";
+import { retryAfterOf, XrpcClient } from "./http.js";
 
 const wait = (ms: number) => {
 	return new Promise((resolve) => setTimeout(resolve, ms));
@@ -159,5 +159,50 @@ describe("XrpcClient.upload", () => {
 
 		expect(failure).toBeInstanceOf(XrpcError);
 		expect(failure).toMatchObject({ status: 401, code: "AuthRequired" });
+	});
+});
+
+describe("retryAfterOf", () => {
+	const now = 1_800_000_000_000;
+
+	it("reads retry-after seconds", () => {
+		expect(retryAfterOf(new Headers({ "retry-after": "12" }), now)).toBe(12);
+	});
+
+	it("reads a ratelimit-reset epoch", () => {
+		const headers = new Headers({ "ratelimit-reset": String(now / 1000 + 90) });
+
+		expect(retryAfterOf(headers, now)).toBe(90);
+	});
+
+	it("reads a ratelimit-reset delta", () => {
+		expect(retryAfterOf(new Headers({ "ratelimit-reset": "30" }), now)).toBe(30);
+	});
+
+	it("returns null without a usable header", () => {
+		expect(retryAfterOf(new Headers(), now)).toBeNull();
+
+		expect(
+			retryAfterOf(new Headers({ "ratelimit-reset": String(now / 1000 - 5) }), now),
+		).toBeNull();
+	});
+});
+
+describe("XrpcClient rate limits", () => {
+	it("keeps the upstream retry hint on a 429", async () => {
+		const client = clientWith(async () => {
+			return Response.json(
+				{ error: "RateLimitExceeded", message: "Rate Limit Exceeded" },
+				{ status: 429, headers: { "retry-after": "40" } },
+			);
+		});
+
+		const failure: unknown = await client
+			.query("com.atproto.space.listBlobs")
+			.catch((error: unknown) => error);
+
+		expect(failure).toBeInstanceOf(XrpcError);
+		expect((failure as XrpcError).isRateLimited).toBe(true);
+		expect((failure as XrpcError).retryAfterSeconds).toBe(40);
 	});
 });
