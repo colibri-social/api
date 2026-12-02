@@ -25,6 +25,7 @@ import { and, asc, desc, eq, gt, isNull, notInArray } from "drizzle-orm";
 import {
 	type CategoryScope,
 	effectivePermissions,
+	has,
 	isAdmin,
 	isMember,
 	isPrivateChannel,
@@ -301,7 +302,11 @@ class SerialQueues {
 const isMessageSpace = (space: string): boolean => {
 	const type = spaceTypeOf(space);
 
-	return type === SPACE_TYPES.channelText || type === SPACE_TYPES.channelThread;
+	return (
+		type === SPACE_TYPES.channelText ||
+		type === SPACE_TYPES.channelVoice ||
+		type === SPACE_TYPES.channelThread
+	);
 };
 
 export class Bridges {
@@ -659,7 +664,7 @@ export class Bridges {
 		const registration = await this.held(bridge, key);
 		const { db, tables, loader } = this.deps;
 
-		const [rows, scopes, roles] = await Promise.all([
+		const [rows, scopes, roles, baseline] = await Promise.all([
 			db
 				.select()
 				.from(tables.channels)
@@ -667,17 +672,41 @@ export class Bridges {
 				.orderBy(asc(tables.channels.position)),
 			loader.categoryScopes(key.community),
 			loader.roles(key.community),
+			loader.baseline(key.community),
 		]);
 
-		const defaultRole = roles.find((role) => role.isDefault)?.rkey ?? null;
+		const defaultRole = roles.find((role) => role.isDefault);
+
+		// No real member DID: account-specific overrides do not affect discovery.
+		const newMember = {
+			actor: "",
+			community: key.community,
+			isOwner: false,
+			isBanned: false,
+			roles: defaultRole ? [defaultRole] : [],
+			baseline,
+			member: {
+				did: "",
+				roles: defaultRole ? [defaultRole.rkey] : [],
+				nickname: null,
+				joinedAt: "",
+			},
+		};
+
 		const channels: BridgeChannel[] = [];
 
 		for (const row of rows) {
-			if (row.spaceType !== SPACE_TYPES.channelText) continue;
+			if (row.spaceType !== SPACE_TYPES.channelText && row.spaceType !== SPACE_TYPES.channelVoice) {
+				continue;
+			}
 
 			const category = row.category ? (scopes.get(row.category) ?? null) : null;
 
-			if (isPrivateChannel(toChannelState(row, category), defaultRole)) continue;
+			const channel = toChannelState(row, category);
+
+			if (channel.voice) {
+				if (!has(newMember, "voice.chat", channel)) continue;
+			} else if (isPrivateChannel(channel, defaultRole?.rkey)) continue;
 
 			const open = (await this.linkedChannelOf(registration, row.space)) !== null;
 
@@ -1387,7 +1416,7 @@ export class Bridges {
 
 		for (const channel of channels) {
 			if (!known.has(channel) || !isMessageSpace(channel)) {
-				throw new BridgeError("channelNotFound", `the community has no text channel ${channel}`);
+				throw new BridgeError("channelNotFound", `the community has no message channel ${channel}`);
 			}
 		}
 	}

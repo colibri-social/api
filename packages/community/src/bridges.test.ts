@@ -23,6 +23,7 @@ const OTHER_BRIDGE = "did:plc:otherbridgexxxxxxxxxxxxxxxx";
 const SPACES = communitySpaces(COMMUNITY);
 const GENERAL = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel001");
 const RANDOM = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel002");
+const VOICE = channelSpace(COMMUNITY, SPACE_TYPES.channelVoice, "3lkchannel003");
 const MEMBER = "did:plc:memberxxxxxxxxxxxxxxxxxxxxxx";
 const ALICE_DID = "did:plc:alicexxxxxxxxxxxxxxxxxxxxxxx";
 const REMOTE = { platform: "chat", remoteSpace: "server-1", remoteSpaceName: "Server One" };
@@ -137,6 +138,7 @@ beforeEach(async () => {
 	for (const [space, name] of [
 		[GENERAL, "general"],
 		[RANDOM, "random"],
+		[VOICE, "voice"],
 	] as const) {
 		await applyChange(
 			{ db: database.db, tables: database.tables, now: () => clock.toISOString() },
@@ -221,6 +223,15 @@ describe("pairing", () => {
 });
 
 describe("links", () => {
+	it("links a community voice channel to a remote room", async () => {
+		const registration = await paired();
+		const links = [{ channel: VOICE, remoteRoom: "room-3", remoteName: "voice" }];
+
+		const updated = await bridges.update(keyOf(registration), { links });
+
+		expect(updated.links).toEqual(links);
+	});
+
 	it("refuses a link to a channel the community does not have", async () => {
 		const registration = await paired();
 		const missing = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkmissing001");
@@ -322,26 +333,7 @@ describe("open channels", () => {
 		return bridges.update(keyOf(registration), { channels });
 	};
 
-	it("lists the community's text channels every member can read", async () => {
-		const voice = channelSpace(COMMUNITY, SPACE_TYPES.channelVoice, "3lkchannel003");
-
-		await applyChange(
-			{ db: database.db, tables: database.tables, now: () => clock.toISOString() },
-			{
-				space: voice,
-				author: COMMUNITY,
-				puts: [
-					{
-						collection: "social.colibri.beta.channel",
-						rkey: SELF,
-						cid: "bafychannelvoice",
-						value: { $type: "social.colibri.beta.channel", name: "voice" },
-					},
-				],
-				deletes: [],
-			},
-		);
-
+	it("lists readable text channels without a voice.chat grant", async () => {
 		await database.db
 			.update(database.tables.channels)
 			.set({ visibleToRoles: ["mods"] })
@@ -351,6 +343,90 @@ describe("open channels", () => {
 		const channels = await bridges.listChannels(BRIDGE, keyOf(registration));
 
 		expect(channels.map((channel) => [channel.row.space, channel.open])).toEqual([[GENERAL, true]]);
+	});
+
+	describe("voice channel discovery", () => {
+		const everyone = "3lkroleall001";
+
+		beforeEach(async () => {
+			await database.db.insert(database.tables.roles).values({
+				community: COMMUNITY,
+				rkey: everyone,
+				name: "Everyone",
+				isDefault: true,
+				permissions: ["channel.view", "voice.chat"],
+				position: 0,
+			});
+		});
+
+		it("lists a public voice chat before the bridge has opened it", async () => {
+			const registration = await installed();
+			const channels = await bridges.listChannels(BRIDGE, keyOf(registration));
+
+			expect(channels.find((channel) => channel.row.space === VOICE)).toMatchObject({
+				open: false,
+			});
+		});
+
+		it("lets a channel allow voice.chat denied to the default role by its category", async () => {
+			const category = "3lkcategory01";
+
+			await database.db.insert(database.tables.categories).values({
+				community: COMMUNITY,
+				rkey: category,
+				name: "Chat",
+				permissionOverrides: [{ role: everyone, allow: [], deny: ["voice.chat"] }],
+			});
+
+			await database.db
+				.update(database.tables.channels)
+				.set({ category })
+				.where(eq(database.tables.channels.space, VOICE));
+
+			const registration = await installed();
+			const denied = await bridges.listChannels(BRIDGE, keyOf(registration));
+
+			expect(denied.map((channel) => channel.row.space)).not.toContain(VOICE);
+
+			await database.db
+				.update(database.tables.channels)
+				.set({ permissionOverrides: [{ role: everyone, allow: ["voice.chat"], deny: [] }] })
+				.where(eq(database.tables.channels.space, VOICE));
+
+			const allowed = await bridges.listChannels(BRIDGE, keyOf(registration));
+
+			expect(allowed.map((channel) => channel.row.space)).toContain(VOICE);
+		});
+
+		it("omits voice chat when the default role cannot view its channel", async () => {
+			await database.db
+				.update(database.tables.channels)
+				.set({ permissionOverrides: [{ role: everyone, allow: [], deny: ["channel.view"] }] })
+				.where(eq(database.tables.channels.space, VOICE));
+
+			const registration = await installed();
+			const channels = await bridges.listChannels(BRIDGE, keyOf(registration));
+
+			expect(channels.map((channel) => channel.row.space)).not.toContain(VOICE);
+		});
+
+		it("ignores a personal chat denial when listing voice channels", async () => {
+			const category = "3lkcategory01";
+
+			await database.db.insert(database.tables.categories).values({
+				community: COMMUNITY,
+				rkey: category,
+				name: "Chat",
+				permissionOverrides: [{ member: MEMBER, allow: [], deny: ["voice.chat"] }],
+			});
+
+			await database.db.update(database.tables.channels).set({ category });
+
+			const registration = await installed();
+			const channels = await bridges.listChannels(BRIDGE, keyOf(registration));
+
+			expect(channels.map((channel) => channel.row.space)).toContain(VOICE);
+		});
 	});
 
 	it("lists channels for a bridge with no links or open channels", async () => {
