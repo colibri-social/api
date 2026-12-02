@@ -1,5 +1,11 @@
 # @colibri-social/lexicons
 
+## 2.50.1
+
+### Patch Changes
+
+- 9e0e919: Allow bridge links to voice channels and list voice channels whose chat a newly joined member can read.
+
 ## 2.50.0
 
 ### Minor Changes
