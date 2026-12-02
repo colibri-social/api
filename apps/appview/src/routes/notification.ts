@@ -114,8 +114,6 @@ export const handleUpdateSeenForMessage = async (
 	messageAuthor: string,
 	messageRkey: string,
 ) => {
-	await requireChannel(ctx, channel, callerDid);
-
 	const seenAt = new Date().toISOString();
 
 	const unread = await markSeenForMessage(

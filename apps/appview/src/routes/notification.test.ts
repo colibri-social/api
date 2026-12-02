@@ -361,6 +361,21 @@ describe("updateSeenForMessage", () => {
 		expect(await seenAtFor("n1")).not.toBeNull();
 	});
 
+	it("marks a message seen in a thread that no longer exists", async () => {
+		await insertNotification("n1", MISSING_THREAD, "3lkmessagex1");
+
+		const result = await handleUpdateSeenForMessage(
+			ctx,
+			MEMBER,
+			MISSING_THREAD,
+			AUTHOR,
+			"3lkmessagex1",
+		);
+
+		expect(result.unread).toBe(0);
+		expect(await seenAtFor("n1")).not.toBeNull();
+	});
+
 	it("tells the caller's other sessions which message was seen", async () => {
 		const announced: { did: string; frame: Record<string, unknown> }[] = [];
 
