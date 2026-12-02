@@ -11,9 +11,14 @@ export class XrpcError extends Error {
 		readonly code: string,
 		message: string,
 		readonly method: string,
+		readonly retryAfterSeconds: number | null = null,
 	) {
 		super(message);
 		this.name = "XrpcError";
+	}
+
+	get isRateLimited(): boolean {
+		return this.status === 429;
 	}
 
 	get isAuthFailure(): boolean {

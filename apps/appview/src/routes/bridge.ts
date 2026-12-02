@@ -1,4 +1,4 @@
-import { InvalidRequestError, ResponseType, XRPCError } from "@atproto/xrpc-server";
+import { InvalidRequestError } from "@atproto/xrpc-server";
 import { sniffMimeType } from "@colibri-social/blobs";
 import {
 	anonymousAuthz,
@@ -40,6 +40,7 @@ import { ActorViews } from "../views/actor.js";
 import { ChannelViews } from "../views/channel.js";
 import { type ChannelView, CommunityViews } from "../views/community.js";
 import { anchorOf, ThreadViews } from "../views/thread.js";
+import { RetryLaterError } from "../xrpc-errors.js";
 import { credentialsUnavailable } from "./failures.js";
 import { announceThread, announceThreadDeleted, threadRecord } from "./thread-write.js";
 import type { RouteDeps } from "./types.js";
@@ -77,7 +78,7 @@ export const bridgeFailureToXrpc = (error: unknown): unknown => {
 	const name = BRIDGE_ERROR_NAMES[error.failure];
 
 	if (error.failure === "rateLimited") {
-		return new XRPCError(ResponseType.RateLimitExceeded, error.message, name);
+		return new RetryLaterError(error.message, name, error.retryAfterSeconds);
 	}
 
 	return new InvalidRequestError(error.message, name);

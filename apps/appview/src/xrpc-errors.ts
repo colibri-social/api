@@ -1,11 +1,36 @@
-import { XRPCError } from "@atproto/xrpc-server";
+import { ResponseType, XRPCError } from "@atproto/xrpc-server";
+import { XrpcError } from "@colibri-social/space";
 import type { ErrorRequestHandler } from "express";
 import type { Logger } from "./logger.js";
 import { reportFailure } from "./sentry.js";
 
+const UPSTREAM_RATE_LIMITED =
+	"This Space's host is handling too many requests. Try again in a few minutes.";
+
+export class RetryLaterError extends XRPCError {
+	constructor(
+		errorMessage: string,
+		customErrorName: string | undefined,
+		readonly retryAfterSeconds: number | null,
+	) {
+		super(ResponseType.RateLimitExceeded, errorMessage, customErrorName);
+	}
+}
+
+const asRetryLater = (error: unknown): RetryLaterError | null => {
+	if (error instanceof RetryLaterError) return error;
+
+	if (error instanceof XrpcError && error.isRateLimited) {
+		return new RetryLaterError(UPSTREAM_RATE_LIMITED, "RateLimitExceeded", error.retryAfterSeconds);
+	}
+
+	return null;
+};
+
 export const respondWithError = (log: Pick<Logger, "error">): ErrorRequestHandler => {
 	return (error: unknown, _req, res, next) => {
-		const xrpcError = XRPCError.fromError(error);
+		const retryLater = asRetryLater(error);
+		const xrpcError = retryLater ?? XRPCError.fromError(error);
 
 		if (xrpcError.statusCode >= 500) {
 			reportFailure(error, { stage: "route", status: xrpcError.statusCode });
@@ -29,6 +54,10 @@ export const respondWithError = (log: Pick<Logger, "error">): ErrorRequestHandle
 			next(error);
 
 			return;
+		}
+
+		if (retryLater?.retryAfterSeconds) {
+			res.setHeader("retry-after", String(Math.ceil(retryLater.retryAfterSeconds)));
 		}
 
 		res.status(xrpcError.statusCode).json(xrpcError.payload);

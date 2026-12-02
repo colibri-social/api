@@ -172,6 +172,28 @@ export type ColibriClientOptions = {
 	fetch?: typeof fetch;
 	readOnlyWaitMs?: number;
 	readOnlyRetryMs?: number;
+	now?: () => number;
+	sleep?: (ms: number) => Promise<void>;
+};
+
+export const retryAfterSecondsOf = (headers: Headers, now: number): number | null => {
+	const retryAfter = Number(headers.get("retry-after"));
+
+	if (Number.isFinite(retryAfter) && retryAfter > 0) return retryAfter;
+
+	const reset = Number(headers.get("ratelimit-reset"));
+
+	if (!Number.isFinite(reset) || reset <= 0) return null;
+
+	const seconds = reset > 1e9 ? Math.ceil(reset - now / 1000) : reset;
+
+	return seconds > 0 ? seconds : null;
+};
+
+const communityOf = (input: unknown): string | undefined => {
+	if (typeof input !== "object" || input === null || !("community" in input)) return undefined;
+
+	return typeof input.community === "string" ? input.community : undefined;
 };
 
 export const resolveAppviewDid = async (
@@ -194,10 +216,47 @@ export const resolveAppviewDid = async (
 export class ColibriClient {
 	private readonly fetcher: typeof fetch;
 	private readonly writable = new Set<() => void>();
+	private readonly pausedUntil = new Map<string, number>();
 	private mode: WriteMode = "normal";
 
 	constructor(private readonly options: ColibriClientOptions) {
 		this.fetcher = options.fetch ?? fetch;
+	}
+
+	private now(): number {
+		return this.options.now?.() ?? Date.now();
+	}
+
+	private sleep(ms: number): Promise<void> {
+		return this.options.sleep?.(ms) ?? new Promise((resolve) => setTimeout(resolve, ms));
+	}
+
+	private async untilUnpaused(community: string | undefined): Promise<void> {
+		if (!community) return;
+
+		for (;;) {
+			const until = this.pausedUntil.get(community);
+
+			if (until === undefined) return;
+
+			const remaining = until - this.now();
+
+			if (remaining <= 0) {
+				this.pausedUntil.delete(community);
+
+				return;
+			}
+
+			await this.sleep(remaining);
+		}
+	}
+
+	private pause(community: string | undefined, seconds: number): void {
+		if (!community) return;
+
+		const until = this.now() + seconds * 1000;
+
+		if (until > (this.pausedUntil.get(community) ?? 0)) this.pausedUntil.set(community, until);
 	}
 
 	get appviewUrl(): string {
@@ -258,7 +317,9 @@ export class ColibriClient {
 		return url;
 	}
 
-	private async send<T>(nsid: string, url: URL, init: RequestInit): Promise<T> {
+	private async send<T>(nsid: string, url: URL, init: RequestInit, community?: string): Promise<T> {
+		await this.untilUnpaused(community);
+
 		const response = await this.fetcher(url, {
 			...init,
 			headers: { ...(init.headers ?? {}), authorization: `Bearer ${await this.token(nsid)}` },
@@ -267,13 +328,15 @@ export class ColibriClient {
 		const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
 
 		if (!response.ok) {
-			const retryAfter = Number(response.headers.get("retry-after"));
+			const retryAfter = retryAfterSecondsOf(response.headers, this.now());
+
+			if (response.status === 429 && retryAfter) this.pause(community, retryAfter);
 
 			throw new ColibriRequestError(
 				response.status,
 				typeof body.error === "string" ? body.error : "RequestFailed",
 				typeof body.message === "string" ? body.message : `${nsid} failed with ${response.status}`,
-				Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
+				retryAfter,
 			);
 		}
 
@@ -291,11 +354,16 @@ export class ColibriClient {
 		const post = async () => {
 			await this.untilWritable();
 
-			return this.send<T>(nsid, this.url(nsid), {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify(input),
-			});
+			return this.send<T>(
+				nsid,
+				this.url(nsid),
+				{
+					method: "POST",
+					headers: { "content-type": "application/json" },
+					body: JSON.stringify(input),
+				},
+				communityOf(input),
+			);
 		};
 
 		try {
@@ -349,6 +417,7 @@ export class ColibriClient {
 			"social.colibri.beta.bridge.uploadBlob",
 			this.url("social.colibri.beta.bridge.uploadBlob", { ...ref }),
 			{ method: "POST", headers: { "content-type": mimeType }, body: bytes },
+			ref.community,
 		);
 
 		return blob;

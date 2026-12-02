@@ -44,6 +44,20 @@ const encodeParams = (params: QueryParams): string => {
 	return search.toString();
 };
 
+export const retryAfterOf = (headers: Headers, now = Date.now()): number | null => {
+	const retryAfter = Number(headers.get("retry-after"));
+
+	if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.ceil(retryAfter);
+
+	const reset = Number(headers.get("ratelimit-reset"));
+
+	if (!Number.isFinite(reset) || reset <= 0) return null;
+
+	const seconds = reset > 1e9 ? reset - now / 1000 : reset;
+
+	return seconds > 0 ? Math.ceil(seconds) : null;
+};
+
 const parseFailure = async (response: Response, method: string): Promise<XrpcError> => {
 	const body = await response.text().catch(() => "");
 	let code = response.status === 401 ? "AuthRequired" : "UpstreamFailure";
@@ -56,7 +70,9 @@ const parseFailure = async (response: Response, method: string): Promise<XrpcErr
 		if (parsed.message) message = parsed.message;
 	} catch {}
 
-	return new XrpcError(response.status, code, message, method);
+	const retryAfter = response.status === 429 ? retryAfterOf(response.headers) : null;
+
+	return new XrpcError(response.status, code, message, method, retryAfter);
 };
 
 const bodyOf = (payload: Payload | undefined): RequestInit["body"] => {
