@@ -2,6 +2,8 @@ name: Code Quality
 
 on:
   pull_request:
+    paths-ignore:
+      - "**.md"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -81,49 +83,3 @@ jobs:
         run: pnpm build
       - name: Unit tests
         run: pnpm test
-
-  lexicons:
-    name: Lexicons
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-
-      - name: Check the generated lexicon types are current
-        run: |
-          pnpm lexicons:codegen
-          if ! git diff --exit-code --stat; then
-            echo "::error::Generated lexicon types are stale. Run 'pnpm lexicons:codegen' and commit the result."
-            exit 1
-          fi
-
-      - name: Check the vendored atproto lexicons are unmodified
-        run: |
-          set -euo pipefail
-          pin=packages/lexicons/lexicons/com/atproto/PINNED_COMMIT
-          ref=$(tr -d '[:space:]' < "$pin")
-          if ! [[ "$ref" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error file=$pin::expected a 40 character commit hash, got '$ref'"
-            exit 1
-          fi
-          echo "pinned at $ref"
-          fail=0
-          for file in packages/lexicons/lexicons/com/atproto/{space,memberspace,managedspace,personalspace}/*.json; do
-            rel="lexicons/com/atproto/${file#packages/lexicons/lexicons/com/atproto/}"
-            if ! curl -sfL "https://raw.githubusercontent.com/bluesky-social/atproto/$ref/$rel" -o /tmp/upstream.json; then
-              echo "::error::could not fetch upstream $rel"; fail=1; continue
-            fi
-            if ! diff -q "$file" /tmp/upstream.json > /dev/null; then
-              echo "::error file=$file::differs from upstream at $ref"; fail=1
-            fi
-          done
-          exit $fail

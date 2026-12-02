@@ -53,3 +53,22 @@ jobs:
           publish: pnpm changeset publish
           commit: "[ci] release"
           title: "[ci] release"
+
+      - name: Detect AppView release
+        id: appview
+        run: |
+          version=$(node -p "require('./apps/appview/package.json').version")
+          previous=$(git show HEAD~1:apps/appview/package.json 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" 2>/dev/null || echo "")
+          if [ "$version" != "$previous" ]; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish lexicons
+        if: steps.appview.outputs.released == 'true'
+        run: pnpm lexicons:publish
+        env:
+          LEXICON_PDS: ${{ secrets.LEXICON_PDS }}
+          LEXICON_IDENTIFIER: ${{ secrets.LEXICON_IDENTIFIER }}
+          LEXICON_PASSWORD: ${{ secrets.LEXICON_PASSWORD }}
