@@ -4,6 +4,7 @@ import {
 	type CredentialRecord,
 	type HandOverResult,
 } from "@colibri-social/community";
+import { XrpcError } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "../context.js";
@@ -389,10 +390,13 @@ describe("handOverHost", () => {
 });
 
 let listFilters: unknown[] = [];
+let listFailure: Error | null = null;
 
 const signInAs = (did: string, handle: string, request: string) => {
 	const listSpaces = async (_session: unknown, filter: unknown) => {
 		listFilters.push(filter);
+
+		if (listFailure) throw listFailure;
 
 		return { spaces: [] };
 	};
@@ -410,6 +414,7 @@ const signInAs = (did: string, handle: string, request: string) => {
 describe("finishing a sign-in", () => {
 	beforeEach(() => {
 		listFilters = [];
+		listFailure = null;
 	});
 
 	it("refuses a different account and lets go of its session", async () => {
@@ -473,5 +478,34 @@ describe("finishing a sign-in", () => {
 			status: "done",
 			community: COMMUNITY,
 		});
+	});
+
+	it.each([
+		new XrpcError(
+			403,
+			"InsufficientScope",
+			"Token scope does not permit calling com.atproto.space.listSpaces on did:web:api.blacksky.community#bsky_appview",
+			"com.atproto.space.listSpaces",
+		),
+		new XrpcError(
+			403,
+			"Forbidden",
+			'Missing required scope "rpc:com.atproto.space.listSpaces?aud=did:web:api.bsky.app%23bsky_appview"',
+			"com.atproto.space.listSpaces",
+		),
+	])("reports a PDS that forwards space calls to its AppView as unsupported", async (error) => {
+		listFailure = error;
+
+		const { request } = await handleAuthorizeHost(ctx, OWNER, {
+			identifier: COMMUNITY,
+			intent: "reconnect",
+			community: COMMUNITY,
+		});
+
+		await expect(
+			finishSignIn(ctx, signInAs(COMMUNITY, "nightowls.example.com", request)),
+		).resolves.toEqual({ id: request, failure: "spacesUnsupported" });
+
+		expect(storedOAuth).toEqual([]);
 	});
 });

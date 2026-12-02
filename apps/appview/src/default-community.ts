@@ -1,5 +1,6 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
 import { Membership } from "@colibri-social/community";
+import { MissingPdsError } from "@colibri-social/identity";
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "./context.js";
 import { joinCommunityAndAnnounce } from "./routes/community-write.js";
@@ -74,9 +75,48 @@ export const createDefaultCommunity = (
 			.onConflictDoNothing();
 	};
 
+	const holdsBridgeRegistration = async (did: string) => {
+		const [row] = await db
+			.select({ id: tables.bridgeRegistrations.id })
+			.from(tables.bridgeRegistrations)
+			.where(eq(tables.bridgeRegistrations.bridge, did))
+			.limit(1);
+
+		return row !== undefined;
+	};
+
+	const hasNoPds = async (did: string) => {
+		try {
+			await ctx.identity.resolveDid(did);
+
+			return false;
+		} catch (error) {
+			if (error instanceof MissingPdsError) return true;
+
+			throw error;
+		}
+	};
+
+	const skipReason = async (did: string) => {
+		if (await holdsBridgeRegistration(did)) return "bridge";
+		if (await hasNoPds(did)) return "noPds";
+
+		return undefined;
+	};
+
 	const admit = async (target: string, did: string) => {
 		if (did === target) return;
 		if (await granted(target, did)) return;
+
+		const reason = await skipReason(did);
+
+		if (reason) {
+			ctx.log.info({ community: target, did, reason }, "defaultCommunity.skipped");
+
+			await grant(target, did);
+
+			return;
+		}
 
 		try {
 			const body = await joinCommunityAndAnnounce(ctx, actors, membership, did, target);

@@ -57,6 +57,7 @@ export class BridgeError extends Error {
 	constructor(
 		readonly failure: BridgeFailure,
 		message: string,
+		readonly retryAfterSeconds: number | null = null,
 	) {
 		super(message);
 		this.name = "BridgeError";
@@ -238,6 +239,7 @@ export type BridgesDeps = {
 	maxPendingPairings?: number;
 	rateLimit?: RateLimit;
 	importRateLimit?: RateLimit;
+	blobRateLimit?: RateLimit;
 };
 
 const PAIRING_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -245,7 +247,9 @@ const PAIRING_CODE_LENGTH = 8;
 const DEFAULT_PAIRING_TTL_SECONDS = 600;
 const DEFAULT_MAX_PENDING_PAIRINGS = 10;
 const DEFAULT_RATE_LIMIT: RateLimit = { capacity: 30, refillPerSecond: 5 };
-const DEFAULT_IMPORT_RATE_LIMIT: RateLimit = { capacity: 100, refillPerSecond: 20 };
+const DEFAULT_IMPORT_RATE_LIMIT: RateLimit = { capacity: 50, refillPerSecond: 0.4 };
+const DEFAULT_BLOB_RATE_LIMIT: RateLimit = { capacity: 20, refillPerSecond: 0.5 };
+const UNREFILLED_WAIT_SECONDS = 60;
 
 export const generatePairingCode = (): string => {
 	const bytes = randomBytes(PAIRING_CODE_LENGTH);
@@ -265,7 +269,7 @@ class TokenBuckets {
 
 	constructor(private readonly limit: RateLimit) {}
 
-	take(key: string, now: number, cost = 1): boolean {
+	take(key: string, now: number, cost = 1): number {
 		const bucket = this.buckets.get(key) ?? { tokens: this.limit.capacity, updatedAt: now };
 
 		const refilled = Math.min(
@@ -273,11 +277,15 @@ class TokenBuckets {
 			bucket.tokens + ((now - bucket.updatedAt) / 1000) * this.limit.refillPerSecond,
 		);
 
-		const allowed = refilled >= cost;
+		const needed = Math.min(cost, this.limit.capacity);
+		const allowed = refilled >= needed;
 
-		this.buckets.set(key, { tokens: allowed ? refilled - cost : refilled, updatedAt: now });
+		this.buckets.set(key, { tokens: allowed ? refilled - needed : refilled, updatedAt: now });
 
-		return allowed;
+		if (allowed) return 0;
+		if (this.limit.refillPerSecond <= 0) return UNREFILLED_WAIT_SECONDS;
+
+		return Math.ceil((needed - refilled) / this.limit.refillPerSecond);
 	}
 }
 
@@ -312,11 +320,13 @@ const isMessageSpace = (space: string): boolean => {
 export class Bridges {
 	private readonly buckets: TokenBuckets;
 	private readonly importBuckets: TokenBuckets;
+	private readonly blobBuckets: TokenBuckets;
 	private readonly queues = new SerialQueues();
 
 	constructor(private readonly deps: BridgesDeps) {
 		this.buckets = new TokenBuckets(deps.rateLimit ?? DEFAULT_RATE_LIMIT);
 		this.importBuckets = new TokenBuckets(deps.importRateLimit ?? DEFAULT_IMPORT_RATE_LIMIT);
+		this.blobBuckets = new TokenBuckets(deps.blobRateLimit ?? DEFAULT_BLOB_RATE_LIMIT);
 	}
 
 	private now(): Date {
@@ -330,8 +340,10 @@ export class Bridges {
 	}
 
 	private throttle(key: string): void {
-		if (!this.buckets.take(key, this.now().getTime())) {
-			throw new BridgeError("rateLimited", "the bridge is sending requests too quickly");
+		const wait = this.buckets.take(key, this.now().getTime());
+
+		if (wait > 0) {
+			throw new BridgeError("rateLimited", "the bridge is sending requests too quickly", wait);
 		}
 	}
 
@@ -829,6 +841,12 @@ export class Bridges {
 	): Promise<BlobRef> {
 		await this.writable(bridge, key);
 
+		const wait = this.blobBuckets.take(`blob ${key.community}`, this.now().getTime());
+
+		if (wait > 0) {
+			throw new BridgeError("rateLimited", "the bridge is uploading files too quickly", wait);
+		}
+
 		return this.deps.writer.uploadBlob(key.community, bytes, mimeType);
 	}
 
@@ -899,14 +917,14 @@ export class Bridges {
 			}
 		}
 
-		if (
-			!this.importBuckets.take(
-				`import ${input.community} ${input.registration}`,
-				this.now().getTime(),
-				input.messages.length,
-			)
-		) {
-			throw new BridgeError("rateLimited", "the bridge is importing messages too quickly");
+		const wait = this.importBuckets.take(
+			`import ${input.community}`,
+			this.now().getTime(),
+			input.messages.length,
+		);
+
+		if (wait > 0) {
+			throw new BridgeError("rateLimited", "the bridge is importing messages too quickly", wait);
 		}
 
 		return this.queues.run(input.community, async () => {

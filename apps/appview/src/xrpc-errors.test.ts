@@ -1,7 +1,8 @@
 import type { AddressInfo } from "node:net";
 import { createServer, InvalidRequestError } from "@atproto/xrpc-server";
+import { XrpcError } from "@colibri-social/space";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { respondWithError } from "./xrpc-errors.js";
+import { RetryLaterError, respondWithError } from "./xrpc-errors.js";
 
 let close: (() => Promise<void>) | null = null;
 
@@ -22,6 +23,14 @@ const serve = async () => {
 
 	app.get("/xrpc/test.crashes", (_req, _res, next) => {
 		next(new Error("database went away"));
+	});
+
+	app.get("/xrpc/test.upstreamLimited", (_req, _res, next) => {
+		next(new XrpcError(429, "RateLimitExceeded", "Rate Limit Exceeded", "putRecord", 42));
+	});
+
+	app.get("/xrpc/test.retryLater", (_req, _res, next) => {
+		next(new RetryLaterError("slow down", "RateLimited", 7.2));
 	});
 
 	app.use(respondWithError(log));
@@ -69,5 +78,26 @@ describe("respondWithError", () => {
 			expect.objectContaining({ status: 500, reason: "database went away" }),
 			"route.unhandled",
 		);
+	});
+
+	it("answers an upstream rate limit as 429 with its retry hint", async () => {
+		const { log, request } = await serve();
+
+		const response = await request("/xrpc/test.upstreamLimited");
+
+		expect(response.status).toBe(429);
+		expect(response.headers.get("retry-after")).toBe("42");
+		expect(await response.json()).toMatchObject({ error: "RateLimitExceeded" });
+		expect(log.error).not.toHaveBeenCalled();
+	});
+
+	it("rounds the retry hint of a retry-later error up", async () => {
+		const { request } = await serve();
+
+		const response = await request("/xrpc/test.retryLater");
+
+		expect(response.status).toBe(429);
+		expect(response.headers.get("retry-after")).toBe("8");
+		expect(await response.json()).toEqual({ error: "RateLimited", message: "slow down" });
 	});
 });

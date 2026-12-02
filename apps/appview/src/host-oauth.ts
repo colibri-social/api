@@ -100,20 +100,20 @@ const sessionStore = (database: Database, secrets: SecretBox): NodeSavedSessionS
 	return sealedStore<NodeSavedSession>(
 		secrets,
 		async (sub) => {
-			const [row] = await database.db.select().from(table).where(eq(table.sub, sub)).limit(1);
+			const [row] = await database.primary.select().from(table).where(eq(table.sub, sub)).limit(1);
 
 			return row;
 		},
 		async (sub, sealed) => {
 			const row = { sub, ...sealed, updatedAt: new Date().toISOString() };
 
-			await database.db
+			await database.primary
 				.insert(table)
 				.values(row)
 				.onConflictDoUpdate({ target: table.sub, set: row });
 		},
 		async (sub) => {
-			await database.db.delete(table).where(eq(table.sub, sub));
+			await database.primary.delete(table).where(eq(table.sub, sub));
 		},
 	);
 };
@@ -124,24 +124,24 @@ const stateStore = (database: Database, secrets: SecretBox): NodeSavedStateStore
 	return sealedStore<NodeSavedState>(
 		secrets,
 		async (key) => {
-			const [row] = await database.db.select().from(table).where(eq(table.key, key)).limit(1);
+			const [row] = await database.primary.select().from(table).where(eq(table.key, key)).limit(1);
 
 			return row;
 		},
 		async (key, sealed) => {
 			const cutoff = new Date(Date.now() - STATE_TTL_MS).toISOString();
 
-			await database.db.delete(table).where(lt(table.createdAt, cutoff));
+			await database.primary.delete(table).where(lt(table.createdAt, cutoff));
 
 			const row = { key, ...sealed, createdAt: new Date().toISOString() };
 
-			await database.db
+			await database.primary
 				.insert(table)
 				.values(row)
 				.onConflictDoUpdate({ target: table.key, set: row });
 		},
 		async (key) => {
-			await database.db.delete(table).where(eq(table.key, key));
+			await database.primary.delete(table).where(eq(table.key, key));
 		},
 	);
 };

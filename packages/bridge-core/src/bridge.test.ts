@@ -500,6 +500,22 @@ describe("from the other service into Colibri", () => {
 		expect(client.postMessage).toHaveBeenCalledTimes(2);
 	});
 
+	it("retries an attachment upload the AppView rate limited", async () => {
+		client.uploadBlob.mockRejectedValueOnce(
+			new ColibriRequestError(429, "RateLimitExceeded", "slow down", 30),
+		);
+
+		inboundMessage("m1", "look", { attachments: [{ url: "https://cdn.test/a.png" }] });
+		await bridge.idle();
+
+		expect(client.fetchBytes).toHaveBeenCalledWith("https://cdn.test/a.png");
+		expect(client.uploadBlob).toHaveBeenCalledTimes(2);
+
+		expect(client.postMessage.mock.calls[0]?.[0].attachments).toEqual([
+			{ blob: expect.objectContaining({ $type: "blob" }) },
+		]);
+	});
+
 	it("adds a reaction to a relayed message", async () => {
 		inboundMessage("m1", "react to me");
 		await bridge.idle();
@@ -1144,6 +1160,27 @@ describe("open channels", () => {
 				rkey: "3lkmsg0000001",
 			},
 		]);
+	});
+
+	it("hands a message over once when the AppView announces its creation twice", async () => {
+		openFrame("create", messageView({ channel: OPEN }));
+		openFrame("create", messageView({ channel: OPEN }));
+		openFrame("update", messageView({ channel: OPEN, text: "changed", facets: [] }));
+		await openBridge.idle();
+
+		expect(open.heard).toHaveLength(1);
+		expect(open.edits).toHaveLength(1);
+	});
+
+	it("hands a message over again after it was deleted or hidden", async () => {
+		openFrame("create", messageView({ channel: OPEN }));
+		deleteFrame(MEMBER, "3lkmsg0000001");
+		openFrame("create", messageView({ channel: OPEN }));
+		hiddenFrame(MEMBER, "3lkmsg0000001");
+		openFrame("create", messageView({ channel: OPEN }));
+		await openBridge.idle();
+
+		expect(open.heard).toHaveLength(3);
 	});
 
 	it("skips imported history and the messages it posted itself", async () => {
@@ -2368,6 +2405,60 @@ describe("history import", () => {
 			from: "2020-01-01T00:00:00.000Z",
 			state: "done",
 		});
+	});
+
+	it("waits out rate limit hints without failing the import", async () => {
+		history_.rooms = [history("m1", at(2))];
+
+		for (let attempt = 0; attempt < 12; attempt++) {
+			importing.importMessages.mockRejectedValueOnce(
+				new ColibriRequestError(429, "RateLimitExceeded", "slow down", 60),
+			);
+		}
+
+		await run();
+
+		expect(importing.importMessages).toHaveBeenCalledTimes(13);
+		expect(lastReport()).toMatchObject({ state: "done", imported: 1 });
+	});
+
+	it("imports the channels of one community one at a time", async () => {
+		const SECOND = `at:space/${COMMUNITY}/social.colibri.beta.channel.text/3lkchannel003`;
+
+		class Tracking extends HistoryFake {
+			active = 0;
+			peak = 0;
+
+			override async fetchHistory(request: HistoryRequest) {
+				this.active++;
+				this.peak = Math.max(this.peak, this.active);
+				await new Promise((resolve) => setTimeout(resolve, 1));
+				this.active--;
+
+				const page = await super.fetchHistory(request);
+
+				return page.filter((message) => message.remoteRoom === request.remoteRoom);
+			}
+		}
+
+		const tracking = new Tracking();
+		const backfill = { since: SINCE, requestedAt: REQUESTED };
+
+		tracking.rooms = [history("a1", at(2)), history("b1", at(3), { remoteRoom: "room-2" })];
+
+		current = [
+			registration({
+				links: [
+					{ channel: CHANNEL, remoteRoom: ROOM, remoteName: "general", backfill },
+					{ channel: SECOND, remoteRoom: "room-2", remoteName: "random", backfill },
+				] as RegistrationView["links"],
+			}),
+		];
+
+		await run(tracking);
+
+		expect(tracking.peak).toBe(1);
+		expect(new Set(imported().map((call) => call.channel))).toEqual(new Set([CHANNEL, SECOND]));
 	});
 
 	it("marks the import failed when the AppView refuses it", async () => {

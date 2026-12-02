@@ -56,7 +56,7 @@ const expectFailure = async (work: Promise<unknown>, failure: BridgeFailure) => 
 
 type Limit = { capacity: number; refillPerSecond: number };
 
-const createBridges = (rateLimit?: Limit, importRateLimit?: Limit) => {
+const createBridges = (rateLimit?: Limit, importRateLimit?: Limit, blobRateLimit?: Limit) => {
 	return new Bridges({
 		db: database.db,
 		tables: database.tables,
@@ -65,6 +65,7 @@ const createBridges = (rateLimit?: Limit, importRateLimit?: Limit) => {
 		now: () => clock,
 		...(rateLimit ? { rateLimit } : {}),
 		...(importRateLimit ? { importRateLimit } : {}),
+		...(blobRateLimit ? { blobRateLimit } : {}),
 	});
 };
 
@@ -1348,6 +1349,43 @@ describe("history import", () => {
 		expect(await messages()).toHaveLength(0);
 	});
 
+	it("tells the bridge when the import budget refills", async () => {
+		bridges = createBridges(undefined, { capacity: 4, refillPerSecond: 0.5 });
+
+		const registration = await requested();
+
+		const importing = (count: number) => {
+			return bridges.importMessages(BRIDGE, {
+				...keyOf(registration),
+				channel: GENERAL,
+				messages: Array.from({ length: count }, (_, index) =>
+					earlier(`refill-${count}-${index}`, "2026-09-05T08:00:00.000Z"),
+				),
+			});
+		};
+
+		await importing(3);
+
+		await expect(importing(3)).rejects.toMatchObject({
+			failure: "rateLimited",
+			retryAfterSeconds: 4,
+		});
+	});
+
+	it("charges blob uploads to a per-community budget", async () => {
+		bridges = createBridges(undefined, undefined, { capacity: 2, refillPerSecond: 0.25 });
+
+		const registration = await linked();
+
+		const upload = () => {
+			return bridges.uploadBlob(BRIDGE, keyOf(registration), new Uint8Array([1]), "image/png");
+		};
+
+		await upload();
+		await upload();
+		await expect(upload()).rejects.toMatchObject({ failure: "rateLimited", retryAfterSeconds: 4 });
+	});
+
 	it("charges imports to their own budget", async () => {
 		bridges = createBridges(
 			{ capacity: 1, refillPerSecond: 0 },
@@ -1368,6 +1406,7 @@ describe("history import", () => {
 
 		await importing(3);
 		await expectFailure(importing(1), "rateLimited");
+		await expect(importing(1)).rejects.toMatchObject({ retryAfterSeconds: 60 });
 
 		await expect(
 			bridges.postMessage(BRIDGE, {

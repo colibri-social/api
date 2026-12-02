@@ -1,12 +1,13 @@
 import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { communitySpaces } from "@colibri-social/lexicons";
 import { applyChange, type ProjectionDeps } from "@colibri-social/projections";
-import { nextTid, type PdsClient } from "@colibri-social/space";
+import { nextTid, type PdsClient, XrpcError } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import type { CommunityCredentials } from "./credentials.js";
 
 export type WriteDeps = {
 	credentials: CommunityCredentials;
+	now?: () => number;
 	mirror?: {
 		db: Queryable;
 		tables: Schema;
@@ -28,18 +29,69 @@ export type RecordWrite = {
 	record: Record<string, unknown>;
 };
 
+const DEFAULT_PAUSE_SECONDS = 30;
+const MAX_PAUSE_SECONDS = 3600;
+
+type Connection = Awaited<ReturnType<CommunityCredentials["connect"]>>;
+
 export class CommunityWriter {
+	private readonly pausedUntil = new Map<string, number>();
+
 	constructor(private readonly deps: WriteDeps) {}
+
+	private now(): number {
+		return this.deps.now?.() ?? Date.now();
+	}
+
+	private async upstream<T>(
+		community: string,
+		method: string,
+		work: (connection: Connection) => Promise<T>,
+	): Promise<T> {
+		const until = this.pausedUntil.get(community);
+
+		if (until !== undefined) {
+			const remaining = (until - this.now()) / 1000;
+
+			if (remaining > 0) {
+				throw new XrpcError(
+					429,
+					"RateLimitExceeded",
+					"the community's host asked to slow down",
+					method,
+					Math.ceil(remaining),
+				);
+			}
+
+			this.pausedUntil.delete(community);
+		}
+
+		try {
+			return await work(await this.deps.credentials.connect(community));
+		} catch (error) {
+			if (error instanceof XrpcError && error.isRateLimited) {
+				const seconds = Math.min(
+					error.retryAfterSeconds ?? DEFAULT_PAUSE_SECONDS,
+					MAX_PAUSE_SECONDS,
+				);
+
+				this.pausedUntil.set(community, this.now() + seconds * 1000);
+			}
+
+			throw error;
+		}
+	}
 
 	spaces(community: string) {
 		return communitySpaces(community);
 	}
 
 	async uploadBlob(community: string, bytes: Uint8Array, mimeType: string): Promise<BlobRef> {
-		const { pds, session } = await this.deps.credentials.connect(community);
-		const { blob } = await pds.uploadBlob(session, bytes, mimeType);
+		return this.upstream(community, "uploadBlob", async ({ pds, session }) => {
+			const { blob } = await pds.uploadBlob(session, bytes, mimeType);
 
-		return blob as BlobRef;
+			return blob as BlobRef;
+		});
 	}
 
 	async currentRecord(
@@ -69,9 +121,11 @@ export class CommunityWriter {
 	}
 
 	async put(community: string, write: RecordWrite): Promise<{ uri: string; rkey: string }> {
-		const { pds, session } = await this.deps.credentials.connect(community);
 		const rkey = write.rkey ?? nextTid();
-		const result = await pds.putRecord(session, { ...write, rkey });
+
+		const result = await this.upstream(community, "putRecord", ({ pds, session }) => {
+			return pds.putRecord(session, { ...write, rkey });
+		});
 
 		await this.mirrorPut(community, { ...write, rkey }, result.cid);
 
@@ -82,9 +136,10 @@ export class CommunityWriter {
 		community: string,
 		params: { space: string; collection: string; rkey: string },
 	): Promise<void> {
-		const { pds, session } = await this.deps.credentials.connect(community);
+		await this.upstream(community, "deleteRecord", ({ pds, session }) => {
+			return pds.deleteRecord(session, params);
+		});
 
-		await pds.deleteRecord(session, params);
 		await this.mirrorRemove(community, params);
 	}
 
@@ -92,33 +147,33 @@ export class CommunityWriter {
 		community: string,
 		write: { collection: string; rkey: string; record: Record<string, unknown> },
 	): Promise<{ uri: string; cid: string }> {
-		const { pds, session } = await this.deps.credentials.connect(community);
-
-		return pds.putRepoRecord(session, write);
+		return this.upstream(community, "putRepoRecord", ({ pds, session }) => {
+			return pds.putRepoRecord(session, write);
+		});
 	}
 
 	async removePublic(
 		community: string,
 		params: { collection: string; rkey: string },
 	): Promise<void> {
-		const { pds, session } = await this.deps.credentials.connect(community);
-
-		await pds.deleteRepoRecord(session, params);
+		await this.upstream(community, "deleteRepoRecord", ({ pds, session }) => {
+			return pds.deleteRepoRecord(session, params);
+		});
 	}
 
 	async createSpaceFor(
 		community: string,
 		params: Parameters<PdsClient["createSpace"]>[1],
 	): Promise<{ space: string }> {
-		const { pds, session } = await this.deps.credentials.connect(community);
-
-		return pds.createSpace(session, params);
+		return this.upstream(community, "createSpace", ({ pds, session }) => {
+			return pds.createSpace(session, params);
+		});
 	}
 
 	async deleteSpaceFor(community: string, space: string): Promise<void> {
-		const { pds, session } = await this.deps.credentials.connect(community);
-
-		await pds.deleteSpace(session, space);
+		await this.upstream(community, "deleteSpace", ({ pds, session }) => {
+			return pds.deleteSpace(session, space);
+		});
 	}
 
 	private async mirrorPut(
