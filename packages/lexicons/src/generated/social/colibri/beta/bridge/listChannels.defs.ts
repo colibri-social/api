@@ -20,7 +20,7 @@ export const $output = /*#__PURE__*/ l.jsonPayload({"channels":/*#__PURE__*/ l.a
 export type $Output<B = l.BinaryData> = l.InferPayload<typeof $output, B>;
 export type $OutputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $output, B>;
 
-/** Lists a community's text channels that every member can read, for the bridge that holds the registration. Each channel's viewer state says whether the registration may read and post in it now. */
+/** Lists the text and voice channels where a member with the default role can read messages. Only the bridge that holds the registration can call this query. Each channel's viewer state says whether the registration may read and post in it now. */
 const main = /*#__PURE__*/ l.query($nsid, $params, $output, ["AuthRequired","Forbidden","CommunityNotFound","RegistrationNotFound","RateLimited"]);
 
 export { main };
