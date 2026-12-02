@@ -5,6 +5,7 @@ import {
 	Membership,
 	type RecordWrite,
 } from "@colibri-social/community";
+import { MissingPdsError } from "@colibri-social/identity";
 import { COLLECTIONS, communitySpaces } from "@colibri-social/lexicons";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +28,8 @@ const PLAYGROUND = "did:plc:playgroundxxxxxxxxxxxxxxxxxx";
 const OWNER = "did:plc:ownerxxxxxxxxxxxxxxxxxxxxxxxx";
 const NEWCOMER = "did:plc:newcomerxxxxxxxxxxxxxxxxxxxx";
 const LEAVER = "did:plc:leaverxxxxxxxxxxxxxxxxxxxxxxx";
+const BRIDGE = "did:web:bridge.example.com";
+const OTHER_SPACE = "did:plc:otherspacexxxxxxxxxxxxxxxxxx";
 
 let database: TestDatabase;
 let ctx: AppContext;
@@ -122,7 +125,11 @@ const contextWith = (defaultCommunity: string | undefined) => {
 		loader,
 		log: { info: () => {}, warn: (_data: unknown, msg: string) => warnings.push(msg) },
 		identity: {
-			resolveDid: async () => null,
+			resolveDid: async (did: string) => {
+				if (did === BRIDGE) throw new MissingPdsError(did);
+
+				return null;
+			},
 			resolveVerifiedHandle: async () => null,
 			resolveVerifiedHandles: async () => new Map(),
 		},
@@ -246,6 +253,34 @@ describe("createDefaultCommunity", () => {
 
 		expect(join).toHaveBeenCalledTimes(2);
 		expect(warnings).toEqual(["defaultCommunity.missing"]);
+	});
+
+	it("keeps an account without a PDS out", async () => {
+		await contextWith(PLAYGROUND).ensure(BRIDGE);
+
+		expect(await isMember(BRIDGE)).toBe(false);
+		expect(await grants()).toEqual([BRIDGE]);
+		expect(announced).toEqual([]);
+	});
+
+	it("keeps a bridge with a registration out", async () => {
+		await database.db.insert(database.tables.bridgeRegistrations).values({
+			community: OTHER_SPACE,
+			id: "registration",
+			bridge: NEWCOMER,
+			platform: "external",
+			remoteSpace: OTHER_SPACE,
+			remoteSpaceName: "Other",
+			links: [],
+			createdBy: OWNER,
+			createdAt: NOW.toISOString(),
+		});
+
+		await contextWith(PLAYGROUND).ensure(NEWCOMER);
+
+		expect(await isMember(NEWCOMER)).toBe(false);
+		expect(await grants()).toEqual([NEWCOMER]);
+		expect(announced).toEqual([]);
 	});
 
 	it("joins once when calls overlap", async () => {
