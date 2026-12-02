@@ -43,6 +43,7 @@ import {
 	RESTJSONErrorCodes,
 	SnowflakeUtil,
 	type TextChannel,
+	type VoiceChannel,
 	type Webhook,
 } from "discord.js";
 import {
@@ -65,13 +66,17 @@ export type DiscordConnectorOptions = {
 	client?: Client;
 };
 
-type RelayChannel = TextChannel | NewsChannel;
+type RelayChannel = TextChannel | NewsChannel | VoiceChannel;
 
 function isDiscordError(error: unknown, code: RESTJSONErrorCodes): boolean {
 	return error instanceof DiscordAPIError && error.code === code;
 }
 
-const RELAYED_CHANNEL_TYPES = new Set([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
+const RELAYED_CHANNEL_KINDS = {
+	[ChannelType.GuildText]: "text",
+	[ChannelType.GuildAnnouncement]: "announcement",
+	[ChannelType.GuildVoice]: "voice",
+} as const;
 
 const RELAYED_THREAD_TYPES = new Set([ChannelType.PublicThread, ChannelType.AnnouncementThread]);
 const MAX_THREAD_NAME = 100;
@@ -81,7 +86,9 @@ const isRelayChannel = (channel: unknown): channel is RelayChannel => {
 	return (
 		typeof channel === "object" &&
 		channel !== null &&
-		RELAYED_CHANNEL_TYPES.has((channel as { type: ChannelType }).type)
+		"type" in channel &&
+		typeof channel.type === "number" &&
+		Object.hasOwn(RELAYED_CHANNEL_KINDS, channel.type)
 	);
 };
 
@@ -563,6 +570,9 @@ export class DiscordConnector
 		room: RemoteLocation & { since?: string; until: string },
 	): Promise<HistoryThread[]> {
 		const channel = await this.relayChannel(room.remoteRoom);
+
+		if (channel.type === ChannelType.GuildVoice) return [];
+
 		const found = new Map<string, AnyThreadChannel>();
 
 		for (const thread of (await channel.threads.fetchActive(false)).threads.values()) {
@@ -767,7 +777,7 @@ export class DiscordConnector
 			.map((channel) => ({
 				id: channel.id,
 				name: channel.name,
-				kind: channel.type === ChannelType.GuildAnnouncement ? "announcement" : "text",
+				kind: RELAYED_CHANNEL_KINDS[channel.type],
 				...(channel.parent ? { parent: channel.parent.name } : {}),
 			}));
 	}
@@ -884,6 +894,11 @@ export class DiscordConnector
 
 	async createThread(thread: OutboundThread): Promise<string> {
 		const channel = await this.relayChannel(thread.remoteRoom);
+
+		if (channel.type === ChannelType.GuildVoice) {
+			throw new Error(`voice channel ${channel.id} does not support threads`);
+		}
+
 		const name = discordThreadName(thread.name);
 
 		const created = thread.anchor
