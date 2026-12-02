@@ -1,5 +1,27 @@
 # @colibri-social/community
 
+## 2.21.11
+
+### Patch Changes
+
+- 9e0e919: Allow bridge links to voice channels and list voice channels whose chat a newly joined member can read.
+- 7f4ae67: A Space host that doesn't answer in time now gets a 504 `UpstreamTimeout` reply, which bridges retry. It used to get a 500. Bridged messages still post when the Space's host has lost the author's cached avatar, just without the avatar, and the bridge uploads the avatar again after a failed replacement. Removing a Space's picture or banner works when the host has lost the other image. Other writes that refer to a missing file answer 400 `BlobNotFound`. A failed profile cache write no longer fails `actor.getProfile`, and `community.listMigratable` reads legacy communities eight at a time.
+- 24912ae: History imports back off when a Space host rate limits a community. The AppView answers a host's rate limit with a 429 and a `Retry-After` header, and stops calling that host for the community until the wait passes. Bridge rate limits carry `Retry-After` too. Imports are budgeted per community at 50 messages, refilling 0.4 a second, and bridge blob uploads at 20, refilling 0.5 a second.
+  
+  The bridge holds every write for a community until its `Retry-After` or `ratelimit-reset` passes. It retries rate-limited attachment and avatar uploads, so imported history keeps its files. Waits with a retry hint don't count toward a backfill's retries. A bridge runs one history import per community at a time, and three at most (`maxConcurrentBackfills`). The Discord connector logs `discord.rateLimited` when Discord holds a request.
+- 4d12185: The AppView sends far fewer requests to Space hosts. A Space with no write for 30 minutes (`SYNC_IDLE_AFTER_SECONDS`) stops renewing its notify registration and is swept once an hour (`SYNC_IDLE_SWEEP_SECONDS`). The first write after the registration lapses still reaches the AppView through the host's expiry notice, which re-registers the Space and catches up. Set `SYNC_IDLE_AFTER_SECONDS=0` to keep every registration renewed.
+  
+  `PDS_LOCAL_URL` sends calls for `PDS_URL` to a local address, so a node running next to its PDS skips the public network. When the local address can't be reached, calls go to `PDS_URL` for a minute before the AppView tries the local address again. The main node's compose file joins the AppView to the PDS's Docker network (`PDS_NETWORK`) and points `PDS_LOCAL_URL` at `http://pds:3000`.
+  
+  History imports write each request to the Space host in one commit, and fall back to one write per message when the host refuses the batch.
+- Updated dependencies [9e0e919]
+- Updated dependencies [7f4ae67]
+- Updated dependencies [24912ae]
+- Updated dependencies [4d12185]
+  - @colibri-social/lexicons@2.50.1
+  - @colibri-social/space@0.13.4
+  - @colibri-social/projections@1.19.3
+
 ## 2.21.10
 
 ### Patch Changes
