@@ -27,6 +27,7 @@ const harness = (waitForReplay = vi.fn(async () => true)) => {
 		nodeId: "node-a",
 		loader: { threadRow: vi.fn(async () => null) },
 		log: { warn: vi.fn(), debug: vi.fn() },
+		sync: { notifyWrite: vi.fn() },
 	} as unknown as AppContext;
 
 	const authz = vi.fn();
@@ -160,5 +161,36 @@ describe("eventDelivery", () => {
 
 		expect(voice).toHaveBeenCalledTimes(1);
 		expect(voice).toHaveBeenCalledWith(command);
+	});
+
+	it("queues a sync hint another node forwarded", async () => {
+		const { deliver, ctx } = harness();
+
+		const hint = {
+			trigger: "clientHint" as const,
+			notifiedAt: 1_000,
+		};
+
+		await deliver(remote({ t: "syncHint", space: SPACE, author: VIEWER, hint }, null));
+
+		expect(ctx.sync.notifyWrite).toHaveBeenCalledWith(SPACE, VIEWER, hint);
+	});
+
+	it("skips a sync hint this node published itself", async () => {
+		const { deliver, ctx } = harness();
+
+		await deliver({
+			message: {
+				t: "syncHint",
+				space: SPACE,
+				author: VIEWER,
+				hint: { trigger: "clientHint", notifiedAt: 1_000 },
+			},
+			origin: "node-a",
+			lsn: null,
+			local: true,
+		});
+
+		expect(ctx.sync.notifyWrite).not.toHaveBeenCalled();
 	});
 });

@@ -35,6 +35,7 @@ import { resyncBrokenCids } from "./resync-broken-cids.js";
 import { resolveVersion } from "./routes/server.js";
 import { installFatalHandlers, startErrorReporting, stopErrorReporting } from "./sentry.js";
 import { createAppServer } from "./server.js";
+import { handOverPendingWrites } from "./sync-handover.js";
 import { startTelemetry } from "./telemetry.js";
 import { createUserCount, type UserWindow } from "./user-count.js";
 import type { ParticipantRow } from "./voice-calls.js";
@@ -383,12 +384,12 @@ const main = async (): Promise<void> => {
 	}
 
 	const server = createAppServer(ctx, { api: roles.has("api") });
-	const events = new EventServer(ctx);
+	let holdsMain = false;
+
+	const events = new EventServer(ctx, { isMain: () => holdsMain });
 	const voice = new VoiceServer(ctx);
 
 	ctx.voiceRoster = voice;
-
-	let holdsMain = false;
 
 	let yieldMainTo: (target: string) => Promise<boolean> = async () => {
 		return false;
@@ -676,6 +677,7 @@ const main = async (): Promise<void> => {
 			holdsMain = false;
 			cluster?.releasedMain();
 			await stopMainJobs();
+			handOverPendingWrites(ctx);
 		},
 		onLost: (error) => {
 			holdsMain = false;

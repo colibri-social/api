@@ -6,6 +6,7 @@ import { ServiceAuthError } from "@colibri-social/identity";
 import type { Permission } from "@colibri-social/lexicons";
 import { isThreadSpaceType, social, spaceTypeOf } from "@colibri-social/lexicons";
 import { parseSpaceRef, tryParseSpaceRef } from "@colibri-social/space";
+import type { NotifyWriteHint } from "@colibri-social/space-sync";
 import { type WebSocket, WebSocketServer } from "ws";
 import { backfillActivity } from "../activity.js";
 import { channelEvent, communityEvent, threadEvent } from "../announce.js";
@@ -31,6 +32,10 @@ export type ServerFrame = { $type: string } & Record<string, unknown>;
 export type FrameForViewer = (did: string) => ServerFrame;
 
 export type ChannelFrame = ServerFrame | FrameForViewer;
+
+export type EventServerOptions = {
+	isMain?: () => boolean;
+};
 
 const EVENTS_PATH = "/xrpc/social.colibri.beta.sync.subscribeEvents";
 const HEARTBEAT_MS = 30_000;
@@ -123,7 +128,10 @@ export class EventServer {
 	private writeMode: WriteMode = "normal";
 	private draining = false;
 
-	constructor(private readonly ctx: AppContext) {
+	constructor(
+		private readonly ctx: AppContext,
+		private readonly options: EventServerOptions = {},
+	) {
 		this.presence = new PresenceTracker({
 			ctx,
 			nodeId: ctx.nodeId,
@@ -491,11 +499,17 @@ export class EventServer {
 			return;
 		}
 
-		this.ctx.sync.notifyWrite(frame.space, connection.did, {
+		const hint: NotifyWriteHint = {
 			trigger: "clientHint",
 			notifiedAt,
 			...(frame.rev ? { rev: frame.rev } : {}),
-		});
+		};
+
+		this.ctx.sync.notifyWrite(frame.space, connection.did, hint);
+
+		if (!(this.options.isMain?.() ?? true)) {
+			this.ctx.announce.syncHint(frame.space, connection.did, hint);
+		}
 	}
 
 	private async applyViewChannel(

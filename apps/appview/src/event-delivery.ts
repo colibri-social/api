@@ -150,10 +150,16 @@ export const eventDelivery = ({ ctx, events, authz, voice, cluster }: DeliveryDe
 				return;
 			case "clusterOrderResult":
 				return;
+			case "syncHint":
+				ctx.sync.notifyWrite(message.space, message.author, message.hint);
+
+				return;
 		}
 	};
 
 	return async ({ message, lsn, local }: BusDelivery<EventMessage>): Promise<void> => {
+		if (local && message.t === "syncHint") return;
+
 		if (!local && lsn && readsDatabase(message)) {
 			const caughtUp = await ctx.database.waitForReplay(lsn, REPLAY_WAIT_MS);
 

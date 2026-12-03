@@ -13,7 +13,7 @@ import { nextTid } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
-import { readCursorEvent, silentAnnouncer } from "../announce.js";
+import { type Announcer, readCursorEvent, silentAnnouncer } from "../announce.js";
 import { createAuthzChanges } from "../authz-changes.js";
 import type { AppContext } from "../context.js";
 import { EventServer } from "./events.js";
@@ -136,6 +136,8 @@ describe("EventServer", () => {
 	let authzChanges: ReturnType<typeof createAuthzChanges>;
 	let bridgeLinks: Set<string>;
 	let info: ReturnType<typeof vi.fn>;
+	let syncHint: ReturnType<typeof vi.fn<Announcer["syncHint"]>>;
+	let holdsMain: boolean;
 
 	const buildCtx = (): AppContext => {
 		channels = new Map<string, ChannelState>([
@@ -251,14 +253,17 @@ describe("EventServer", () => {
 		database = await openTestDatabase();
 		notifyWrite = vi.fn();
 		info = vi.fn();
+		syncHint = vi.fn<Announcer["syncHint"]>();
+		holdsMain = true;
 		http = createServer();
 
 		const ctx = buildCtx();
 
-		events = new EventServer(ctx);
+		events = new EventServer(ctx, { isMain: () => holdsMain });
 
 		ctx.announce = {
 			...silentAnnouncer,
+			syncHint,
 			toChannel: (space, frame, except) => events.publishToChannel(space, frame, except),
 			toTopics: (topics, frame) => events.publishTo(topics, frame),
 		};
@@ -885,6 +890,30 @@ describe("EventServer", () => {
 		bob.close();
 	});
 
+	it("keeps typing in the space it was sent for", async () => {
+		const alice = connect("alice-token");
+		const bob = connect("bob-token");
+
+		await Promise.all([waitForOpen(alice), waitForOpen(bob)]);
+		await subscribed(alice, CHANNEL);
+		await subscribed(alice, OTHER);
+		await subscribed(bob, CHANNEL);
+
+		send(alice, { $type: "social.colibri.beta.sync.defs#typing", channel: OTHER });
+		send(alice, { $type: "social.colibri.beta.sync.defs#typing", channel: CHANNEL });
+
+		expect(await nextFrameOfType(bob, "typingEvent")).toEqual({
+			$type: "social.colibri.beta.sync.defs#typingEvent",
+			did: ALICE,
+			channel: CHANNEL,
+		});
+
+		expect(heldOfType(bob, "typingEvent")).toEqual([]);
+
+		alice.close();
+		bob.close();
+	});
+
 	it("builds a per-recipient frame from each subscriber's own DID", async () => {
 		const alice = connect("alice-token");
 		const bob = connect("bob-token");
@@ -956,6 +985,56 @@ describe("EventServer", () => {
 				expect.objectContaining({ trigger: "clientHint", rev }),
 			),
 		);
+
+		alice.close();
+	});
+
+	it("keeps a hint on the main node without forwarding it", async () => {
+		const alice = connect("alice-token");
+
+		await waitForOpen(alice);
+		await subscribed(alice, CHANNEL);
+
+		send(alice, {
+			$type: "social.colibri.beta.sync.defs#wroteTo",
+			space: CHANNEL,
+		});
+
+		await vi.waitFor(() => expect(notifyWrite).toHaveBeenCalled());
+
+		expect(syncHint).not.toHaveBeenCalled();
+
+		alice.close();
+	});
+
+	it("forwards a hint to the main node when this node is not main", async () => {
+		holdsMain = false;
+
+		const alice = connect("alice-token");
+
+		await waitForOpen(alice);
+		await subscribed(alice, CHANNEL);
+
+		const rev = nextTid();
+
+		send(alice, {
+			$type: "social.colibri.beta.sync.defs#wroteTo",
+			space: CHANNEL,
+			rev,
+		});
+
+		await vi.waitFor(() =>
+			expect(syncHint).toHaveBeenCalledWith(
+				CHANNEL,
+				ALICE,
+				expect.objectContaining({ trigger: "clientHint", rev }),
+			),
+		);
+
+		const [, , forwarded] = syncHint.mock.calls[0] ?? [];
+		const [, , local] = notifyWrite.mock.calls[0] ?? [];
+
+		expect(forwarded).toEqual(local);
 
 		alice.close();
 	});

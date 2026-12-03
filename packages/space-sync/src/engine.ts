@@ -85,6 +85,12 @@ export type NotifyWriteHint = {
 	notifiedAt?: number;
 };
 
+export type PendingWrite = {
+	space: string;
+	author: string;
+	hint: NotifyWriteHint;
+};
+
 export type SpaceRevHint = {
 	spaceRev?: string;
 	prevSpaceRev?: string;
@@ -133,6 +139,7 @@ const decodeKey = (key: string) => {
 const REGISTRATION_TICK_MS = 30_000;
 const REGISTRATION_RETRY_BASE_MS = 5_000;
 const REGISTRATION_RETRY_MAX_MS = 60_000;
+export const PENDING_WRITE_TTL_MS = 15 * 60_000;
 const DEFAULT_RENEW_MARGIN_MS = 120_000;
 const DEFAULT_CHASE_ATTEMPTS = 3;
 const DEFAULT_CHASE_DELAYS_MS = [250, 1_000, 3_000];
@@ -281,6 +288,7 @@ export class SpaceSyncEngine {
 		this.started = true;
 		this.paused = false;
 		this.queue.resume();
+		this.requeuePending();
 		await this.loadParkedHosts();
 		await this.loadRegistrations();
 		await this.sweep();
@@ -298,6 +306,23 @@ export class SpaceSyncEngine {
 		);
 
 		this.registrationTimer.unref?.();
+	}
+
+	pendingWrites(): PendingWrite[] {
+		return [...this.targets].map(([key, target]) => {
+			const { space, author } = decodeKey(key);
+
+			return {
+				space,
+				author,
+				hint: {
+					...(target.rev ? { rev: target.rev } : {}),
+					...(target.setHashBase64 ? { setHashBase64: target.setHashBase64 } : {}),
+					trigger: target.trigger,
+					notifiedAt: target.notifiedAt,
+				},
+			};
+		});
 	}
 
 	pause(): void {
@@ -405,6 +430,20 @@ export class SpaceSyncEngine {
 		const activeAt = this.activeAt.get(space);
 
 		return activeAt === undefined || this.now().getTime() - activeAt >= policy.idleAfterMs;
+	}
+
+	private requeuePending(): void {
+		const freshSince = Date.now() - PENDING_WRITE_TTL_MS;
+
+		for (const [key, target] of this.targets) {
+			if (target.notifiedAt < freshSince) {
+				this.targets.delete(key);
+
+				continue;
+			}
+
+			this.queue.push(key, { urgent: target.trigger !== "sweep" });
+		}
 	}
 
 	private markActive(space: string): void {

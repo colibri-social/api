@@ -1,6 +1,7 @@
 import { COLLECTIONS, type Permission, type social } from "@colibri-social/lexicons";
 import type { AuthzChange } from "@colibri-social/projections";
 import { trySpaceRecordUri } from "@colibri-social/space";
+import type { NotifyWriteHint } from "@colibri-social/space-sync";
 import { eq } from "drizzle-orm";
 import type { EventBus } from "./bus.js";
 import type { ClusterOrder, OrderResult } from "./cluster/orders.js";
@@ -42,7 +43,13 @@ export type EventMessage =
 	| { t: "authz"; change: AuthzChange }
 	| { t: "voiceCommand"; node: string; command: VoiceCommand }
 	| { t: "clusterOrder"; order: ClusterOrder }
-	| { t: "clusterOrderResult"; result: OrderResult };
+	| { t: "clusterOrderResult"; result: OrderResult }
+	| {
+			t: "syncHint";
+			space: string;
+			author: string;
+			hint: NotifyWriteHint;
+	  };
 
 export type Announcer = {
 	toCommunity(community: string, frame: ServerFrame): void;
@@ -67,6 +74,7 @@ export type Announcer = {
 	communityDeleted(community: string): void;
 	voiceCommand(node: string, command: VoiceCommand): void;
 	clusterOrderResult(result: OrderResult): void;
+	syncHint(space: string, author: string, hint: NotifyWriteHint): void;
 };
 
 export const silentAnnouncer: Announcer = {
@@ -83,6 +91,7 @@ export const silentAnnouncer: Announcer = {
 	communityDeleted: () => {},
 	voiceCommand: () => {},
 	clusterOrderResult: () => {},
+	syncHint: () => {},
 };
 
 export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Announcer => {
@@ -114,6 +123,9 @@ export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Anno
 		communityDeleted: (community) => bus.publish({ t: "communityDeleted", community }),
 		voiceCommand: (node, command) => bus.publish({ t: "voiceCommand", node, command }),
 		clusterOrderResult: (result) => bus.publish({ t: "clusterOrderResult", result }),
+		syncHint: (space, author, hint) => {
+			bus.publish({ t: "syncHint", space, author, hint });
+		},
 	};
 };
 

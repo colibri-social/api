@@ -7,7 +7,7 @@ import {
 	XrpcError,
 } from "@colibri-social/space";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SpaceSyncEngine, type SyncEngineOptions } from "./engine.js";
+import { PENDING_WRITE_TTL_MS, SpaceSyncEngine, type SyncEngineOptions } from "./engine.js";
 import type { RepoSyncOutcome } from "./repo-sync.js";
 import type { ChangeTiming, RepoCursor, SyncStore } from "./types.js";
 
@@ -1397,10 +1397,55 @@ describe("pausing the engine", () => {
 		expect(pulled).toEqual([]);
 
 		await engine.start();
-		engine.notifyWrite(SPACE, ALICE);
 		await engine.drain();
 
 		expect(pulled).toEqual([ALICE]);
+		await engine.stop();
+	});
+
+	it("drops writes that waited past the pending window while paused", async () => {
+		const pulled: string[] = [];
+
+		const { engine } = engineFor([], async (_space, author) => {
+			pulled.push(author);
+		});
+
+		await engine.start();
+		engine.pause();
+
+		engine.notifyWrite(SPACE, ALICE, {
+			notifiedAt: Date.now() - PENDING_WRITE_TTL_MS - 1,
+		});
+
+		engine.notifyWrite(SPACE, BOB);
+		await engine.start();
+		await engine.drain();
+
+		expect(pulled).toEqual([BOB]);
+		expect(engine.pendingWrites()).toEqual([]);
+		await engine.stop();
+	});
+
+	it("lists writes still waiting so another node can take them over", async () => {
+		const { engine } = engineFor([], async () => undefined);
+
+		await engine.start();
+		engine.pause();
+
+		engine.notifyWrite(SPACE, ALICE, {
+			rev: "3rev1",
+			trigger: "clientHint",
+			notifiedAt: 1_000,
+		});
+
+		expect(engine.pendingWrites()).toEqual([
+			{
+				space: SPACE,
+				author: ALICE,
+				hint: { rev: "3rev1", trigger: "clientHint", notifiedAt: 1_000 },
+			},
+		]);
+
 		await engine.stop();
 	});
 
