@@ -1,6 +1,7 @@
 import type { social } from "@colibri-social/lexicons";
 import type { ServiceAuthSigner } from "./auth.js";
 import type { MemberStanding } from "./connector.js";
+import { fitAuthor, fitMessage, fitName, fitRoom, fitThread } from "./fit.js";
 
 export type RegistrationView = social.colibri.beta.bridge.defs.RegistrationView;
 export type RemoteRoom = social.colibri.beta.bridge.defs.RemoteRoom;
@@ -402,13 +403,16 @@ export class ColibriClient {
 		remoteSpace: string;
 		remoteSpaceName: string;
 	}): Promise<{ code: string; expiresAt: string }> {
-		return this.procedure("social.colibri.beta.bridge.createPairing", input);
+		return this.procedure("social.colibri.beta.bridge.createPairing", {
+			...input,
+			remoteSpaceName: fitName(input.remoteSpaceName),
+		});
 	}
 
 	async putRemoteRooms(ref: RegistrationRef, rooms: RemoteRoom[]): Promise<void> {
 		await this.procedure(
 			"social.colibri.beta.bridge.putRemoteRooms",
-			{ ...ref, rooms },
+			{ ...ref, rooms: rooms.map(fitRoom) },
 			{ heldByRateLimit: false },
 		);
 	}
@@ -434,7 +438,7 @@ export class ColibriClient {
 	}
 
 	postMessage(input: PostMessageInput): Promise<{ rkey: string }> {
-		return this.procedure("social.colibri.beta.bridge.postMessage", input);
+		return this.procedure("social.colibri.beta.bridge.postMessage", fitMessage(input));
 	}
 
 	async editMessage(input: EditMessageInput): Promise<void> {
@@ -446,7 +450,10 @@ export class ColibriClient {
 	}
 
 	addReaction(input: AddReactionInput): Promise<{ rkey: string }> {
-		return this.procedure("social.colibri.beta.bridge.addReaction", input);
+		return this.procedure("social.colibri.beta.bridge.addReaction", {
+			...input,
+			author: fitAuthor(input.author),
+		});
 	}
 
 	async removeReaction(input: RecordInput): Promise<void> {
@@ -454,11 +461,14 @@ export class ColibriClient {
 	}
 
 	createThread(input: CreateThreadInput): Promise<{ thread: string }> {
-		return this.procedure("social.colibri.beta.bridge.createThread", input);
+		return this.procedure("social.colibri.beta.bridge.createThread", fitThread(input));
 	}
 
 	async updateThread(input: ThreadInput & { name: string }): Promise<void> {
-		await this.procedure("social.colibri.beta.bridge.updateThread", input);
+		await this.procedure("social.colibri.beta.bridge.updateThread", {
+			...input,
+			name: fitName(input.name),
+		});
 	}
 
 	async deleteThread(input: ThreadInput): Promise<void> {
@@ -474,7 +484,10 @@ export class ColibriClient {
 	): Promise<{ remoteMessage: string; rkey: string }[]> {
 		const { results } = await this.procedure<{
 			results: { remoteMessage: string; rkey: string }[];
-		}>("social.colibri.beta.bridge.importMessages", input);
+		}>("social.colibri.beta.bridge.importMessages", {
+			...input,
+			messages: input.messages.map(fitMessage),
+		});
 
 		return results;
 	}

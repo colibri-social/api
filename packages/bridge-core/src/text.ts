@@ -118,6 +118,30 @@ export const colibriToMarkdown = (
 
 const TRUNCATION = "...";
 
+export const byteLength = (value: string): number => {
+	return encoder.encode(value).length;
+};
+
+export const clampBytes = (value: string, maxBytes: number, suffix = ""): string => {
+	if (byteLength(value) <= maxBytes) return value;
+
+	const budget = maxBytes - byteLength(suffix);
+
+	let kept = "";
+	let size = 0;
+
+	for (const char of value) {
+		const charSize = byteLength(char);
+
+		if (size + charSize > budget) break;
+
+		kept += char;
+		size += charSize;
+	}
+
+	return `${kept}${suffix}`;
+};
+
 export const clampText = (input: ColibriText, maxLength = MAX_TEXT_LENGTH): ColibriText => {
 	if (encoder.encode(input.text).length <= maxLength) return input;
 

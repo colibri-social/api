@@ -39,7 +39,8 @@ prometheus.scrape "appview" {
 }
 
 discovery.docker "metrics" {
-	host = "unix:///host/root/run/docker.sock"
+	host                = "unix:///host/root/run/docker.sock"
+	match_first_network = false
 }
 
 discovery.relabel "metrics" {
