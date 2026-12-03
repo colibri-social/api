@@ -14,7 +14,30 @@
 		"to": "now"
 	},
 	"templating": {
-		"list": []
+		"list": [
+			{
+				"name": "bridge",
+				"label": "Bridge",
+				"type": "query",
+				"datasource": {
+					"type": "prometheus",
+					"uid": "colibri-prometheus"
+				},
+				"query": {
+					"query": "label_values(colibri_bridge_registrations, bridge)",
+					"refId": "bridge"
+				},
+				"definition": "label_values(colibri_bridge_registrations, bridge)",
+				"refresh": 2,
+				"includeAll": true,
+				"multi": true,
+				"allValue": ".*",
+				"current": {
+					"text": "did:web:discord-bridge.colibri.social",
+					"value": "did:web:discord-bridge.colibri.social"
+				}
+			}
+		]
 	},
 	"panels": [
 		{
@@ -250,7 +273,7 @@
 						"type": "prometheus",
 						"uid": "colibri-prometheus"
 					},
-					"expr": "sum(max by (bridge) (colibri_bridge_registrations_without_rooms))",
+					"expr": "sum(max by (bridge) (colibri_bridge_registrations_without_rooms{bridge=~\"$bridge\"}))",
 					"instant": true
 				}
 			],
@@ -307,7 +330,7 @@
 						"type": "prometheus",
 						"uid": "colibri-prometheus"
 					},
-					"expr": "sum(max by (bridge) (colibri_bridge_backfills_stalled))",
+					"expr": "sum(max by (bridge) (colibri_bridge_backfills_stalled{bridge=~\"$bridge\"}))",
 					"instant": true
 				}
 			],
@@ -364,7 +387,7 @@
 						"type": "prometheus",
 						"uid": "colibri-prometheus"
 					},
-					"expr": "sum(max by (bridge) (colibri_bridge_backfills{state=\"failed\"})) or vector(0)",
+					"expr": "sum(max by (bridge) (colibri_bridge_backfills{state=\"failed\", bridge=~\"$bridge\"})) or vector(0)",
 					"instant": true
 				}
 			],
@@ -628,7 +651,7 @@
 						"type": "prometheus",
 						"uid": "colibri-prometheus"
 					},
-					"expr": "sum by (state) (max by (bridge, state) (colibri_bridge_registrations))",
+					"expr": "sum by (state) (max by (bridge, state) (colibri_bridge_registrations{bridge=~\"$bridge\"}))",
 					"legendFormat": "{{state}}"
 				},
 				{
@@ -687,7 +710,7 @@
 						"type": "prometheus",
 						"uid": "colibri-prometheus"
 					},
-					"expr": "sum by (state) (max by (bridge, state) (colibri_bridge_backfills{state!=\"done\"}))",
+					"expr": "sum by (state) (max by (bridge, state) (colibri_bridge_backfills{state!=\"done\", bridge=~\"$bridge\"}))",
 					"legendFormat": "{{state}}"
 				},
 				{
@@ -696,7 +719,7 @@
 						"type": "prometheus",
 						"uid": "colibri-prometheus"
 					},
-					"expr": "sum(max by (bridge) (colibri_bridge_backfills_stalled))",
+					"expr": "sum(max by (bridge) (colibri_bridge_backfills_stalled{bridge=~\"$bridge\"}))",
 					"legendFormat": "stalled"
 				},
 				{

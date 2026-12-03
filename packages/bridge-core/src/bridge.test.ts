@@ -294,6 +294,47 @@ describe("configuration", () => {
 		expect(subscribed).toEqual([]);
 	});
 
+	it("finishes loading while a room list is still on its way", async () => {
+		let release = () => {};
+
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+
+		client.putRemoteRooms.mockImplementationOnce(async () => {
+			await held;
+		});
+
+		current = [registration({ links: [] })];
+		await bridge.refresh();
+
+		expect(subscribed).toEqual([]);
+		expect(client.putRemoteRooms).toHaveBeenCalledTimes(2);
+
+		release();
+		await bridge.idle();
+	});
+
+	it("pushes a room list again when the rooms change during a push", async () => {
+		let release = () => {};
+
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+
+		client.putRemoteRooms.mockImplementationOnce(async () => {
+			await held;
+		});
+
+		connector.context?.emit({ type: "roomsChanged", remoteSpace: GUILD });
+		connector.context?.emit({ type: "roomsChanged", remoteSpace: GUILD });
+		connector.context?.emit({ type: "roomsChanged", remoteSpace: GUILD });
+		release();
+		await bridge.idle();
+
+		expect(client.putRemoteRooms).toHaveBeenCalledTimes(3);
+	});
+
 	it("reloads until a new registration shows up", async () => {
 		const added = registration({ id: "3lkregnew0001" });
 

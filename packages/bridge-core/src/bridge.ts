@@ -284,6 +284,8 @@ export class Bridge {
 	private readonly backfillWaiting: { community: string; start: () => void }[] = [];
 	private readonly backfillFailedAt = new Map<string, number>();
 	private readonly settling = new Set<Promise<void>>();
+	private readonly roomPushes = new Map<string, Promise<void>>();
+	private readonly roomPushesQueued = new Set<string>();
 	private readonly metrics: BridgeMetrics;
 	private refreshing: Promise<void> | null = null;
 	private streamConnected = false;
@@ -380,8 +382,18 @@ export class Bridge {
 	}
 
 	async idle(): Promise<void> {
-		while (this.refreshing || this.refreshAgain || this.settling.size > 0) {
-			await Promise.all([this.refreshing, this.refreshAgain, ...this.settling]);
+		while (
+			this.refreshing ||
+			this.refreshAgain ||
+			this.settling.size > 0 ||
+			this.roomPushes.size > 0
+		) {
+			await Promise.all([
+				this.refreshing,
+				this.refreshAgain,
+				...this.settling,
+				...this.roomPushes.values(),
+			]);
 		}
 
 		await Promise.all([...this.backfills.values()]);
@@ -580,12 +592,7 @@ export class Bridge {
 		for (const registration of this.registrations) {
 			if (!relaying) break;
 
-			await this.pushRooms(registration).catch((error) =>
-				this.log.warn(
-					{ registration: registration.id, error: String(error) },
-					"bridge.rooms.pushFailed",
-				),
-			);
+			this.queueRoomPush(registration);
 		}
 
 		this.log.info(
@@ -651,6 +658,37 @@ export class Bridge {
 		if (leaving.length > 0) await this.refresh();
 
 		return leaving.length;
+	}
+
+	private queueRoomPush(registration: RegistrationView): void {
+		const key = registrationKey(registration.community, registration.id);
+
+		if (this.roomPushes.has(key)) {
+			this.roomPushesQueued.add(key);
+
+			return;
+		}
+
+		const push = this.pushRooms(registration)
+			.catch((error) => {
+				this.log.warn(
+					{ registration: registration.id, error: String(error) },
+					"bridge.rooms.pushFailed",
+				);
+			})
+			.finally(() => {
+				this.roomPushes.delete(key);
+
+				if (!this.roomPushesQueued.delete(key) || this.stopped) return;
+
+				const current = this.registrations.find(
+					(entry) => registrationKey(entry.community, entry.id) === key,
+				);
+
+				if (current) this.queueRoomPush(current);
+			});
+
+		this.roomPushes.set(key, push);
 	}
 
 	private async pushRooms(registration: RegistrationView): Promise<void> {
@@ -1482,9 +1520,7 @@ export class Bridge {
 			for (const registration of this.registrations) {
 				if (registration.remoteSpace !== event.remoteSpace) continue;
 
-				void this.pushRooms(registration).catch((error) =>
-					this.log.warn({ error: String(error) }, "bridge.rooms.pushFailed"),
-				);
+				this.queueRoomPush(registration);
 			}
 
 			return;

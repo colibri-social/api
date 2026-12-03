@@ -443,7 +443,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (bridge) (colibri_bridge_registrations_without_rooms)'
+              expr: 'max by (bridge) (colibri_bridge_registrations_without_rooms{bridge="did:web:discord-bridge.colibri.social"})'
           - refId: C
             datasourceUid: __expr__
             model:
@@ -473,7 +473,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'max by (bridge) (colibri_bridge_backfills_stalled)'
+              expr: 'max by (bridge) (colibri_bridge_backfills_stalled{bridge="did:web:discord-bridge.colibri.social"})'
           - refId: C
             datasourceUid: __expr__
             model:

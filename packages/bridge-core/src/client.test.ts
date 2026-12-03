@@ -236,4 +236,29 @@ describe("ColibriClient rate limits", () => {
 		await expect(second).resolves.toEqual({});
 		expect(fetcher).toHaveBeenCalledTimes(3);
 	});
+
+	it("sends room lists and import progress while a community's writes are held", async () => {
+		const { client, fetcher } = clientWith([limited]);
+		const ref = { community: COMMUNITY, registration: "3lkbridgeaaaa" };
+
+		await client.procedure("social.colibri.beta.bridge.leave", ref).catch(() => {});
+
+		await expect(client.putRemoteRooms(ref, [{ id: "room-1", name: "general" }])).resolves.toBe(
+			undefined,
+		);
+
+		await expect(
+			client.reportBackfill({
+				...ref,
+				channel: "at://general",
+				requestedAt: "2026-12-03T00:00:00.000Z",
+				state: "running",
+				from: "2026-01-01T00:00:00.000Z",
+				until: "2026-12-03T00:00:00.000Z",
+				imported: 25,
+			}),
+		).resolves.toBe(undefined);
+
+		expect(fetcher).toHaveBeenCalledTimes(3);
+	});
 });

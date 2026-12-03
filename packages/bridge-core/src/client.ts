@@ -350,7 +350,13 @@ export class ColibriClient {
 		return this.send<T>(nsid, this.url(nsid, params), { method: "GET" });
 	}
 
-	async procedure<T>(nsid: string, input: unknown): Promise<T> {
+	async procedure<T>(
+		nsid: string,
+		input: unknown,
+		options: { heldByRateLimit?: boolean } = {},
+	): Promise<T> {
+		const community = options.heldByRateLimit === false ? undefined : communityOf(input);
+
 		const post = async () => {
 			await this.untilWritable();
 
@@ -362,7 +368,7 @@ export class ColibriClient {
 					headers: { "content-type": "application/json" },
 					body: JSON.stringify(input),
 				},
-				communityOf(input),
+				community,
 			);
 		};
 
@@ -400,7 +406,11 @@ export class ColibriClient {
 	}
 
 	async putRemoteRooms(ref: RegistrationRef, rooms: RemoteRoom[]): Promise<void> {
-		await this.procedure("social.colibri.beta.bridge.putRemoteRooms", { ...ref, rooms });
+		await this.procedure(
+			"social.colibri.beta.bridge.putRemoteRooms",
+			{ ...ref, rooms },
+			{ heldByRateLimit: false },
+		);
 	}
 
 	async listChannels(ref: RegistrationRef): Promise<ChannelView[]> {
@@ -470,7 +480,9 @@ export class ColibriClient {
 	}
 
 	async reportBackfill(input: ReportBackfillInput): Promise<void> {
-		await this.procedure("social.colibri.beta.bridge.reportBackfill", input);
+		await this.procedure("social.colibri.beta.bridge.reportBackfill", input, {
+			heldByRateLimit: false,
+		});
 	}
 
 	async leave(ref: RegistrationRef): Promise<void> {
