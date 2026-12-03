@@ -220,6 +220,7 @@ describe("indexMessage", () => {
 		const recipient = "did:plc:recipient000000000000000";
 
 		await member(recipient);
+		await notificationLevel(recipient, "all");
 
 		await indexMessage(deps, {
 			space: CHANNEL,
@@ -237,11 +238,30 @@ describe("indexMessage", () => {
 		expect(rows[0]?.kind).toBe("message");
 	});
 
+	it("skips plain messages for a member who never set a level", async () => {
+		const recipient = "did:plc:recipient000000000000000";
+
+		await member(recipient);
+
+		await indexMessage(deps, {
+			space: CHANNEL,
+			community: COMMUNITY,
+			author: AUTHOR,
+			rkey: "3lkmsg1",
+			facets: null,
+			parentAuthor: null,
+			parentRkey: null,
+		});
+
+		expect(await rowsFor(recipient)).toHaveLength(0);
+	});
+
 	describe("for a member without a push device", () => {
 		const recipient = "did:plc:nodevice00000000000000000";
 
 		beforeEach(async () => {
 			await member(recipient, [], false);
+			await notificationLevel(recipient, "all");
 		});
 
 		it("returns a plain message notification without storing it", async () => {
@@ -301,6 +321,7 @@ describe("indexMessage", () => {
 
 		await member(plain);
 		await member(mentioned);
+		await notificationLevel(plain, "all");
 
 		const returned = await indexMessage(deps, {
 			space: CHANNEL,
@@ -357,6 +378,7 @@ describe("indexMessage", () => {
 			const follower = "did:plc:follower0000000000000000";
 
 			await member(follower);
+			await notificationLevel(follower, "all");
 
 			await database.db
 				.insert(database.tables.threadFollows)
@@ -374,6 +396,7 @@ describe("indexMessage", () => {
 			const poster = "did:plc:poster00000000000000000";
 
 			await member(poster);
+			await notificationLevel(poster, "all");
 			await posted(poster, "3lkthreadmsg3");
 
 			await sendInThread("3lkthreadmsg4");
@@ -413,6 +436,7 @@ describe("indexMessage", () => {
 
 			beforeEach(async () => {
 				await member(leaver);
+				await notificationLevel(leaver, "all");
 				await posted(leaver, "3lkleftmsg01");
 				await leave(leaver);
 			});
@@ -963,6 +987,7 @@ describe("notification levels", () => {
 
 	it("ignores a level set for a different Space", async () => {
 		await member(reader);
+		await notificationLevel(reader, "all");
 		await spaceLevel(reader, "did:plc:othercommunity000000000000", "nothing");
 
 		await send("3lklevel5");

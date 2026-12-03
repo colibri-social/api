@@ -1,5 +1,6 @@
 import type { NotificationKind, NotificationLevel, Schema } from "@colibri-social/appview-db";
 import { isThreadSpaceType, spaceTypeOf } from "@colibri-social/lexicons";
+import { DEFAULT_NOTIFICATION_LEVEL } from "@colibri-social/projections";
 import { and, eq, inArray } from "drizzle-orm";
 import type { NotificationDeps } from "./deps.js";
 import { nextId } from "./id.js";
@@ -334,7 +335,7 @@ const filterRecipients = async (
 		if (mutedDids.has(recipient.did)) return false;
 		if (blockers.has(recipient.did)) return false;
 
-		const level = levels.get(recipient.did) ?? "all";
+		const level = levels.get(recipient.did) ?? DEFAULT_NOTIFICATION_LEVEL;
 
 		if (level === "nothing") return false;
 		if (recipient.kind === "message" && level === "mentionsAndReplies") return false;

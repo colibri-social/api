@@ -8,6 +8,7 @@ import {
 import { and, eq } from "drizzle-orm";
 import { emojiSubjectOwner, putEmojiFollow, removeEmojiFollow } from "../emoji-follows.js";
 import {
+	DEFAULT_NOTIFICATION_LEVEL,
 	isListeningSource,
 	isNotificationLevel,
 	toGifFavorite,
@@ -82,12 +83,12 @@ export const settings: Projector<social.colibri.beta.actor.settings.Main> = {
 	schema: social.colibri.beta.actor.settings,
 	rkey: (ref) => ref.rkey === SELF,
 	put: async (deps, ref, value) => {
-		const level = value.notificationLevel ?? "all";
+		const level = value.notificationLevel ?? DEFAULT_NOTIFICATION_LEVEL;
 		const listening = value.listeningSource ?? "all";
 
 		const row = {
 			did: ref.author,
-			notificationLevel: isNotificationLevel(level) ? level : ("all" as const),
+			notificationLevel: isNotificationLevel(level) ? level : DEFAULT_NOTIFICATION_LEVEL,
 			communityOrder: [...(value.communityOrder ?? [])],
 			gifFavorites: (value.gifFavorites ?? []).map(toGifFavorite),
 			shareActivity: value.shareActivity ?? false,
@@ -103,7 +104,7 @@ export const settings: Projector<social.colibri.beta.actor.settings.Main> = {
 		await deps.db
 			.update(deps.tables.actorSettings)
 			.set({
-				notificationLevel: "all",
+				notificationLevel: DEFAULT_NOTIFICATION_LEVEL,
 				communityOrder: [],
 				gifFavorites: [],
 				shareActivity: false,

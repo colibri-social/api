@@ -17,6 +17,8 @@ const NOTIFICATION_LEVELS: ReadonlySet<string> = new Set<NotificationLevel>([
 	"nothing",
 ]);
 
+export const DEFAULT_NOTIFICATION_LEVEL: NotificationLevel = "mentionsAndReplies";
+
 export const isNotificationLevel = (value: string): value is NotificationLevel => {
 	return NOTIFICATION_LEVELS.has(value);
 };

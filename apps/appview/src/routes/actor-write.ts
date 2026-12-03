@@ -15,6 +15,7 @@ import {
 	spaceTypeOf,
 } from "@colibri-social/lexicons";
 import {
+	DEFAULT_NOTIFICATION_LEVEL,
 	isListeningSource,
 	isNotificationLevel,
 	toStoredClientPreferences,
@@ -130,7 +131,8 @@ export const handlePutSettings = async (
 
 	const row = {
 		did: callerDid,
-		notificationLevel: notificationLevel ?? existing?.notificationLevel ?? ("all" as const),
+		notificationLevel:
+			notificationLevel ?? existing?.notificationLevel ?? DEFAULT_NOTIFICATION_LEVEL,
 		communityOrder: input.communityOrder ?? existing?.communityOrder ?? [],
 		gifFavorites: input.gifFavorites?.map(toGifFavorite) ?? existing?.gifFavorites ?? [],
 		shareActivity: input.shareActivity ?? existing?.shareActivity ?? false,

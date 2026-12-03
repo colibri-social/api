@@ -1,0 +1,1 @@
+ALTER TABLE "actor_settings" ALTER COLUMN "notification_level" SET DEFAULT 'mentionsAndReplies';

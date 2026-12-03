@@ -847,6 +847,11 @@ describe("connectPipeline", () => {
 
 		const rkey = nextTid();
 
+		await database.db.insert(database.tables.actorSettings).values({
+			did: mentioned,
+			notificationLevel: "all",
+		});
+
 		await putForwardedMessageRow(rkey, mentioned);
 
 		emit(forwardedMessageChange(rkey, mentioned));

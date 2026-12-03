@@ -560,7 +560,10 @@ export const leftThreads = sqliteTable(
 
 export const actorSettings = sqliteTable("actor_settings", {
 	did: text("did").primaryKey(),
-	notificationLevel: text("notification_level").notNull().$type<NotificationLevel>().default("all"),
+	notificationLevel: text("notification_level")
+		.notNull()
+		.$type<NotificationLevel>()
+		.default("mentionsAndReplies"),
 	communityOrder: json<string[]>("community_order")
 		.notNull()
 		.$defaultFn(() => []),

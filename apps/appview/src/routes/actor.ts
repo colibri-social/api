@@ -1,6 +1,7 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
 import type { ClientPreferences } from "@colibri-social/appview-db";
 import { asDatetime, asDid, asSpaceRef, decodeMuteSubject, social } from "@colibri-social/lexicons";
+import { DEFAULT_NOTIFICATION_LEVEL } from "@colibri-social/projections";
 import { and, asc, count, eq, inArray, ne, or } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { route } from "../route.js";
@@ -80,7 +81,7 @@ export const loadPreferences = async (ctx: AppContext, callerDid: string): Promi
 	const composerState = settings?.composerState ?? {};
 
 	return {
-		notificationLevel: settings?.notificationLevel ?? "all",
+		notificationLevel: settings?.notificationLevel ?? DEFAULT_NOTIFICATION_LEVEL,
 		communityOrder: (settings?.communityOrder ?? []).map(asDid),
 		mutes: muteRows.map((row) => ({
 			subject: decodeMuteSubject(row.subject),
