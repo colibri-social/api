@@ -1,5 +1,12 @@
 # @colibri-social/bridge-core
 
+## 0.6.4
+
+### Patch Changes
+
+- fa6b50f: Have bridges report metrics to Grafana, with alerts on a new bridges dashboard.
+- fa6b50f: Newly connected bridges report their channels faster, configuration changes trigger reloads. Also fixes issues with long messages failing or stopping a history import, and resumes imports after failures.
+
 ## 0.6.3
 
 ### Patch Changes

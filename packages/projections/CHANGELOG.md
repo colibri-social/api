@@ -1,5 +1,13 @@
 # @colibri-social/projections
 
+## 1.19.4
+
+### Patch Changes
+
+- eae0f34: New accounts get notifications for mentions and replies only. People who already have a notification setting keep it.
+- Updated dependencies [eae0f34]
+  - @colibri-social/appview-db@0.29.3
+
 ## 1.19.3
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @colibri-social/appview-db
 
+## 0.29.3
+
+### Patch Changes
+
+- eae0f34: New accounts get notifications for mentions and replies only. People who already have a notification setting keep it.
+
 ## 0.29.2
 
 ### Patch Changes

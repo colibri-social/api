@@ -1,5 +1,26 @@
 # @colibri-social/appview
 
+## 2.49.4
+
+### Patch Changes
+
+- 6b76236: Messages no longer show up late after the main node changes. A node that isn't main now passes a client's write hint on to the main node, and a node giving up main hands its waiting writes to the next one. A node that becomes main syncs any writes still waiting from the last 15 minutes right away.
+- 0bcc575: Drop links and open channels for deleted channels when a bridge registration is updated, so admins can save bridge settings after deleting a linked channel.
+- fa6b50f: Have bridges report metrics to Grafana, with alerts on a new bridges dashboard.
+- eae0f34: New accounts get notifications for mentions and replies only. People who already have a notification setting keep it.
+- 4a238c8: Sub nodes no longer go deaf to live events after a network drop to the main node. The event bus connections use TCP keepalive and a 5 s query timeout, and the listener sends itself a probe every 15 s. A probe that fails or a listener that hears nothing for 45 s reconnects it. A publish that times out replaces the publisher connection. There are new metrics for this as well.
+  
+  The cluster dashboard gets 4 bus panels, and Grafana now also alerts on a stale listener, slow delivery, a backed-up queue and repeated reconnects.
+- 88c47c8: Restarts no longer wait on clients that miss the drain notice. A draining node turns away new event sockets and closes the remaining ones a minute after the notice, so clients reconnect to another node. The log lists the origin and user agent of every socket that had to be closed.
+- Updated dependencies [6b76236]
+- Updated dependencies [0bcc575]
+- Updated dependencies [eae0f34]
+  - @colibri-social/space-sync@0.10.10
+  - @colibri-social/community@2.21.12
+  - @colibri-social/appview-db@0.29.3
+  - @colibri-social/projections@1.19.4
+  - @colibri-social/notifications@1.13.11
+
 ## 2.49.3
 
 ### Patch Changes
