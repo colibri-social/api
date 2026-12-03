@@ -146,33 +146,83 @@ const stateStore = (database: Database, secrets: SecretBox): NodeSavedStateStore
 	);
 };
 
-const oauthHostSession = (
-	session: OAuthSession,
+export const oauthHostSession = (
+	did: string,
 	handle: string,
+	restore: () => Promise<Pick<OAuthSession, "fetchHandler">>,
 	onLost: (error: unknown) => void,
 ): HostSession => {
-	const auth: Auth = {
-		kind: "fetch",
-		fetch: (input, init) =>
-			session.fetchHandler(input instanceof Request ? input.url : String(input), init),
-	};
-
 	return {
-		did: session.did,
+		did,
 		handle,
 		async run<T>(call: (auth: Auth) => Promise<T>): Promise<T> {
 			try {
+				const session = await restore();
+
+				const auth: Auth = {
+					kind: "fetch",
+					fetch: (input, init) =>
+						session.fetchHandler(input instanceof Request ? input.url : String(input), init),
+				};
+
 				return await call(auth);
 			} catch (error) {
 				if (isAuthorizationLost(error)) {
 					onLost(error);
 
-					throw new HostAuthorizationLost(session.did, { cause: error });
+					throw new HostAuthorizationLost(did, { cause: error });
 				}
 
 				throw error;
 			}
 		},
+	};
+};
+
+type RequestLock = <T>(name: string, fn: () => T | PromiseLike<T>) => Promise<T>;
+
+const REFRESH_LOCK_BASE = 0x636f_0000_0000;
+const REFRESH_LOCK_RETRY_MS = 250;
+const REFRESH_LOCK_WAIT_MS = 10_000;
+
+export const refreshLockKey = (name: string): number => {
+	let hash = 0x811c_9dc5;
+
+	for (let index = 0; index < name.length; index += 1) {
+		hash = Math.imul(hash ^ name.charCodeAt(index), 0x0100_0193);
+	}
+
+	return REFRESH_LOCK_BASE + (hash >>> 0);
+};
+
+export const clusterRequestLock = (
+	database: Pick<Database, "advisoryLock">,
+	options: { retryMs?: number; waitMs?: number } = {},
+): RequestLock => {
+	const retryMs = options.retryMs ?? REFRESH_LOCK_RETRY_MS;
+	const waitMs = options.waitMs ?? REFRESH_LOCK_WAIT_MS;
+
+	return (name, fn) => {
+		return Promise.resolve(
+			requestLocalLock(name, async () => {
+				const lock = database.advisoryLock(refreshLockKey(name));
+				const deadline = Date.now() + waitMs;
+
+				while (!(await lock.tryAcquire())) {
+					if (Date.now() >= deadline) {
+						throw new Error(`timed out waiting for the cluster lock on ${name}`);
+					}
+
+					await new Promise((resolve) => setTimeout(resolve, retryMs));
+				}
+
+				try {
+					return await fn();
+				} finally {
+					await lock.release();
+				}
+			}),
+		);
 	};
 };
 
@@ -208,7 +258,7 @@ export class HostOAuth implements OAuthHosts {
 			keyset: [key],
 			stateStore: stateStore(deps.database, deps.secrets),
 			sessionStore: sessionStore(deps.database, deps.secrets),
-			requestLock: requestLocalLock,
+			requestLock: clusterRequestLock(deps.database),
 			plcDirectoryUrl: deps.plcUrl,
 			allowHttp: deps.allowHttp ?? false,
 		});
@@ -253,17 +303,41 @@ export class HostOAuth implements OAuthHosts {
 		return this.hostFor(session);
 	}
 
+	async hasSession(community: string): Promise<boolean> {
+		const table = this.deps.database.tables.hostOauthSessions;
+
+		const [row] = await this.deps.database.primary
+			.select({ sub: table.sub })
+			.from(table)
+			.where(eq(table.sub, community))
+			.limit(1);
+
+		return row !== undefined;
+	}
+
 	async revoke(community: string): Promise<void> {
 		await this.client.revoke(community);
 	}
 
 	private async hostFor(session: OAuthSession): Promise<CommunityHost> {
+		const did = session.did;
 		const info = await session.getTokenInfo(false);
-		const handle = await this.deps.handleOf(session.did).catch(() => session.did);
+		const handle = await this.deps.handleOf(did).catch(() => did);
 
 		return {
 			pds: new PdsClient({ service: info.aud.replace(/\/$/, "") }),
-			session: oauthHostSession(session, handle, () => this.deps.onLost(session.did)),
+			session: oauthHostSession(
+				did,
+				handle,
+				() => this.client.restore(did, "auto"),
+				() => void this.reportLost(did),
+			),
 		};
+	}
+
+	private async reportLost(community: string): Promise<void> {
+		if (await this.hasSession(community).catch(() => false)) return;
+
+		this.deps.onLost(community);
 	}
 }
