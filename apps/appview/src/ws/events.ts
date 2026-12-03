@@ -35,6 +35,7 @@ const EVENTS_PATH = "/xrpc/social.colibri.beta.sync.subscribeEvents";
 const HEARTBEAT_MS = 30_000;
 const HINT_BUDGET = 20;
 const HINT_WINDOW_MS = 10_000;
+const SERVICE_RESTART = 1012;
 
 type HintBudget = {
 	count: number;
@@ -50,6 +51,12 @@ type Connection = {
 	holds: Set<string>;
 	grants: Map<string, Set<string>>;
 	access: Map<string, string>;
+	client: ClientInfo;
+};
+
+type ClientInfo = {
+	origin: string | null;
+	userAgent: string | null;
 };
 
 const accessSignature = (view: ChannelView) => {
@@ -83,6 +90,19 @@ const frameName = (value: unknown): ClientFrameName | null => {
 	return suffix && suffix in clientFrames ? (suffix as ClientFrameName) : null;
 };
 
+const firstHeader = (value: string | string[] | undefined): string | null => {
+	const first = Array.isArray(value) ? value[0] : value;
+
+	return first ? first.slice(0, 200) : null;
+};
+
+const clientInfo = (headers: IncomingHttpHeaders): ClientInfo => {
+	return {
+		origin: firstHeader(headers.origin),
+		userAgent: firstHeader(headers["user-agent"]),
+	};
+};
+
 const writeStateFrame = (mode: WriteMode): ServerFrame => {
 	return { $type: "social.colibri.beta.sync.defs#writeState", mode };
 };
@@ -100,7 +120,7 @@ export class EventServer {
 	private readonly stopWatchingAuthz: () => void;
 	private heartbeat: NodeJS.Timeout | null = null;
 	private writeMode: WriteMode = "normal";
-	private drainNotice: ServerFrame | null = null;
+	private draining = false;
 
 	constructor(private readonly ctx: AppContext) {
 		this.presence = new PresenceTracker({
@@ -146,7 +166,7 @@ export class EventServer {
 			...(reason ? { reason } : {}),
 		};
 
-		this.drainNotice = frame;
+		this.draining = true;
 
 		for (const connection of this.connections) {
 			this.send(connection, frame);
@@ -160,6 +180,13 @@ export class EventServer {
 
 				if (url.pathname !== EVENTS_PATH) return;
 
+				if (this.draining) {
+					socket.write("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 5\r\n\r\n");
+					socket.destroy();
+
+					return;
+				}
+
 				const did = await this.authenticate(request.headers, url);
 
 				if (!did) {
@@ -169,7 +196,9 @@ export class EventServer {
 					return;
 				}
 
-				this.wss.handleUpgrade(request, socket, head, (ws) => this.accept(ws, did));
+				const client = clientInfo(request.headers);
+
+				this.wss.handleUpgrade(request, socket, head, (ws) => this.accept(ws, did, client));
 			});
 		});
 
@@ -183,6 +212,25 @@ export class EventServer {
 			await this.connectionPresence.touch([...this.connections].map((connection) => connection.id));
 			await this.connectionPresence.sweep();
 		});
+	}
+
+	closeForDrain(): void {
+		if (this.connections.size === 0) return;
+
+		const clients = new Map<string, ClientInfo & { count: number }>();
+
+		for (const connection of this.connections) {
+			const key = `${connection.client.origin}|${connection.client.userAgent}`;
+			const count = (clients.get(key)?.count ?? 0) + 1;
+
+			clients.set(key, { ...connection.client, count });
+			connection.socket.close(SERVICE_RESTART, "node draining");
+		}
+
+		this.ctx.log.info(
+			{ connections: this.connections.size, clients: [...clients.values()] },
+			"drain.closingSockets",
+		);
 	}
 
 	async close(): Promise<void> {
@@ -218,7 +266,7 @@ export class EventServer {
 		return caller?.did ?? null;
 	}
 
-	private accept(socket: WebSocket, did: string): void {
+	private accept(socket: WebSocket, did: string, client: ClientInfo): void {
 		const connection: Connection = {
 			id: randomUUID(),
 			socket,
@@ -228,16 +276,13 @@ export class EventServer {
 			holds: new Set(),
 			grants: new Map(),
 			access: new Map(),
+			client,
 		};
 
 		const first = this.presence.connections(did) === 0;
 
 		this.connections.add(connection);
 		this.send(connection, writeStateFrame(this.writeMode));
-
-		if (this.drainNotice) {
-			this.send(connection, this.drainNotice);
-		}
 
 		this.topics.subscribe(connection, [userTopic(did)]);
 		void this.trackPresence(did, "opened", () => this.presence.opened(did));

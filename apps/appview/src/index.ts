@@ -16,7 +16,7 @@ import type { DrainMode } from "./cluster/protocol.js";
 import { describeConfig, loadConfig } from "./config.js";
 import { type AppContext, createContext } from "./context.js";
 import { seedDefaultCommunityGrants } from "./default-community.js";
-import { drainGraceMs, hasPeers, waitForConnections } from "./drain.js";
+import { drainGraceMs, eventsHandoffMs, hasPeers, waitForConnections } from "./drain.js";
 import { eventDelivery } from "./event-delivery.js";
 import { backfillHostRecords } from "./federation/host-records.js";
 import { HandOverSweeper, hostIdentityChanged } from "./hand-overs.js";
@@ -502,12 +502,15 @@ const main = async (): Promise<void> => {
 			"drain.started",
 		);
 
+		const handoff = setTimeout(() => events.closeForDrain(), eventsHandoffMs(deadline));
+
 		const outcome = await waitForConnections({
 			count: connectionCount,
 			deadline: () => drainCutoff ?? deadline,
 			skip: drainSkipped,
 		});
 
+		clearTimeout(handoff);
 		ctx.log.info({ outcome, connections: connectionCount() }, "drain.finished");
 	};
 

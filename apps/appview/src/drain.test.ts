@@ -5,6 +5,8 @@ import type { AppContext } from "./context.js";
 import {
 	createDrainState,
 	drainGraceMs,
+	EVENTS_HANDOFF_MS,
+	eventsHandoffMs,
 	hasPeers,
 	SOLO_DRAIN_MS,
 	waitForConnections,
@@ -63,6 +65,19 @@ describe("drainGraceMs", () => {
 
 	it("never waits longer than the configured grace period", () => {
 		expect(drainGraceMs(0, false)).toBe(0);
+	});
+});
+
+describe("eventsHandoffMs", () => {
+	const now = Date.parse("2026-12-03T08:00:00.000Z");
+
+	it("gives event sockets a short window to move during a long drain", () => {
+		expect(eventsHandoffMs(new Date(now + 2 * 60 * 60_000), now)).toBe(EVENTS_HANDOFF_MS);
+	});
+
+	it("closes them by the deadline when the drain is shorter", () => {
+		expect(eventsHandoffMs(new Date(now + 15_000), now)).toBe(15_000);
+		expect(eventsHandoffMs(new Date(now - 1_000), now)).toBe(0);
 	});
 });
 

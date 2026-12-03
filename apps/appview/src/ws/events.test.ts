@@ -135,6 +135,7 @@ describe("EventServer", () => {
 	let authz: Map<string, ActorAuthz>;
 	let authzChanges: ReturnType<typeof createAuthzChanges>;
 	let bridgeLinks: Set<string>;
+	let info: ReturnType<typeof vi.fn>;
 
 	const buildCtx = (): AppContext => {
 		channels = new Map<string, ChannelState>([
@@ -158,7 +159,7 @@ describe("EventServer", () => {
 
 		return {
 			database,
-			log: { warn: () => {}, debug: () => {}, error: () => {} },
+			log: { info, warn: () => {}, debug: () => {}, error: () => {} },
 			sync: { notifyWrite },
 			voice: null,
 			serviceAuth: {
@@ -249,6 +250,7 @@ describe("EventServer", () => {
 	beforeEach(async () => {
 		database = await openTestDatabase();
 		notifyWrite = vi.fn();
+		info = vi.fn();
 		http = createServer();
 
 		const ctx = buildCtx();
@@ -293,25 +295,57 @@ describe("EventServer", () => {
 		late.close();
 	});
 
-	it("tells sockets that connect during a drain that the node is going offline", async () => {
+	it("tells open sockets about a drain and turns new ones away", async () => {
 		const ws = connect("alice-token");
 
 		await nextFrameOfType(ws, "writeState");
 		events.announceDrain(new Date("2026-11-15T13:21:38.302Z"), "update");
 
-		const notice = {
+		expect(await nextFrameOfType(ws, "drainNotice")).toEqual({
 			$type: "social.colibri.beta.sync.defs#drainNotice",
 			deadline: "2026-11-15T13:21:38.302Z",
 			reason: "update",
-		};
+		});
 
-		expect(await nextFrameOfType(ws, "drainNotice")).toEqual(notice);
+		const late = new WebSocket(`ws://127.0.0.1:${port}${EVENTS_PATH}`, {
+			headers: { authorization: "Bearer alice-token" },
+		});
 
-		const late = connect("alice-token");
+		const status = await new Promise<number | undefined>((resolve) => {
+			late.once("unexpected-response", (_request, response) => resolve(response.statusCode));
+			late.once("open", () => resolve(undefined));
+		});
 
-		expect(await nextFrameOfType(late, "drainNotice")).toEqual(notice);
+		expect(status).toBe(503);
 		ws.close();
-		late.close();
+	});
+
+	it("closes the remaining sockets as a service restart and logs who they were", async () => {
+		const ws = watch(
+			new WebSocket(`ws://127.0.0.1:${port}${EVENTS_PATH}`, {
+				headers: {
+					authorization: "Bearer alice-token",
+					origin: "tauri://localhost",
+					"user-agent": "Colibri Test",
+				},
+			}),
+		);
+
+		await nextFrameOfType(ws, "writeState");
+
+		const closed = new Promise<number>((resolve) => ws.once("close", (code) => resolve(code)));
+
+		events.closeForDrain();
+
+		expect(await closed).toBe(1012);
+
+		expect(info).toHaveBeenCalledWith(
+			{
+				connections: 1,
+				clients: [{ origin: "tauri://localhost", userAgent: "Colibri Test", count: 1 }],
+			},
+			"drain.closingSockets",
+		);
 	});
 
 	it("grants a subscription to a channel the caller can read", async () => {

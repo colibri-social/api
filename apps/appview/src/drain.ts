@@ -5,6 +5,8 @@ export const SOLO_DRAIN_MS = 15_000;
 
 export const PEER_HEARTBEAT_WINDOW_MS = 90_000;
 
+export const EVENTS_HANDOFF_MS = 60_000;
+
 export type DrainReason = "update" | "maintenance" | "retire";
 
 export type DrainState = {
@@ -77,6 +79,10 @@ export const hasPeers = async (
 
 export const drainGraceMs = (graceMinutes: number, peers: boolean): number => {
 	return peers ? graceMinutes * 60_000 : Math.min(SOLO_DRAIN_MS, graceMinutes * 60_000);
+};
+
+export const eventsHandoffMs = (deadline: Date, now: number = Date.now()): number => {
+	return Math.max(0, Math.min(EVENTS_HANDOFF_MS, deadline.getTime() - now));
 };
 
 export const waitForConnections = ({
