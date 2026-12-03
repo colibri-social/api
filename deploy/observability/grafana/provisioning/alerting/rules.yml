@@ -186,3 +186,123 @@ groups:
           severity: critical
         annotations:
           summary: '{{ $labels.node }} refuses writes because it can''t reach the main node.'
+      - uid: colibri-bus-listener-stale
+        title: Bus listener stale
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (node) (colibri_bus_listener_age_seconds)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [60]
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.node }} has heard nothing on the event bus for {{ humanize $values.A.Value }} s, so its sockets miss events from other nodes.'
+      - uid: colibri-bus-delivery-lag
+        title: Bus delivery lag
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'histogram_quantile(0.95, sum by (node, le) (rate(colibri_bus_delivery_lag_seconds_bucket[5m])))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Live events reach {{ $labels.node }} {{ humanize $values.A.Value }} s after another node publishes them (p95).'
+      - uid: colibri-bus-queue
+        title: Bus queue backed up
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (node, queue) (colibri_bus_queue)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [200]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $values.A.Value }} bus frames are waiting in the {{ $labels.queue }} queue on {{ $labels.node }}.'
+      - uid: colibri-bus-reconnects
+        title: Bus reconnecting
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (node, client) (increase(colibri_bus_reconnects_total[15m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The bus {{ $labels.client }} on {{ $labels.node }} reconnected {{ humanize $values.A.Value }} times in 15 minutes. Check the tailnet path to the main node.'
