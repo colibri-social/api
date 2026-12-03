@@ -149,6 +149,7 @@ const BACKFILL_RETRIES = 8;
 const MAX_HINTED_WAITS = 30;
 const DEFAULT_MAX_CONCURRENT_BACKFILLS = 3;
 const BACKFILL_RETRY_AFTER_MS = 15 * 60 * 1000;
+const BACKFILL_RETRY_MAX_MS = 6 * 60 * 60 * 1000;
 const VISIBILITY_RETRIES = 5;
 const INVALID_HANDLE = "handle.invalid";
 const INSTALLED_PLATFORM = "external";
@@ -282,7 +283,10 @@ export class Bridge {
 	private readonly backfills = new Map<string, Promise<void>>();
 	private readonly backfillActive = new Set<string>();
 	private readonly backfillWaiting: { community: string; start: () => void }[] = [];
-	private readonly backfillFailedAt = new Map<string, number>();
+	private readonly backfillRetries = new Map<
+		string,
+		{ failures: number; retryAt: number; timer: ReturnType<typeof setTimeout> }
+	>();
 	private readonly settling = new Set<Promise<void>>();
 	private readonly roomPushes = new Map<string, Promise<void>>();
 	private readonly roomPushesQueued = new Set<string>();
@@ -375,6 +379,9 @@ export class Bridge {
 	async stop(): Promise<void> {
 		this.stopped = true;
 		this.stream.stop();
+
+		for (const retry of this.backfillRetries.values()) clearTimeout(retry.timer);
+
 		this.startWaitingBackfills();
 		await Promise.all([...this.backfills.values()]);
 		await this.queues.drain();
@@ -2214,9 +2221,36 @@ export class Bridge {
 		if (stored.state === "running") return true;
 		if (stored.state !== "failed") return false;
 
-		const failedAt = this.backfillFailedAt.get(key);
+		const retry = this.backfillRetries.get(key);
 
-		return failedAt === undefined || Date.now() - failedAt >= BACKFILL_RETRY_AFTER_MS;
+		return retry === undefined || Date.now() >= retry.retryAt;
+	}
+
+	private scheduleBackfillRetry(key: string): void {
+		const previous = this.backfillRetries.get(key);
+
+		if (previous) clearTimeout(previous.timer);
+
+		const failures = (previous?.failures ?? 0) + 1;
+		const delay = Math.min(BACKFILL_RETRY_AFTER_MS * 2 ** (failures - 1), BACKFILL_RETRY_MAX_MS);
+
+		const timer = setTimeout(() => {
+			const retry = this.backfillRetries.get(key);
+
+			if (retry) retry.retryAt = 0;
+			if (!this.stopped) this.startBackfills();
+		}, delay);
+
+		timer.unref?.();
+		this.backfillRetries.set(key, { failures, retryAt: Date.now() + delay, timer });
+	}
+
+	private clearBackfillRetry(key: string): void {
+		const retry = this.backfillRetries.get(key);
+
+		if (retry) clearTimeout(retry.timer);
+
+		this.backfillRetries.delete(key);
 	}
 
 	private async runBackfill(
@@ -2265,12 +2299,12 @@ export class Bridge {
 			await this.report(job, true);
 			await this.backfillRoom(job);
 			job.progress.state = "done";
-			this.backfillFailedAt.delete(key);
+			this.clearBackfillRetry(key);
 		} catch (error) {
-			if (error instanceof BackfillStopped) return;
+			if (error instanceof BackfillStopped || this.stopped) return;
 
 			job.progress.state = "failed";
-			this.backfillFailedAt.set(key, Date.now());
+			this.scheduleBackfillRetry(key);
 
 			this.metrics.count("backfillFailures", {
 				code: error instanceof ColibriRequestError ? error.error : "Unknown",

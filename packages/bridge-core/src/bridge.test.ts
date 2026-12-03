@@ -2696,6 +2696,82 @@ describe("history import", () => {
 		expect(lastReport()).toMatchObject({ state: "failed" });
 	});
 
+	it("retries a failed import on its own once the wait is over", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date(REQUESTED) });
+		history_.rooms = [history("m1", at(2))];
+
+		importing.importMessages.mockRejectedValueOnce(
+			new ColibriRequestError(400, "OutsideBackfillRange", "outside", null),
+		);
+
+		const running = await run();
+
+		expect(lastReport()).toMatchObject({ state: "failed" });
+
+		await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+		await running.idle();
+
+		expect(importing.importMessages).toHaveBeenCalledTimes(2);
+		expect(lastReport()).toMatchObject({ state: "done", imported: 1 });
+	});
+
+	it("waits longer after each failed retry", async () => {
+		vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: new Date(REQUESTED) });
+		history_.rooms = [history("m1", at(2))];
+
+		const refused = new ColibriRequestError(400, "OutsideBackfillRange", "outside", null);
+
+		importing.importMessages.mockRejectedValueOnce(refused).mockRejectedValueOnce(refused);
+
+		const running = await run();
+
+		await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+		await running.idle();
+		await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+		await running.idle();
+
+		expect(importing.importMessages).toHaveBeenCalledTimes(2);
+
+		await vi.advanceTimersByTimeAsync(15 * 60 * 1000);
+		await running.idle();
+
+		expect(importing.importMessages).toHaveBeenCalledTimes(3);
+		expect(lastReport()).toMatchObject({ state: "done" });
+	});
+
+	it("keeps the import resumable when the bridge stops during a failed request", async () => {
+		history_.rooms = [history("m1", at(2))];
+
+		let stopping: Promise<void> | undefined;
+
+		const running = new Bridge({
+			client: importing as unknown as ColibriClient,
+			connector: history_,
+			store,
+			sleep: async () => {},
+			backfillReportIntervalMs: 0,
+			createEventStream: () => ({ start: () => {}, stop: () => {}, setChannels: () => {} }),
+		});
+
+		importing.importMessages.mockImplementationOnce(async () => {
+			stopping = running.stop();
+
+			throw new ColibriRequestError(429, "RateLimited", "slow down", 60);
+		});
+
+		await running.start();
+		await vi.waitFor(() => expect(stopping).toBeDefined());
+		await stopping;
+
+		expect(
+			await store.backfill(`${COMMUNITY} ${REGISTRATION} ${CHANNEL} ${REQUESTED}`),
+		).toMatchObject({ state: "running" });
+
+		expect(importing.reportBackfill.mock.calls.map(([input]) => input.state)).not.toContain(
+			"failed",
+		);
+	});
+
 	it("marks the import failed when the AppView refuses it", async () => {
 		history_.rooms = [history("m1", at(2))];
 
