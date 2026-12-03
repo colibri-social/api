@@ -1,5 +1,14 @@
 # @colibri-social/bridge-discord
 
+## 0.5.1
+
+### Patch Changes
+
+- fa6b50f: Have bridges report metrics to Grafana, with alerts on a new bridges dashboard.
+- Updated dependencies [fa6b50f]
+- Updated dependencies [fa6b50f]
+  - @colibri-social/bridge-core@0.6.4
+
 ## 0.5.0
 
 ### Minor Changes

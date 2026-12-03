@@ -1,5 +1,14 @@
 # @colibri-social/community
 
+## 2.21.12
+
+### Patch Changes
+
+- 0bcc575: Drop links and open channels for deleted channels when a bridge registration is updated, so admins can save bridge settings after deleting a linked channel.
+- Updated dependencies [eae0f34]
+  - @colibri-social/appview-db@0.29.3
+  - @colibri-social/projections@1.19.4
+
 ## 2.21.11
 
 ### Patch Changes
