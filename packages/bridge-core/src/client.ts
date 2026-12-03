@@ -82,7 +82,7 @@ export type ImportMessagesInput = RegistrationRef & {
 	messages: ImportedMessageInput[];
 };
 
-export type BackfillState = "running" | "done" | "failed";
+export type BackfillState = "queued" | "running" | "done" | "failed";
 
 export type ReportBackfillInput = RegistrationRef & {
 	channel: string;

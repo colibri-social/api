@@ -1,6 +1,28 @@
 import { COLLECTIONS, SPACE_TYPES, social } from "@colibri-social/lexicons";
-import { and, eq } from "drizzle-orm";
+import { and, eq, not, or } from "drizzle-orm";
+import type { ProjectionDeps } from "../context.js";
 import { communityOf, type Projector } from "../projector.js";
+
+type RequestedImport = { channel: string; requestedAt: string };
+
+const dropUnrequestedImports = async (
+	deps: ProjectionDeps,
+	community: string,
+	registration: string,
+	requested: readonly RequestedImport[],
+) => {
+	const backfills = deps.tables.bridgeBackfills;
+
+	const owned = and(eq(backfills.community, community), eq(backfills.registration, registration));
+
+	const wanted = or(
+		...requested.map((entry) =>
+			and(eq(backfills.channel, entry.channel), eq(backfills.requestedAt, entry.requestedAt)),
+		),
+	);
+
+	await deps.db.delete(backfills).where(wanted ? and(owned, not(wanted)) : owned);
+};
 
 export const registration: Projector<social.colibri.beta.bridge.registration.Main> = {
 	collection: COLLECTIONS.bridgeRegistration,
@@ -45,6 +67,12 @@ export const registration: Projector<social.colibri.beta.bridge.registration.Mai
 				target: [deps.tables.bridgeRegistrations.community, deps.tables.bridgeRegistrations.id],
 				set: row,
 			});
+
+		const requested = value.links.flatMap((link) =>
+			link.backfill ? [{ channel: link.channel, requestedAt: link.backfill.requestedAt }] : [],
+		);
+
+		await dropUnrequestedImports(deps, community, ref.rkey, requested);
 	},
 	remove: async (deps, ref) => {
 		const community = communityOf(ref.space);
@@ -59,5 +87,7 @@ export const registration: Projector<social.colibri.beta.bridge.registration.Mai
 		await deps.db
 			.delete(rooms)
 			.where(and(eq(rooms.community, community), eq(rooms.registration, ref.rkey)));
+
+		await dropUnrequestedImports(deps, community, ref.rkey, []);
 	},
 };

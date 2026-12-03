@@ -51,6 +51,17 @@ type RemoteRoom = social.colibri.beta.bridge.defs.RemoteRoom;
 
 export const MAX_BRIDGE_BLOB_BYTES = 20 * 1024 * 1024;
 
+const BACKFILL_STATES: readonly BackfillReportInput["state"][] = [
+	"queued",
+	"running",
+	"done",
+	"failed",
+];
+
+const backfillState = (state: string): BackfillReportInput["state"] => {
+	return BACKFILL_STATES.find((known) => known === state) ?? "running";
+};
+
 const BRIDGE_ERROR_NAMES: Record<BridgeError["failure"], string> = {
 	communityNotFound: "CommunityNotFound",
 	registrationNotFound: "RegistrationNotFound",
@@ -772,7 +783,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 				...key(body),
 				channel: body.channel,
 				requestedAt: body.requestedAt,
-				state: body.state === "done" ? "done" : body.state === "failed" ? "failed" : "running",
+				state: backfillState(body.state),
 				imported: body.imported,
 				from: body.from,
 				until: body.until,

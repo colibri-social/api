@@ -2434,7 +2434,7 @@ describe("history import", () => {
 
 	let importing: ReturnType<typeof importClient>;
 
-	const run = async (connectorFor: HistoryFake = history_, batchSize = 25) => {
+	const launch = async (connectorFor: HistoryFake = history_, batchSize = 25) => {
 		const running = new Bridge({
 			client: importing as unknown as ColibriClient,
 			connector: connectorFor,
@@ -2446,6 +2446,13 @@ describe("history import", () => {
 		});
 
 		await running.start();
+
+		return running;
+	};
+
+	const run = async (connectorFor: HistoryFake = history_, batchSize = 25) => {
+		const running = await launch(connectorFor, batchSize);
+
 		await running.idle();
 
 		return running;
@@ -2659,6 +2666,114 @@ describe("history import", () => {
 
 		expect(tracking.peak).toBe(1);
 		expect(new Set(imported().map((call) => call.channel))).toEqual(new Set([CHANNEL, SECOND]));
+	});
+
+	describe("with two channels in one community", () => {
+		const SECOND = `at:space/${COMMUNITY}/social.colibri.beta.channel.text/3lkchannel003`;
+		const backfill = { since: SINCE, requestedAt: REQUESTED };
+
+		class Gated extends HistoryFake {
+			blocked = new Set<string>();
+			release = () => {};
+
+			private readonly gate = new Promise<void>((resolve) => {
+				this.release = resolve;
+			});
+
+			override async fetchHistory(request: HistoryRequest) {
+				this.blocked.add(request.remoteRoom);
+				await this.gate;
+
+				const page = await super.fetchHistory(request);
+
+				return page.filter((message) => message.remoteRoom === request.remoteRoom);
+			}
+		}
+
+		let gated: Gated;
+
+		const reportsFor = (channel: string) => {
+			return importing.reportBackfill.mock.calls
+				.map(([input]) => input)
+				.filter((input) => input.channel === channel);
+		};
+
+		beforeEach(() => {
+			gated = new Gated();
+			gated.rooms = [history("a1", at(2)), history("b1", at(3), { remoteRoom: "room-2" })];
+
+			current = [
+				registration({
+					links: [
+						{ channel: CHANNEL, remoteRoom: ROOM, remoteName: "general", backfill },
+						{ channel: SECOND, remoteRoom: "room-2", remoteName: "random", backfill },
+					] as RegistrationView["links"],
+				}),
+			];
+		});
+
+		it("reports the waiting channel as queued until its turn starts", async () => {
+			const running = await launch(gated);
+
+			await vi.waitFor(() => expect(gated.blocked.size).toBe(1));
+
+			const waiting = gated.blocked.has(ROOM) ? SECOND : CHANNEL;
+			const active = waiting === SECOND ? CHANNEL : SECOND;
+
+			expect(reportsFor(waiting).map((input) => input.state)).toEqual(["queued"]);
+			expect(reportsFor(active).map((input) => input.state)).not.toContain("queued");
+
+			gated.release();
+			await running.idle();
+
+			expect(reportsFor(waiting).at(0)).toMatchObject({ state: "queued", imported: 0 });
+			expect(reportsFor(waiting).at(-1)).toMatchObject({ state: "done", imported: 1 });
+		});
+
+		it("repeats the queued report while the channel waits", async () => {
+			vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+
+			const running = await launch(gated);
+
+			await vi.waitFor(() => expect(gated.blocked.size).toBe(1));
+
+			const waiting = gated.blocked.has(ROOM) ? SECOND : CHANNEL;
+
+			await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+
+			expect(reportsFor(waiting).map((input) => input.state)).toEqual([
+				"queued",
+				"queued",
+				"queued",
+			]);
+
+			gated.release();
+			await running.idle();
+			await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
+
+			expect(reportsFor(waiting).filter((input) => input.state === "queued")).toHaveLength(3);
+		});
+
+		it("does not queue an import that already finished", async () => {
+			await store.putBackfill(`${COMMUNITY} ${REGISTRATION} ${SECOND} ${REQUESTED}`, {
+				state: "done",
+				from: SINCE,
+				until: REQUESTED,
+				threadsDone: [],
+				imported: 1,
+			});
+
+			const running = await launch(gated);
+
+			await vi.waitFor(() => expect(gated.blocked.has(ROOM)).toBe(true));
+			await vi.waitFor(() => expect(running.health().backfillsActive).toBe(1));
+
+			expect(running.health().backfillsWaiting).toBe(0);
+			expect(reportsFor(SECOND)).toEqual([]);
+
+			gated.release();
+			await running.idle();
+		});
 	});
 
 	it("resumes an import that failed before", async () => {

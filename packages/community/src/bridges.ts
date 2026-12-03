@@ -249,7 +249,7 @@ const PAIRING_CODE_LENGTH = 8;
 const DEFAULT_PAIRING_TTL_SECONDS = 600;
 const DEFAULT_MAX_PENDING_PAIRINGS = 10;
 const DEFAULT_RATE_LIMIT: RateLimit = { capacity: 30, refillPerSecond: 5 };
-const DEFAULT_IMPORT_RATE_LIMIT: RateLimit = { capacity: 50, refillPerSecond: 0.4 };
+const DEFAULT_IMPORT_RATE_LIMIT: RateLimit = { capacity: 250, refillPerSecond: 5 };
 const IMPORT_BATCH_SIZE = 50;
 
 const refusedBatch = (error: unknown): boolean => {

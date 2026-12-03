@@ -254,6 +254,10 @@ export const createContext = async (config: Config) => {
 		tables: database.tables,
 		loader,
 		writer,
+		importRateLimit: {
+			capacity: config.BRIDGE_IMPORT_BURST,
+			refillPerSecond: config.BRIDGE_IMPORT_RATE,
+		},
 	});
 
 	const sync = new SpaceSyncEngine({

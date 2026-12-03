@@ -1678,4 +1678,78 @@ describe("history import", () => {
 
 		expect(await bridges.backfills(again)).toEqual([]);
 	});
+
+	describe("stored progress", () => {
+		const reportFor = (registration: BridgeRegistration) => {
+			return {
+				...keyOf(registration),
+				channel: GENERAL,
+				requestedAt: clock.toISOString(),
+				state: "running" as const,
+				imported: 40,
+				from: SINCE,
+				until: clock.toISOString(),
+			};
+		};
+
+		const storedChannels = async () => {
+			const rows = await database.db.select().from(database.tables.bridgeBackfills);
+
+			return rows.map((row) => ({ channel: row.channel, requestedAt: row.requestedAt }));
+		};
+
+		it("keeps the progress of the import a link still asks for", async () => {
+			const registration = await requested(SINCE);
+
+			await bridges.reportBackfill(BRIDGE, reportFor(registration));
+
+			await bridges.update(keyOf(registration), {
+				links: registration.links,
+				enabled: false,
+			});
+
+			expect(await storedChannels()).toEqual([
+				{ channel: GENERAL, requestedAt: clock.toISOString() },
+			]);
+		});
+
+		it("drops the progress when an admin asks for a new import", async () => {
+			const registration = await requested(SINCE);
+
+			await bridges.reportBackfill(BRIDGE, reportFor(registration));
+
+			clock = new Date("2026-09-25T12:00:00.000Z");
+
+			await bridges.update(keyOf(registration), {
+				links: [
+					{
+						channel: GENERAL,
+						remoteRoom: "room-1",
+						remoteName: "general",
+						backfill: { since: SINCE, requestedAt: clock.toISOString() },
+					},
+				],
+			});
+
+			expect(await storedChannels()).toEqual([]);
+		});
+
+		it("drops the progress when an admin unlinks the channel", async () => {
+			const registration = await requested(SINCE);
+
+			await bridges.reportBackfill(BRIDGE, reportFor(registration));
+			await bridges.update(keyOf(registration), { links: [] });
+
+			expect(await storedChannels()).toEqual([]);
+		});
+
+		it("drops the progress when the registration is revoked", async () => {
+			const registration = await requested(SINCE);
+
+			await bridges.reportBackfill(BRIDGE, reportFor(registration));
+			await bridges.revoke(keyOf(registration));
+
+			expect(await storedChannels()).toEqual([]);
+		});
+	});
 });

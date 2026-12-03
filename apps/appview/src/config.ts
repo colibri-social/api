@@ -300,6 +300,9 @@ export const configSchema = z.object({
 	FEDERATION_PEER_RATE: z.coerce.number().positive().default(20),
 	FEDERATION_PEER_BURST: z.coerce.number().int().positive().default(200),
 
+	BRIDGE_IMPORT_RATE: z.coerce.number().positive().default(5),
+	BRIDGE_IMPORT_BURST: z.coerce.number().int().positive().default(250),
+
 	VOICE_ENABLED: boolish(true),
 	SFU_WORKER_COUNT: z.coerce.number().int().positive().optional(),
 	SFU_LISTEN_IP: z.string().default("0.0.0.0"),

@@ -74,7 +74,7 @@ export type BridgeLink = {
 	backfill?: BridgeBackfillRequest;
 };
 
-export type BridgeBackfillState = "running" | "done" | "failed";
+export type BridgeBackfillState = "queued" | "running" | "done" | "failed";
 export type ReactionEmojiRef = { uri: string; cid?: string };
 
 export type BridgedAttribution = {

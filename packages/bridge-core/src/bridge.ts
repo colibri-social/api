@@ -87,6 +87,7 @@ export type BridgeOptions = {
 	sleep?: (ms: number) => Promise<void>;
 	backfillBatchSize?: number;
 	backfillReportIntervalMs?: number;
+	backfillQueuedReportIntervalMs?: number;
 	maxConcurrentBackfills?: number;
 };
 
@@ -145,6 +146,7 @@ type ColibriRecordKey = { channel: string; did: string; rkey: string };
 const DEFAULT_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const DEFAULT_BACKFILL_BATCH_SIZE = 25;
 const DEFAULT_BACKFILL_REPORT_INTERVAL_MS = 5000;
+const DEFAULT_BACKFILL_QUEUED_REPORT_INTERVAL_MS = 10 * 60 * 1000;
 const BACKFILL_RETRIES = 8;
 const MAX_HINTED_WAITS = 30;
 const DEFAULT_MAX_CONCURRENT_BACKFILLS = 3;
@@ -2185,7 +2187,18 @@ export class Bridge {
 	}
 
 	private async backfill(connector: HistoryConnector, parent: Portal, key: string): Promise<void> {
-		await this.backfillTurn(parent.community);
+		const stored = await this.store.backfill(key);
+
+		if (stored && !this.resumable(key, stored)) return;
+
+		const turn = this.backfillTurn(parent.community);
+		const stopReporting = turn.waiting() ? this.reportQueued(parent, stored) : undefined;
+
+		try {
+			await turn.ready;
+		} finally {
+			stopReporting?.();
+		}
 
 		try {
 			if (!this.stopped) await this.runBackfill(connector, parent, key);
@@ -2195,11 +2208,49 @@ export class Bridge {
 		}
 	}
 
-	private backfillTurn(community: string): Promise<void> {
-		return new Promise((resolve) => {
-			this.backfillWaiting.push({ community, start: resolve });
-			this.startWaitingBackfills();
+	private backfillTurn(community: string): { ready: Promise<void>; waiting: () => boolean } {
+		const entry = { community, start: () => {} };
+
+		const ready = new Promise<void>((resolve) => {
+			entry.start = resolve;
 		});
+
+		this.backfillWaiting.push(entry);
+		this.startWaitingBackfills();
+
+		return { ready, waiting: () => this.backfillWaiting.includes(entry) };
+	}
+
+	private reportQueued(parent: Portal, stored: BackfillProgress | null): () => void {
+		const request = parent.backfill;
+
+		if (!request) return () => {};
+
+		const interval =
+			this.options.backfillQueuedReportIntervalMs ?? DEFAULT_BACKFILL_QUEUED_REPORT_INTERVAL_MS;
+
+		const send = () => {
+			void this.options.client
+				.reportBackfill({
+					...this.ref(parent),
+					channel: parent.channel,
+					requestedAt: request.requestedAt,
+					state: "queued",
+					imported: stored?.imported ?? 0,
+					from: stored?.from ?? request.since ?? request.requestedAt,
+					until: stored?.until ?? request.requestedAt,
+					...(stored?.reached ? { reached: stored.reached } : {}),
+				})
+				.catch((error) => this.log.debug({ error: String(error) }, "bridge.backfill.reportFailed"));
+		};
+
+		send();
+
+		const timer = setInterval(send, interval);
+
+		timer.unref?.();
+
+		return () => clearInterval(timer);
 	}
 
 	private startWaitingBackfills(): void {

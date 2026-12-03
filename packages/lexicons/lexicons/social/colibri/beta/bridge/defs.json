@@ -128,7 +128,7 @@
 				},
 				"state": {
 					"type": "string",
-					"knownValues": ["running", "done", "failed"],
+					"knownValues": ["queued", "running", "done", "failed"],
 					"description": "How far the import is."
 				},
 				"imported": {

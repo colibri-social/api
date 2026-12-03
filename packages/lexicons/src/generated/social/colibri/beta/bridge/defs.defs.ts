@@ -146,7 +146,7 @@ type BackfillStatus = { $type?: "social.colibri.beta.bridge.defs#backfillStatus"
   /**
    * How far the import is.
    */
-  "state":"running" | "done" | "failed" | l.UnknownString;
+  "state":"queued" | "running" | "done" | "failed" | l.UnknownString;
 
   /**
    * How many messages the bridge has imported so far.
@@ -176,7 +176,7 @@ type BackfillStatus = { $type?: "social.colibri.beta.bridge.defs#backfillStatus"
 export type { BackfillStatus };
 
 /** Progress of a history import, as the bridge last reported it. */
-const backfillStatus = /*#__PURE__*/ l.typedObject<BackfillStatus>($nsid, "backfillStatus", /*#__PURE__*/ l.object({"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"requestedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"state":/*#__PURE__*/ l.string<{"knownValues":["running","done","failed"]}>(),"imported":/*#__PURE__*/ l.integer({"minimum":0}),"from":/*#__PURE__*/ l.string({"format":"datetime"}),"until":/*#__PURE__*/ l.string({"format":"datetime"}),"reached":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"updatedAt":/*#__PURE__*/ l.string({"format":"datetime"})}));
+const backfillStatus = /*#__PURE__*/ l.typedObject<BackfillStatus>($nsid, "backfillStatus", /*#__PURE__*/ l.object({"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"requestedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"state":/*#__PURE__*/ l.string<{"knownValues":["queued","running","done","failed"]}>(),"imported":/*#__PURE__*/ l.integer({"minimum":0}),"from":/*#__PURE__*/ l.string({"format":"datetime"}),"until":/*#__PURE__*/ l.string({"format":"datetime"}),"reached":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"updatedAt":/*#__PURE__*/ l.string({"format":"datetime"})}));
 
 export { backfillStatus };
 

@@ -14,7 +14,7 @@ export const $params = /*#__PURE__*/ l.params();
 
 export type $Params = l.InferOutput<typeof $params>;
 
-export const $input = /*#__PURE__*/ l.jsonPayload({"community":/*#__PURE__*/ l.string({"format":"did"}),"registration":/*#__PURE__*/ l.string({"format":"tid"}),"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"requestedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"state":/*#__PURE__*/ l.string<{"knownValues":["running","done","failed"]}>(),"imported":/*#__PURE__*/ l.integer({"minimum":0}),"from":/*#__PURE__*/ l.string({"format":"datetime"}),"until":/*#__PURE__*/ l.string({"format":"datetime"}),"reached":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"}))});
+export const $input = /*#__PURE__*/ l.jsonPayload({"community":/*#__PURE__*/ l.string({"format":"did"}),"registration":/*#__PURE__*/ l.string({"format":"tid"}),"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"requestedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"state":/*#__PURE__*/ l.string<{"knownValues":["queued","running","done","failed"]}>(),"imported":/*#__PURE__*/ l.integer({"minimum":0}),"from":/*#__PURE__*/ l.string({"format":"datetime"}),"until":/*#__PURE__*/ l.string({"format":"datetime"}),"reached":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"}))});
 
 export type $Input<B = l.BinaryData> = l.InferPayload<typeof $input, B>;
 export type $InputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $input, B>;
