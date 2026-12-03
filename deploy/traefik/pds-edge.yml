@@ -1,0 +1,29 @@
+http:
+  routers:
+    colibri-pds-edge:
+      rule: "Host(`api.colibri.social`)"
+      entryPoints:
+        - websecure
+      service: colibri-pds-edge
+      tls: {}
+
+  services:
+    colibri-pds-edge:
+      failover:
+        service: colibri-pds-edge-local
+        fallback: colibri-pds-edge-fallback
+
+    colibri-pds-edge-local:
+      loadBalancer:
+        servers:
+          - url: "http://colibri-appview-1:3000"
+        healthCheck:
+          path: /health
+          interval: 5s
+          timeout: 3s
+
+    colibri-pds-edge-fallback:
+      loadBalancer:
+        passHostHeader: false
+        servers:
+          - url: "https://lau-1.nodes.colibri.social"

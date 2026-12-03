@@ -110,24 +110,6 @@ services:
     depends_on:
       - appview
 
-  pds-edge:
-    image: caddy:2.10
-    profiles: [pds-edge]
-    restart: unless-stopped
-    environment:
-      API_HOST: ${API_HOST:-api.colibri.social}
-      PDS_EDGE_FALLBACK_URL: ${PDS_EDGE_FALLBACK_URL:-}
-    networks:
-      pds:
-        aliases:
-          - ${API_HOST:-api.colibri.social}
-    volumes:
-      - ./deploy/pds-edge/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./data/pds-edge/ca:/ca:ro
-      - pds-edge-data:/data
-    depends_on:
-      - appview
-
   alloy:
     image: ${ALLOY_IMAGE:-grafana/alloy:v1.21.2}
     profiles: [monitoring]
@@ -227,7 +209,6 @@ volumes:
   postgres-data:
   appview-data:
   caddy-data:
-  pds-edge-data:
   alloy-data:
   replica-data:
   sub-data:
