@@ -34,6 +34,20 @@
         state: absent
       loop: "{{ (['postgres'] if not (postgres | default(false) | bool) else []) + (['probes'] if not (probes | default(false) | bool) else []) }}"
 
+    - name: Read the stack environment
+      ansible.builtin.slurp:
+        src: "{{ stack_dir }}/.env"
+      register: stack_env
+
+    - name: Keep the node's other compose profiles
+      ansible.builtin.set_fact:
+        compose_profiles: >-
+          {{ (((stack_env.content | b64decode).splitlines()
+          | select('match', 'COMPOSE_PROFILES=')
+          | map('regex_replace', '^COMPOSE_PROFILES=', '')
+          | first | default('')).split(',') + ['monitoring'])
+          | map('trim') | select | unique | join(',') }}
+
     - name: Point Alloy at Prometheus
       ansible.builtin.lineinfile:
         path: "{{ stack_dir }}/.env"
@@ -41,7 +55,7 @@
         line: "{{ item.key }}={{ item.value }}"
       loop:
         - { key: PROMETHEUS_REMOTE_WRITE_URL, value: "{{ remote_write_url }}" }
-        - { key: COMPOSE_PROFILES, value: monitoring }
+        - { key: COMPOSE_PROFILES, value: "{{ compose_profiles }}" }
         - { key: ALLOY_IMAGE, value: "{{ alloy_image }}" }
 
     - name: Start Alloy
