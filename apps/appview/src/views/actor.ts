@@ -11,7 +11,7 @@ import {
 	type social,
 } from "@colibri-social/lexicons";
 import type { NotificationAuthors } from "@colibri-social/notifications";
-import { PdsClient, XrpcError } from "@colibri-social/space";
+import { PdsClient, tryParseSpaceRef, XrpcError } from "@colibri-social/space";
 import { inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { signBlobUrl } from "../media-token.js";
@@ -23,6 +23,8 @@ export type ProfileView = social.colibri.beta.actor.defs.ProfileView;
 export type Presence = social.colibri.beta.actor.defs.Presence;
 
 type PresenceRow = Parameters<typeof presenceOf>[0];
+
+type VoiceState = social.colibri.beta.actor.defs.VoiceState;
 
 type ColibriProfile = social.colibri.beta.actor.profile.Main;
 
@@ -36,9 +38,16 @@ type BlueskyProfile = {
 
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
+const inSpace = (voice: VoiceState, space: string | undefined) => {
+	return !!space && tryParseSpaceRef(voice.channel)?.authority === space;
+};
+
 const refreshing = new Map<string, Promise<unknown>>();
 
-export type HydrateOptions = { refresh?: ReadonlySet<string> };
+export type HydrateOptions = {
+	refresh?: ReadonlySet<string>;
+	voiceIn?: string;
+};
 
 export type AuthoredMessage = {
 	author: string;
@@ -246,7 +255,7 @@ export class ActorViews {
 			loadActivities(this.ctx, unique),
 			this.ctx.identity.resolveVerifiedHandles(unique).catch(() => new Map<string, null>()),
 			this.presenceRows(unique),
-			loadVoiceStates(this.ctx, unique),
+			options.voiceIn ? loadVoiceStates(this.ctx, unique) : new Map<string, VoiceState>(),
 		]);
 
 		const fetched = new Map(
@@ -266,8 +275,13 @@ export class ActorViews {
 			const handle = handles.get(did) ?? null;
 			const presenceRow = presenceRows.get(did);
 
+			const voice = voices.get(did);
+
 			const presence = presenceRow
-				? presenceOf(presenceRow, activities.get(did) ?? [], voices.get(did))
+				? {
+						...presenceOf(presenceRow, activities.get(did) ?? []),
+						voice: voice && inSpace(voice, options.voiceIn) ? voice : undefined,
+					}
 				: undefined;
 
 			out.set(did, {

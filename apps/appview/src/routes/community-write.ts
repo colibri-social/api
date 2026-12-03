@@ -661,7 +661,7 @@ export const handleJoinCommunity = async (
 		await seedReadCursorsOnJoin(ctx, community, callerDid);
 
 		const member: MemberView = {
-			actor: await actors.one(callerDid),
+			actor: await actors.one(callerDid, { voiceIn: community }),
 			roles: outcome.roles.map(asRecordKey),
 			joinedAt: asDatetime(new Date().toISOString()),
 			nickname: undefined,
@@ -741,7 +741,7 @@ export const handleSetMemberRoles = async (
 	}
 
 	const member: MemberView = {
-		actor: await actors.one(input.subject),
+		actor: await actors.one(input.subject, { voiceIn: input.community }),
 		roles: roles.map(asRecordKey),
 		joinedAt: asDatetime(targetBefore.member?.joinedAt ?? new Date().toISOString()),
 		nickname: targetBefore.member?.nickname ?? undefined,
@@ -783,7 +783,7 @@ export const handleTransferOwnership = async (
 		roles: string[],
 	): Promise<MemberView> => {
 		return {
-			actor: await actors.one(did),
+			actor: await actors.one(did, { voiceIn: input.community }),
 			roles: roles.map(asRecordKey),
 			joinedAt: asDatetime(before.member?.joinedAt ?? new Date().toISOString()),
 			nickname: before.member?.nickname ?? undefined,

@@ -166,6 +166,19 @@ describe("presence tracking", () => {
 		expect(published[0]?.frame.$type).toBe("social.colibri.beta.sync.defs#presenceEvent");
 	});
 
+	it("leaves voice out of the presence it announces", async () => {
+		await database.db.insert(database.tables.voiceParticipants).values({
+			channel: "at:space/did:plc:voicespace/social.colibri.beta.channel.voice/3lkvoice",
+			did: ACTOR,
+			nodeId: "node-a",
+			updatedAt: new Date().toISOString(),
+		});
+
+		await tracker.opened(ACTOR);
+
+		expect(published[0]?.frame.presence).not.toHaveProperty("voice");
+	});
+
 	it("still reports offline when a close races the open that preceded it", async () => {
 		await Promise.all([tracker.opened(ACTOR), tracker.closed(ACTOR)]);
 

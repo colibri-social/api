@@ -189,6 +189,54 @@ describe("ActorViews.hydrate", () => {
 	});
 });
 
+describe("ActorViews voice state", () => {
+	const SPACE = "did:plc:voicespaceaaaaaaaaaaaaaaa";
+	const OTHER_SPACE = "did:plc:otherspaceaaaaaaaaaaaaaaa";
+	const CHANNEL = `at:space/${SPACE}/social.colibri.beta.channel.voice/3lkvoice`;
+
+	beforeEach(async () => {
+		respondWith(() => json(400, { error: "RecordNotFound", message: "not found" }));
+
+		await database.db.insert(database.tables.userPresence).values({
+			did: ACTOR,
+			derivedState: "online",
+			requestedState: null,
+			statusText: null,
+			statusEmoji: null,
+			statusCustomEmoji: null,
+			statusExpiresAt: null,
+			statusShowWhileOffline: false,
+			updatedAt: new Date().toISOString(),
+		});
+
+		await database.db.insert(database.tables.voiceParticipants).values({
+			channel: CHANNEL,
+			did: ACTOR,
+			nodeId: "eu-1",
+			updatedAt: new Date().toISOString(),
+		});
+	});
+
+	it("leaves voice out without a Space to scope it to", async () => {
+		const profile = await views.one(ACTOR);
+
+		expect(profile.presence?.onlineState).toBe("online");
+		expect(profile.presence?.voice).toBeUndefined();
+	});
+
+	it("leaves out a call in another Space", async () => {
+		const profile = await views.one(ACTOR, { voiceIn: OTHER_SPACE });
+
+		expect(profile.presence?.voice).toBeUndefined();
+	});
+
+	it("includes a call in the Space being viewed", async () => {
+		const profile = await views.one(ACTOR, { voiceIn: SPACE });
+
+		expect(profile.presence?.voice?.channel).toBe(CHANNEL);
+	});
+});
+
 describe("resolveMessageAuthor", () => {
 	const COMMUNITY = "did:plc:communityxxxxxxxxxxxxxxxxxxx";
 	const SPACE = `at://${COMMUNITY}/social.colibri.beta.channel.text/3lkchannelaaaa`;

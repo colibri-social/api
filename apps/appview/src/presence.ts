@@ -4,7 +4,6 @@ import { ACTIVE_WINDOW_MS, connectionStaleBefore } from "@colibri-social/notific
 import { and, eq, gte, inArray, lt, ne } from "drizzle-orm";
 import type { AppContext } from "./context.js";
 import { type ActivityView, loadActorActivities } from "./views/activity.js";
-import { loadVoiceState } from "./views/voice-state.js";
 import type { ServerFrame } from "./ws/events.js";
 
 const ONLINE = "online" satisfies OnlineState;
@@ -51,12 +50,10 @@ const statusOf = (row: PresenceParts): social.colibri.beta.actor.defs.Status | u
 export const presenceOf = (
 	row: PresenceParts,
 	activities: ActivityView[],
-	voice?: social.colibri.beta.actor.defs.VoiceState,
 ): social.colibri.beta.actor.defs.Presence => {
 	return {
 		onlineState: effectiveOnlineState(row),
 		status: statusOf(row),
-		voice,
 		activities,
 	} as social.colibri.beta.actor.defs.Presence;
 };
@@ -212,11 +209,7 @@ export class PresenceTracker {
 			{
 				$type: "social.colibri.beta.sync.defs#presenceEvent",
 				did,
-				presence: presenceOf(
-					row,
-					await loadActorActivities(this.deps.ctx, did),
-					await loadVoiceState(this.deps.ctx, did),
-				),
+				presence: presenceOf(row, await loadActorActivities(this.deps.ctx, did)),
 			},
 		);
 	}

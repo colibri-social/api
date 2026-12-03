@@ -430,7 +430,11 @@ export class CommunityViews {
 
 		const page = matched.slice(0, limit);
 		const scannedToEnd = exhausted && matched.length <= limit;
-		const profiles = await this.actors.hydrate(page.map((row) => row.did));
+
+		const profiles = await this.actors.hydrate(
+			page.map((row) => row.did),
+			{ voiceIn: community },
+		);
 
 		return {
 			members: page.map((row) => ({
@@ -458,7 +462,7 @@ export class CommunityViews {
 		if (!row) return null;
 
 		return {
-			actor: await this.actors.one(did),
+			actor: await this.actors.one(did, { voiceIn: community }),
 			roles: row.roles.map(asRecordKey),
 			joinedAt: asDatetime(row.joinedAt),
 			nickname: row.nickname ?? undefined,
