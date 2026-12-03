@@ -331,6 +331,14 @@ const isMessageSpace = (space: string): boolean => {
 	);
 };
 
+const requireChannels = (known: Set<string>, channels: readonly string[]) => {
+	for (const channel of channels) {
+		if (!known.has(channel) || !isMessageSpace(channel)) {
+			throw new BridgeError("channelNotFound", `the community has no message channel ${channel}`);
+		}
+	}
+};
+
 export class Bridges {
 	private readonly buckets: TokenBuckets;
 	private readonly importBuckets: TokenBuckets;
@@ -550,15 +558,18 @@ export class Bridges {
 		await this.requireCommunity(key.community);
 
 		const current = await this.registration(key);
+		const known = await this.knownChannels(key.community);
 
-		if (changes.links) {
-			await this.requireChannels(
-				key.community,
-				changes.links.map((link) => link.channel),
-			);
-		}
+		const saved = new Set([...current.links.map((link) => link.channel), ...current.channels]);
 
-		if (changes.channels) await this.requireChannels(key.community, changes.channels);
+		const kept = (channel: string) => {
+			return known.has(channel) || !saved.has(channel);
+		};
+
+		const links = (changes.links ?? current.links).filter((link) => kept(link.channel));
+		const channels = (changes.channels ?? current.channels).filter(kept);
+
+		requireChannels(known, [...links.map((link) => link.channel), ...channels]);
 
 		const record = await this.currentRegistrationRecord(key);
 
@@ -569,8 +580,8 @@ export class Bridges {
 			record: {
 				...record,
 				$type: COLLECTIONS.bridgeRegistration,
-				links: (changes.links ?? current.links).map((link) => ({ ...link })),
-				channels: [...new Set(changes.channels ?? current.channels)],
+				links: links.map((link) => ({ ...link })),
+				channels: [...new Set(channels)],
 				enabled: changes.enabled ?? current.enabled,
 				mirrorModeration: changes.mirrorModeration ?? current.mirrorModeration,
 				updatedAt: this.now().toISOString(),
@@ -1506,7 +1517,7 @@ export class Bridges {
 		}
 	}
 
-	private async requireChannels(community: string, channels: string[]): Promise<void> {
+	private async knownChannels(community: string): Promise<Set<string>> {
 		const { db, tables } = this.deps;
 
 		const rows = await db
@@ -1514,12 +1525,6 @@ export class Bridges {
 			.from(tables.channels)
 			.where(eq(tables.channels.community, community));
 
-		const known = new Set(rows.map((row) => row.space));
-
-		for (const channel of channels) {
-			if (!known.has(channel) || !isMessageSpace(channel)) {
-				throw new BridgeError("channelNotFound", `the community has no message channel ${channel}`);
-			}
-		}
+		return new Set(rows.map((row) => row.space));
 	}
 }

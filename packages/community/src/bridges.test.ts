@@ -155,6 +155,12 @@ const keyOf = (registration: BridgeRegistration) => {
 	};
 };
 
+const deleteChannel = async (space: string) => {
+	await database.db
+		.delete(database.tables.channels)
+		.where(eq(database.tables.channels.space, space));
+};
+
 const messages = () => {
 	return database.db.select().from(database.tables.messages);
 };
@@ -310,6 +316,36 @@ describe("links", () => {
 			}),
 			"channelNotFound",
 		);
+	});
+
+	it("drops a link to a deleted channel when an admin saves other changes", async () => {
+		const registration = await paired();
+		const stale = { channel: RANDOM, remoteRoom: "room-2", remoteName: "random" };
+		const fresh = { channel: GENERAL, remoteRoom: "room-1", remoteName: "general" };
+
+		await bridges.update(keyOf(registration), { links: [stale], channels: [RANDOM] });
+		await deleteChannel(RANDOM);
+
+		const updated = await bridges.update(keyOf(registration), {
+			links: [stale, fresh],
+			channels: [RANDOM],
+		});
+
+		expect(updated.links).toEqual([fresh]);
+		expect(updated.channels).toEqual([]);
+	});
+
+	it("drops links to deleted channels when an admin pauses the registration", async () => {
+		const registration = await paired();
+		const stale = { channel: RANDOM, remoteRoom: "room-2", remoteName: "random" };
+
+		await bridges.update(keyOf(registration), { links: [stale] });
+		await deleteChannel(RANDOM);
+
+		const updated = await bridges.update(keyOf(registration), { enabled: false });
+
+		expect(updated.links).toEqual([]);
+		expect(updated.enabled).toBe(false);
 	});
 
 	it("replaces the remote room list a bridge reports", async () => {
