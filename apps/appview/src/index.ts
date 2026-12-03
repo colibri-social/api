@@ -340,6 +340,7 @@ const main = async (): Promise<void> => {
 					nodeId: ctx.nodeId,
 					database: ctx.database,
 					log: ctx.log,
+					kindOf: (message) => message.t,
 				})
 			: memoryBus<EventMessage>(ctx.nodeId, ctx.log);
 

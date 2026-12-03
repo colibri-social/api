@@ -32,11 +32,21 @@ export type GaugeName =
 	| "polyfillUsers"
 	| "polyfillBlobs"
 	| "polyfillBytes"
-	| "users";
+	| "users"
+	| "busQueue"
+	| "busListenerAge";
 
-export type CounterName = "pushDeliveries" | "turnCredentials" | "jetstreamEvents" | "syncFailures";
+export type CounterName =
+	| "pushDeliveries"
+	| "turnCredentials"
+	| "jetstreamEvents"
+	| "syncFailures"
+	| "busFrames"
+	| "busReconnects"
+	| "busReplayWaits"
+	| "eventFrames";
 
-export type HistogramName = "xrpcDuration" | "syncLag" | "voiceJoinDuration";
+export type HistogramName = "xrpcDuration" | "syncLag" | "voiceJoinDuration" | "busDeliveryLag";
 
 export type MetricsHandle = {
 	stop: () => Promise<void>;
@@ -64,7 +74,8 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 	},
 	jetstreamLag: {
 		name: "colibri_jetstream_lag_seconds",
-		description: "Age of the last Jetstream event the node processed",
+		description:
+			"Age of the last Jetstream event the node processed, 0 when this node doesn't consume Jetstream",
 	},
 	syncQueue: { name: "colibri_sync_queue", description: "Space repos waiting to sync, by state" },
 	drainState: {
@@ -117,6 +128,14 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 		name: "colibri_users",
 		description: "Accounts that have opened the client on this AppView, by window",
 	},
+	busQueue: {
+		name: "colibri_bus_queue",
+		description: "Bus frames waiting on this node, by queue (inbound, outbound)",
+	},
+	busListenerAge: {
+		name: "colibri_bus_listener_age_seconds",
+		description: "Seconds since the bus listener last received a notification or probe",
+	},
 };
 
 const COUNTERS: Record<CounterName, { name: string; description: string }> = {
@@ -130,6 +149,23 @@ const COUNTERS: Record<CounterName, { name: string; description: string }> = {
 	},
 	jetstreamEvents: { name: "colibri_jetstream_events", description: "Jetstream events processed" },
 	syncFailures: { name: "colibri_sync_failures", description: "Space repo syncs that failed" },
+	busFrames: {
+		name: "colibri_bus_frames",
+		description: "Frames this node sent to or received from the cluster bus, by direction and kind",
+	},
+	busReconnects: {
+		name: "colibri_bus_reconnects",
+		description: "Bus connections this node dropped and reopened, by client and reason",
+	},
+	busReplayWaits: {
+		name: "colibri_bus_replay_waits",
+		description:
+			"Waits for the local replica to replay a bus frame's WAL position, by stage and outcome",
+	},
+	eventFrames: {
+		name: "colibri_events_frames_sent",
+		description: "Frames sent to client event sockets, by type",
+	},
 };
 
 const HISTOGRAMS: Record<
@@ -150,6 +186,11 @@ const HISTOGRAMS: Record<
 		name: "colibri_voice_join_duration_seconds",
 		description: "Time to join a call on the SFU",
 		boundaries: [0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+	},
+	busDeliveryLag: {
+		name: "colibri_bus_delivery_lag_seconds",
+		description: "Time from a bus frame's publish on another node to its delivery here, by kind",
+		boundaries: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300],
 	},
 };
 

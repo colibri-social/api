@@ -182,7 +182,7 @@ export class Jetstream {
 	async stop(): Promise<void> {
 		this.stopped = true;
 		this.stopLag?.();
-		this.stopLag = null;
+		this.stopLag = observe("jetstreamLag", () => [{ value: 0 }]);
 
 		if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
 

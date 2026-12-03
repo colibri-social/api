@@ -9,6 +9,7 @@ import {
 import { type BusDelivery, REPLAY_WAIT_MS } from "./bus.js";
 import type { ClusterOrder } from "./cluster/orders.js";
 import type { AppContext } from "./context.js";
+import { count } from "./metrics.js";
 import { ActorViews } from "./views/actor.js";
 import { ChannelViews } from "./views/channel.js";
 import { ThreadViews } from "./views/thread.js";
@@ -155,6 +156,11 @@ export const eventDelivery = ({ ctx, events, authz, voice, cluster }: DeliveryDe
 	return async ({ message, lsn, local }: BusDelivery<EventMessage>): Promise<void> => {
 		if (!local && lsn && readsDatabase(message)) {
 			const caughtUp = await ctx.database.waitForReplay(lsn, REPLAY_WAIT_MS);
+
+			count("busReplayWaits", {
+				stage: "delivery",
+				outcome: caughtUp ? "caughtUp" : "behind",
+			});
 
 			if (!caughtUp) {
 				ctx.log.warn({ lsn, kind: message.t }, "bus.replicaBehind");

@@ -12,6 +12,7 @@ import { channelEvent, communityEvent, threadEvent } from "../announce.js";
 import type { AppContext } from "../context.js";
 import type { DrainReason } from "../drain.js";
 import { fireAndForget } from "../fire-and-forget.js";
+import { count } from "../metrics.js";
 import { ConnectionPresence, isOnlineState, PresenceTracker } from "../presence.js";
 import { ActorViews } from "../views/actor.js";
 import { type ChannelView, CommunityViews } from "../views/community.js";
@@ -324,6 +325,7 @@ export class EventServer {
 		if (connection.socket.readyState !== connection.socket.OPEN) return;
 
 		connection.socket.send(JSON.stringify(frame));
+		count("eventFrames", { type: frame.$type.split("#")[1] ?? frame.$type });
 	}
 
 	private error(connection: Connection, error: string, message: string): void {
