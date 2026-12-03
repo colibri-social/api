@@ -119,17 +119,21 @@ export const colibriToMarkdown = (
 const TRUNCATION = "...";
 
 export const clampText = (input: ColibriText, maxLength = MAX_TEXT_LENGTH): ColibriText => {
-	if (input.text.length <= maxLength) return input;
+	if (encoder.encode(input.text).length <= maxLength) return input;
+
+	const budget = maxLength - encoder.encode(TRUNCATION).length;
 
 	let kept = "";
+	let limit = 0;
 
 	for (const char of input.text) {
-		if (kept.length + char.length > maxLength - TRUNCATION.length) break;
+		const size = encoder.encode(char).length;
+
+		if (limit + size > budget) break;
 
 		kept += char;
+		limit += size;
 	}
-
-	const limit = encoder.encode(kept).length;
 
 	return {
 		text: `${kept}${TRUNCATION}`,

@@ -271,6 +271,88 @@ describe("configuration", () => {
 		expect(subscribed).toEqual([]);
 	});
 
+	it("reloads again when a change arrives during a reload", async () => {
+		let release = () => {};
+
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+
+		client.getConfiguration.mockImplementationOnce(async () => {
+			await held;
+
+			return [registration()];
+		});
+
+		deliver({ $type: "social.colibri.beta.sync.defs#bridgeEvent", event: "update" });
+		current = [registration({ links: [] })];
+		deliver({ $type: "social.colibri.beta.sync.defs#bridgeEvent", event: "update" });
+		release();
+		await bridge.idle();
+
+		expect(client.getConfiguration).toHaveBeenCalledTimes(3);
+		expect(subscribed).toEqual([]);
+	});
+
+	it("reloads until a new registration shows up", async () => {
+		const added = registration({ id: "3lkregnew0001" });
+
+		client.getConfiguration.mockResolvedValueOnce([registration()]);
+		current = [registration(), added];
+
+		deliver({
+			$type: "social.colibri.beta.sync.defs#bridgeEvent",
+			event: "update",
+			community: COMMUNITY,
+			registration: added.id,
+		});
+
+		await bridge.idle();
+
+		expect(client.getConfiguration).toHaveBeenCalledTimes(3);
+
+		expect(client.putRemoteRooms).toHaveBeenCalledWith(
+			{ community: COMMUNITY, registration: added.id },
+			[{ id: ROOM, name: "general" }],
+		);
+	});
+
+	it("gives up on a registration that never shows up", async () => {
+		const warn = vi.fn();
+
+		const watching = new Bridge({
+			client: client as unknown as ColibriClient,
+			connector: new FakeConnector(),
+			store: new MemoryBridgeStore(),
+			sleep: async () => {},
+			log: { debug: () => {}, info: () => {}, warn, error: () => {} },
+			createEventStream: (options: EventStreamOptions) => {
+				deliver = options.onFrame;
+
+				return { start: () => {}, stop: () => {}, setChannels: () => {} };
+			},
+		});
+
+		await watching.start();
+		client.getConfiguration.mockClear();
+
+		deliver({
+			$type: "social.colibri.beta.sync.defs#bridgeEvent",
+			event: "update",
+			community: COMMUNITY,
+			registration: "3lkregmissing",
+		});
+
+		await watching.idle();
+
+		expect(client.getConfiguration).toHaveBeenCalledTimes(6);
+
+		expect(warn).toHaveBeenCalledWith(
+			expect.objectContaining({ registration: "3lkregmissing", attempts: 6 }),
+			"bridge.registration.notVisible",
+		);
+	});
+
 	it("keeps trying to load its configuration until the AppView answers", async () => {
 		const later = fakeClient(() => [registration()]);
 
@@ -384,6 +466,83 @@ describe("configuration", () => {
 		await bridge.refresh();
 
 		expect(subscribed).toEqual([CHANNEL]);
+	});
+});
+
+describe("metrics", () => {
+	const watched = async () => {
+		const metrics = { count: vi.fn(), record: vi.fn() };
+		const watchedClient = fakeClient(() => current);
+		const watchedConnector = new FakeConnector();
+		let open = () => {};
+
+		const instance = new Bridge({
+			client: watchedClient as unknown as ColibriClient,
+			connector: watchedConnector,
+			store: new MemoryBridgeStore(),
+			metrics,
+			sleep: async () => {},
+			maxRetries: 0,
+			createEventStream: (options: EventStreamOptions) => {
+				open = () => options.onOpen?.();
+
+				return { start: () => {}, stop: () => {}, setChannels: () => {} };
+			},
+		});
+
+		await instance.start();
+
+		return { instance, metrics, watchedClient, watchedConnector, open };
+	};
+
+	it("counts relayed messages by outcome and records load time", async () => {
+		const { instance, metrics, watchedClient, watchedConnector } = await watched();
+
+		watchedClient.postMessage.mockRejectedValueOnce(new Error("boom"));
+
+		const emit = (id: string) => {
+			watchedConnector.context?.emit({
+				type: "message",
+				remoteSpace: GUILD,
+				remoteRoom: ROOM,
+				id,
+				author: { id: "alice-1", name: "Alice" },
+				markdown: "hi",
+			});
+		};
+
+		emit("m1");
+		emit("m2");
+		await instance.idle();
+
+		expect(metrics.count).toHaveBeenCalledWith("relays", {
+			direction: "inbound",
+			action: "message",
+			outcome: "failed",
+		});
+
+		expect(metrics.count).toHaveBeenCalledWith("relays", {
+			direction: "inbound",
+			action: "message",
+			outcome: "ok",
+		});
+
+		expect(metrics.record).toHaveBeenCalledWith("refreshDuration", expect.any(Number));
+	});
+
+	it("reports its health", async () => {
+		const { instance, open } = await watched();
+
+		expect(instance.health()).toMatchObject({ streamConnected: false, registrations: 1 });
+
+		open();
+
+		expect(instance.health()).toMatchObject({
+			streamConnected: true,
+			registrations: 1,
+			enabledRegistrations: 1,
+			linkedChannels: 1,
+		});
 	});
 });
 
@@ -2459,6 +2618,41 @@ describe("history import", () => {
 
 		expect(tracking.peak).toBe(1);
 		expect(new Set(imported().map((call) => call.channel))).toEqual(new Set([CHANNEL, SECOND]));
+	});
+
+	it("resumes an import that failed before", async () => {
+		history_.rooms = [history("m1", at(2)), history("m2", at(3)), history("m3", at(4))];
+
+		await store.putBackfill(`${COMMUNITY} ${REGISTRATION} ${CHANNEL} ${REQUESTED}`, {
+			state: "failed",
+			from: SINCE,
+			until: REQUESTED,
+			cursor: "m1",
+			threadsDone: [],
+			imported: 1,
+			reached: at(2),
+		});
+
+		await run();
+
+		expect(imported().flatMap((call) => call.ids)).toEqual(["m2", "m3"]);
+		expect(lastReport()).toMatchObject({ state: "done", imported: 3 });
+	});
+
+	it("waits before retrying an import that failed in this run", async () => {
+		history_.rooms = [history("m1", at(2))];
+
+		importing.importMessages.mockRejectedValueOnce(
+			new ColibriRequestError(400, "OutsideBackfillRange", "outside", null),
+		);
+
+		const running = await run();
+
+		await running.refresh();
+		await running.idle();
+
+		expect(importing.importMessages).toHaveBeenCalledTimes(1);
+		expect(lastReport()).toMatchObject({ state: "failed" });
 	});
 
 	it("marks the import failed when the AppView refuses it", async () => {

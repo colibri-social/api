@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	clampText,
 	colibriToMarkdown,
 	markdownToColibri,
 	parseReferenceUri,
@@ -112,5 +113,50 @@ describe("time references", () => {
 		expect(parseTimeReferenceId("-5:date-long")).toEqual({ seconds: -5, style: "date-long" });
 		expect(parseTimeReferenceId("5:fortnightly")).toBeNull();
 		expect(parseTimeReferenceId("soon:relative")).toBeNull();
+	});
+});
+
+describe("clampText", () => {
+	const bytes = (text: string) => {
+		return new TextEncoder().encode(text).length;
+	};
+
+	it("keeps text that fits in the byte limit", () => {
+		const input = { text: "a".repeat(2048), facets: [] };
+
+		expect(clampText(input)).toBe(input);
+	});
+
+	it.each([
+		["accented", "é"],
+		["emoji", "🙂"],
+		["CJK", "字"],
+	])("cuts %s text to the byte limit", (_, char) => {
+		const { text } = clampText({ text: char.repeat(2048), facets: [] });
+
+		expect(bytes(text)).toBeLessThanOrEqual(2048);
+		expect(bytes(text)).toBeGreaterThan(2048 - 8);
+		expect(text.endsWith("...")).toBe(true);
+	});
+
+	it("drops facets past the cut", () => {
+		const text = `${"é".repeat(1000)} https://example.com ${"é".repeat(1000)}`;
+		const start = bytes("é".repeat(1000)) + 1;
+		const end = start + bytes("https://example.com");
+		const tail = bytes(text) - 4;
+
+		const bold = (byteStart: number, byteEnd: number) => {
+			return {
+				index: { byteStart, byteEnd },
+				features: [{ $type: "social.colibri.beta.richtext.facet#bold" as const }],
+			};
+		};
+
+		const clamped = clampText({
+			text,
+			facets: [bold(start, end), bold(tail, bytes(text))],
+		});
+
+		expect(clamped.facets.map((facet) => facet.index.byteStart)).toEqual([start]);
 	});
 });

@@ -8,6 +8,8 @@ const schema = z.object({
 	DISCORD_TOKEN: z.string().min(1),
 	BRIDGE_DATABASE_PATH: z.string().default("./data/bridge.sqlite"),
 	BRIDGE_HTTP_PORT: z.coerce.number().int().positive().optional(),
+	BRIDGE_METRICS_PORT: z.coerce.number().int().positive().optional(),
+	BRIDGE_METRICS_HOST: z.string().default("0.0.0.0"),
 	LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error", "fatal"]).default("info"),
 });
 

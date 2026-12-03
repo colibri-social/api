@@ -15,6 +15,7 @@ import { DiscordConnector } from "@colibri-social/bridge-discord";
 import { pino } from "pino";
 import { loadConfig } from "./config.js";
 import { serveBridgeHttp } from "./http.js";
+import { bridgeVersion, startBridgeMetrics } from "./metrics.js";
 
 const keygen = async () => {
 	const key = await generateSigningKey();
@@ -55,14 +56,26 @@ const run = async () => {
 		? serveBridgeHttp(config.BRIDGE_HTTP_PORT, didDocument)
 		: null;
 
+	const connector = new DiscordConnector({ token: config.DISCORD_TOKEN });
+
+	const telemetry = config.BRIDGE_METRICS_PORT
+		? startBridgeMetrics({
+				host: config.BRIDGE_METRICS_HOST,
+				port: config.BRIDGE_METRICS_PORT,
+				version: bridgeVersion(),
+				platform: connector.platform,
+			})
+		: null;
+
 	const bridge = new Bridge({
 		client: new ColibriClient({
 			appviewUrl: config.COLIBRI_APPVIEW_URL,
 			appviewDid,
 			signer,
 		}),
-		connector: new DiscordConnector({ token: config.DISCORD_TOKEN }),
+		connector,
 		store,
+		...(telemetry ? { metrics: telemetry.metrics } : {}),
 		log: {
 			debug: (detail, message) => log.debug(detail, message),
 			info: (detail, message) => log.info(detail, message),
@@ -71,11 +84,14 @@ const run = async () => {
 		},
 	});
 
+	telemetry?.watch(() => bridge.health());
+
 	const shutdown = async (signal: string) => {
 		log.info({ signal }, "bridge.stopping");
 		http?.close();
 		await bridge.stop();
 		await store.close();
+		await telemetry?.stop();
 		process.exit(0);
 	};
 

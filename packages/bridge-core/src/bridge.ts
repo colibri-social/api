@@ -15,6 +15,7 @@ import {
 	type BridgeConnection,
 	type BridgeContext,
 	type BridgeLogger,
+	type BridgeMetrics,
 	type Connector,
 	canDelete,
 	canEdit,
@@ -48,6 +49,7 @@ import {
 	type OpenHistoryRequest,
 	type OpenInboundEvent,
 	type OutboundForward,
+	type PlatformHealth,
 	type RemoteAttachment,
 	type RemoteAuthor,
 	type RemoteLocation,
@@ -76,6 +78,7 @@ export type BridgeOptions = {
 	connector: Connector;
 	store?: BridgeStore;
 	log?: BridgeLogger;
+	metrics?: BridgeMetrics;
 	maxAttachmentBytes?: number;
 	maxRetries?: number;
 	createEventStream?: (
@@ -85,6 +88,16 @@ export type BridgeOptions = {
 	backfillBatchSize?: number;
 	backfillReportIntervalMs?: number;
 	maxConcurrentBackfills?: number;
+};
+
+export type BridgeHealth = {
+	streamConnected: boolean;
+	registrations: number;
+	enabledRegistrations: number;
+	linkedChannels: number;
+	backfillsActive: number;
+	backfillsWaiting: number;
+	platform?: PlatformHealth;
 };
 
 type OpenChannel = RegistrationRef & { mirrorModeration: boolean };
@@ -135,6 +148,8 @@ const DEFAULT_BACKFILL_REPORT_INTERVAL_MS = 5000;
 const BACKFILL_RETRIES = 8;
 const MAX_HINTED_WAITS = 30;
 const DEFAULT_MAX_CONCURRENT_BACKFILLS = 3;
+const BACKFILL_RETRY_AFTER_MS = 15 * 60 * 1000;
+const VISIBILITY_RETRIES = 5;
 const INVALID_HANDLE = "handle.invalid";
 const INSTALLED_PLATFORM = "external";
 const MAX_THREAD_NAME = 128;
@@ -195,6 +210,11 @@ const silentLogger: BridgeLogger = {
 	info: () => {},
 	warn: () => {},
 	error: () => {},
+};
+
+const silentMetrics: BridgeMetrics = {
+	count: () => {},
+	record: () => {},
 };
 
 export const registrationKey = (community: string, registration: string): string => {
@@ -262,7 +282,12 @@ export class Bridge {
 	private readonly backfills = new Map<string, Promise<void>>();
 	private readonly backfillActive = new Set<string>();
 	private readonly backfillWaiting: { community: string; start: () => void }[] = [];
+	private readonly backfillFailedAt = new Map<string, number>();
+	private readonly settling = new Set<Promise<void>>();
+	private readonly metrics: BridgeMetrics;
 	private refreshing: Promise<void> | null = null;
+	private streamConnected = false;
+	private refreshAgain: Promise<void> | null = null;
 	private streamOpened = false;
 	private stopped = false;
 
@@ -281,14 +306,18 @@ export class Bridge {
 
 		this.store = options.store ?? new MemoryBridgeStore();
 		this.log = options.log ?? silentLogger;
+		this.metrics = options.metrics ?? silentMetrics;
 		this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
 		const streamOptions: EventStreamOptions = {
 			client: options.client,
 			onFrame: (frame) => this.onFrame(frame),
 			onOpen: () => this.onStreamOpen(),
-			onClose: (reason) => this.log.warn({ reason }, "bridge.stream.closed"),
-			onMove: (move) => this.log.info(move, "bridge.stream.moving"),
+			onClose: (reason) => this.onStreamClose(reason),
+			onMove: (move) => {
+				this.metrics.count("streamMoves", { reason: move.reason });
+				this.log.info(move, "bridge.stream.moving");
+			},
 		};
 
 		this.stream = options.createEventStream
@@ -300,6 +329,7 @@ export class Bridge {
 		return {
 			did: this.options.client.did,
 			log: this.log,
+			metrics: this.metrics,
 			emit: (event) => this.emit(event),
 			openEmit: (event) => this.openEmit(event),
 			pair: (remote) => this.options.client.createPairing({ platform: this.platform, ...remote }),
@@ -350,7 +380,10 @@ export class Bridge {
 	}
 
 	async idle(): Promise<void> {
-		await this.refreshing;
+		while (this.refreshing || this.refreshAgain || this.settling.size > 0) {
+			await Promise.all([this.refreshing, this.refreshAgain, ...this.settling]);
+		}
+
 		await Promise.all([...this.backfills.values()]);
 		await this.queues.drain();
 	}
@@ -374,27 +407,98 @@ export class Bridge {
 		}
 	}
 
+	health(): BridgeHealth {
+		const platform = this.options.connector.health?.();
+
+		return {
+			streamConnected: this.streamConnected,
+			registrations: this.registrations.length,
+			enabledRegistrations: this.registrations.filter((entry) => entry.enabled).length,
+			linkedChannels: this.byChannel.size,
+			backfillsActive: this.backfills.size,
+			backfillsWaiting: this.backfillWaiting.length,
+			...(platform ? { platform } : {}),
+		};
+	}
+
+	private onStreamClose(reason: string): void {
+		this.streamConnected = false;
+		this.metrics.count("streamCloses");
+		this.log.warn({ reason }, "bridge.stream.closed");
+	}
+
 	private onStreamOpen(): void {
+		this.streamConnected = true;
 		this.log.info({}, "bridge.stream.open");
 
 		if (this.streamOpened) {
-			void this.refresh().catch((error) =>
-				this.log.warn({ error: String(error) }, "bridge.refreshFailed"),
-			);
+			void this.refresh().catch((error) => this.refreshFailed(error));
 		}
 
 		this.streamOpened = true;
 	}
 
 	refresh(): Promise<void> {
-		this.refreshing ??= this.loadConfiguration().finally(() => {
-			this.refreshing = null;
-		});
+		if (!this.refreshing) {
+			this.refreshing = this.loadConfiguration().finally(() => {
+				this.refreshing = null;
+			});
 
-		return this.refreshing;
+			return this.refreshing;
+		}
+
+		this.refreshAgain ??= this.refreshing
+			.catch(() => {})
+			.then(() => {
+				this.refreshAgain = null;
+
+				return this.refresh();
+			});
+
+		return this.refreshAgain;
+	}
+
+	private onBridgeEvent(frame: ServerFrame): void {
+		const settled = this.refreshUntilSeen(frame)
+			.catch((error) => this.refreshFailed(error))
+			.finally(() => this.settling.delete(settled));
+
+		this.settling.add(settled);
+	}
+
+	private async refreshUntilSeen(frame: ServerFrame): Promise<void> {
+		const community = typeof frame.community === "string" ? frame.community : null;
+		const registration = typeof frame.registration === "string" ? frame.registration : null;
+		const deleted = frame.event === "delete";
+
+		for (let attempt = 0; ; attempt++) {
+			await this.refresh();
+
+			if (!community || !registration || this.stopped) return;
+
+			const held = this.registrations.some(
+				(entry) => entry.community === community && entry.id === registration,
+			);
+
+			if (held !== deleted) return;
+
+			if (attempt >= VISIBILITY_RETRIES) {
+				this.metrics.count("registrationsNotVisible", { event: String(frame.event) });
+
+				this.log.warn(
+					{ community, registration, event: frame.event, attempts: attempt + 1 },
+					"bridge.registration.notVisible",
+				);
+
+				return;
+			}
+
+			await this.sleep(1000 * 2 ** attempt);
+		}
 	}
 
 	private async loadConfiguration(): Promise<void> {
+		const startedAt = Date.now();
 		const all = await this.options.client.getConfiguration();
 
 		this.registrations = all.filter((registration) => this.serves(registration));
@@ -485,9 +589,15 @@ export class Bridge {
 		}
 
 		this.log.info(
-			{ registrations: this.registrations.length, channels: byChannel.size },
+			{
+				registrations: this.registrations.length,
+				channels: byChannel.size,
+				durationMs: Date.now() - startedAt,
+			},
 			"bridge.configured",
 		);
+
+		this.metrics.record("refreshDuration", (Date.now() - startedAt) / 1000);
 	}
 
 	private async purgeRevoked(registrations: RegistrationView[]): Promise<void> {
@@ -1403,9 +1513,7 @@ export class Bridge {
 	private onFrame(frame: ServerFrame): void {
 		switch (frameKind(frame)) {
 			case "bridgeEvent":
-				void this.refresh().catch((error) =>
-					this.log.warn({ error: String(error) }, "bridge.refreshFailed"),
-				);
+				this.onBridgeEvent(frame);
 
 				return;
 			case "messageEvent":
@@ -1566,6 +1674,7 @@ export class Bridge {
 		for (let attempt = 1; attempt <= attempts; attempt++) {
 			try {
 				await work();
+				this.countRelay(action, "ok");
 
 				return;
 			} catch (error) {
@@ -1589,9 +1698,22 @@ export class Bridge {
 					"bridge.action.failed",
 				);
 
+				this.countRelay(action, "failed");
+
 				return;
 			}
 		}
+	}
+
+	private countRelay(action: string, outcome: "ok" | "failed"): void {
+		const direction = action.startsWith("colibri.") ? "outbound" : "inbound";
+
+		this.metrics.count("relays", { direction, action, outcome });
+	}
+
+	private refreshFailed(error: unknown): void {
+		this.metrics.count("refreshFailures");
+		this.log.warn({ error: String(error) }, "bridge.refreshFailed");
 	}
 
 	private ref(owner: RegistrationRef): RegistrationRef {
@@ -1733,6 +1855,7 @@ export class Bridge {
 
 		const drop = (attachment: RemoteAttachment, reason: DroppedAttachment["reason"]) => {
 			dropped.push({ ...attachment, reason });
+			this.metrics.count("attachmentsDropped", { reason });
 
 			this.log.warn(
 				{ registration: owner.registration, url: attachment.url, reason },
@@ -2051,6 +2174,15 @@ export class Bridge {
 		}
 	}
 
+	private resumable(key: string, stored: BackfillProgress): boolean {
+		if (stored.state === "running") return true;
+		if (stored.state !== "failed") return false;
+
+		const failedAt = this.backfillFailedAt.get(key);
+
+		return failedAt === undefined || Date.now() - failedAt >= BACKFILL_RETRY_AFTER_MS;
+	}
+
 	private async runBackfill(
 		connector: HistoryConnector,
 		parent: Portal,
@@ -2063,7 +2195,7 @@ export class Bridge {
 		const store = this.store;
 		const stored = await store.backfill(key);
 
-		if (stored && stored.state !== "running") return;
+		if (stored && !this.resumable(key, stored)) return;
 
 		const job: BackfillJob = {
 			connector,
@@ -2071,13 +2203,15 @@ export class Bridge {
 			key,
 			...(request.since ? { since: request.since } : {}),
 			until: request.requestedAt,
-			progress: stored ?? {
-				state: "running",
-				from: request.since ?? request.requestedAt,
-				until: request.requestedAt,
-				threadsDone: [],
-				imported: 0,
-			},
+			progress: stored
+				? { ...stored, state: "running" }
+				: {
+						state: "running",
+						from: request.since ?? request.requestedAt,
+						until: request.requestedAt,
+						threadsDone: [],
+						imported: 0,
+					},
 			reportedAt: 0,
 		};
 
@@ -2095,10 +2229,16 @@ export class Bridge {
 			await this.report(job, true);
 			await this.backfillRoom(job);
 			job.progress.state = "done";
+			this.backfillFailedAt.delete(key);
 		} catch (error) {
 			if (error instanceof BackfillStopped) return;
 
 			job.progress.state = "failed";
+			this.backfillFailedAt.set(key, Date.now());
+
+			this.metrics.count("backfillFailures", {
+				code: error instanceof ColibriRequestError ? error.error : "Unknown",
+			});
 
 			this.log.warn(
 				{
@@ -2275,6 +2415,7 @@ export class Bridge {
 				}
 
 				job.progress.imported += results.length;
+				this.metrics.count("backfillMessages", {}, results.length);
 			}
 
 			advance(last);

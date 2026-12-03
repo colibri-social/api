@@ -5,6 +5,7 @@ import type { VoiceSfuStats } from "@colibri-social/voice";
 import { lt } from "drizzle-orm";
 import { ActivitySweeper } from "./activity.js";
 import { busAnnouncer, type EventMessage } from "./announce.js";
+import { type BridgeCount, type BridgeStats, createBridgeStats } from "./bridge-stats.js";
 import { type EventBus, memoryBus, postgresBus } from "./bus.js";
 import { healCategoryOrders } from "./category-order.js";
 import { resolveClusterEnv } from "./cluster/boot.js";
@@ -255,6 +256,34 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 			})),
 		];
 	});
+
+	const bridgeStats = createBridgeStats(ctx.database);
+
+	const perBridge = async (pick: (stats: BridgeStats) => BridgeCount[]) => {
+		const stats = await bridgeStats.read();
+		const counts = new Map(stats.registrations.map((row) => [row.bridge, 0]));
+
+		for (const row of pick(stats)) counts.set(row.bridge, row.count);
+
+		return [...counts].map(([bridge, value]) => ({ value, attributes: { bridge } }));
+	};
+
+	observe("bridgeRegistrations", async () =>
+		(await bridgeStats.read()).registrations.map((row) => ({
+			value: row.count,
+			attributes: { bridge: row.bridge, platform: row.platform, state: row.state },
+		})),
+	);
+
+	observe("bridgeRegistrationsWithoutRooms", () => perBridge((stats) => stats.withoutRooms));
+	observe("bridgeBackfillsStalled", () => perBridge((stats) => stats.stalledBackfills));
+
+	observe("bridgeBackfills", async () =>
+		(await bridgeStats.read()).backfills.map((row) => ({
+			value: row.count,
+			attributes: { bridge: row.bridge, state: row.state },
+		})),
+	);
 
 	if (!ctx.voice) {
 		return;

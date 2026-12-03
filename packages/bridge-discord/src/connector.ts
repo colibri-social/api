@@ -15,6 +15,7 @@ import type {
 	OutboundThread,
 	OutboundThreadChange,
 	OutboundThreadRef,
+	PlatformHealth,
 	ReactingConnector,
 	RemoteLocation,
 	RemoteRoomInfo,
@@ -186,6 +187,8 @@ export class DiscordConnector
 				retryAfterMs: limit.retryAfter,
 			};
 
+			context.metrics.count("platformRateLimits", { global: String(limit.global) });
+
 			if (limit.global) context.log.warn(fields, "discord.rateLimited");
 			else context.log.info(fields, "discord.rateLimited");
 		});
@@ -247,6 +250,16 @@ export class DiscordConnector
 
 	async stop(): Promise<void> {
 		await this.client.destroy();
+	}
+
+	health(): PlatformHealth {
+		const ping = this.client.ws.ping;
+
+		return {
+			connected: this.client.isReady(),
+			...(ping >= 0 ? { pingMs: ping } : {}),
+			spaces: this.client.guilds.cache.size,
+		};
 	}
 
 	private roomsChanged(guildId: string | null | undefined): void {

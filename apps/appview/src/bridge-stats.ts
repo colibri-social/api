@@ -1,0 +1,129 @@
+import type { Database } from "@colibri-social/appview-db";
+import { and, count, eq, lt, notExists } from "drizzle-orm";
+
+export const BRIDGE_STATS_TTL_MS = 60 * 1000;
+export const ROOMS_GRACE_MS = 5 * 60 * 1000;
+export const BACKFILL_STALL_MS = 30 * 60 * 1000;
+
+export type BridgeRegistrationCount = {
+	bridge: string;
+	platform: string;
+	state: "enabled" | "paused";
+	count: number;
+};
+
+export type BridgeCount = {
+	bridge: string;
+	count: number;
+};
+
+export type BridgeBackfillCount = BridgeCount & { state: string };
+
+export type BridgeStats = {
+	registrations: BridgeRegistrationCount[];
+	withoutRooms: BridgeCount[];
+	backfills: BridgeBackfillCount[];
+	stalledBackfills: BridgeCount[];
+};
+
+export type BridgeStatsOptions = {
+	ttlMs?: number;
+	now?: () => number;
+};
+
+export const createBridgeStats = (database: Database, options: BridgeStatsOptions = {}) => {
+	const { db, tables } = database;
+	const registrations = tables.bridgeRegistrations;
+	const rooms = tables.bridgeRemoteRooms;
+	const backfills = tables.bridgeBackfills;
+	const ttl = options.ttlMs ?? BRIDGE_STATS_TTL_MS;
+	const now = options.now ?? Date.now;
+	let cached: { at: number; stats: Promise<BridgeStats> } | undefined;
+
+	const backfillOwner = and(
+		eq(backfills.community, registrations.community),
+		eq(backfills.registration, registrations.id),
+	);
+
+	const measure = async (): Promise<BridgeStats> => {
+		const at = now();
+		const roomsDue = new Date(at - ROOMS_GRACE_MS).toISOString();
+		const stalledBefore = new Date(at - BACKFILL_STALL_MS).toISOString();
+
+		const registrationRows = await db
+			.select({
+				bridge: registrations.bridge,
+				platform: registrations.platform,
+				enabled: registrations.enabled,
+				count: count(),
+			})
+			.from(registrations)
+			.groupBy(registrations.bridge, registrations.platform, registrations.enabled);
+
+		const withoutRooms = await db
+			.select({ bridge: registrations.bridge, count: count() })
+			.from(registrations)
+			.where(
+				and(
+					lt(registrations.createdAt, roomsDue),
+					notExists(
+						db
+							.select({ room: rooms.remoteRoom })
+							.from(rooms)
+							.where(
+								and(
+									eq(rooms.community, registrations.community),
+									eq(rooms.registration, registrations.id),
+								),
+							),
+					),
+				),
+			)
+			.groupBy(registrations.bridge);
+
+		const backfillRows = await db
+			.select({ bridge: registrations.bridge, state: backfills.state, count: count() })
+			.from(backfills)
+			.innerJoin(registrations, backfillOwner)
+			.groupBy(registrations.bridge, backfills.state);
+
+		const stalled = await db
+			.select({ bridge: registrations.bridge, count: count() })
+			.from(backfills)
+			.innerJoin(registrations, backfillOwner)
+			.where(and(eq(backfills.state, "running"), lt(backfills.updatedAt, stalledBefore)))
+			.groupBy(registrations.bridge);
+
+		return {
+			registrations: registrationRows.map((row) => ({
+				bridge: row.bridge,
+				platform: row.platform,
+				state: row.enabled ? "enabled" : "paused",
+				count: Number(row.count),
+			})),
+			withoutRooms: withoutRooms.map((row) => ({ bridge: row.bridge, count: Number(row.count) })),
+			backfills: backfillRows.map((row) => ({
+				bridge: row.bridge,
+				state: row.state,
+				count: Number(row.count),
+			})),
+			stalledBackfills: stalled.map((row) => ({ bridge: row.bridge, count: Number(row.count) })),
+		};
+	};
+
+	return {
+		read: (): Promise<BridgeStats> => {
+			if (cached && now() - cached.at < ttl) return cached.stats;
+
+			const result = measure();
+
+			cached = { at: now(), stats: result };
+
+			result.catch(() => {
+				if (cached?.stats === result) cached = undefined;
+			});
+
+			return result;
+		},
+	};
+};

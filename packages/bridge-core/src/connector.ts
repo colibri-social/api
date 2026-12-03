@@ -303,9 +303,36 @@ export type BridgeLogger = {
 	error(detail: Record<string, unknown>, message: string): void;
 };
 
+export type BridgeCounterName =
+	| "relays"
+	| "refreshFailures"
+	| "registrationsNotVisible"
+	| "streamCloses"
+	| "streamMoves"
+	| "attachmentsDropped"
+	| "platformRateLimits"
+	| "backfillMessages"
+	| "backfillFailures";
+
+export type BridgeHistogramName = "refreshDuration";
+
+export type BridgeMetricLabels = Record<string, string>;
+
+export interface BridgeMetrics {
+	count(name: BridgeCounterName, labels?: BridgeMetricLabels, by?: number): void;
+	record(name: BridgeHistogramName, value: number, labels?: BridgeMetricLabels): void;
+}
+
+export type PlatformHealth = {
+	connected: boolean;
+	pingMs?: number;
+	spaces?: number;
+};
+
 export interface BridgeContext {
 	readonly did: string;
 	readonly log: BridgeLogger;
+	readonly metrics: BridgeMetrics;
 	emit(event: InboundEvent): void;
 	openEmit(event: OpenInboundEvent): Promise<OpenEmitResult>;
 	pair(remote: { remoteSpace: string; remoteSpaceName: string }): Promise<PairingCode>;
@@ -323,6 +350,7 @@ export interface Connector {
 	readonly platform: string;
 	start(context: BridgeContext): Promise<void>;
 	stop(): Promise<void>;
+	health?(): PlatformHealth;
 }
 
 export interface RelayConnector extends Connector {

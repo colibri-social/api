@@ -1,0 +1,16 @@
+services:
+  bridge:
+    extends:
+      file: docker-compose.yml
+      service: bridge
+    networks:
+      - default
+      - colibri
+
+volumes:
+  bridge-data:
+
+networks:
+  colibri:
+    name: ${COLIBRI_STACK_NETWORK:-colibri_default}
+    external: true

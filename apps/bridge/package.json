@@ -28,6 +28,9 @@
 	"dependencies": {
 		"@colibri-social/bridge-core": "workspace:*",
 		"@colibri-social/bridge-discord": "workspace:*",
+		"@opentelemetry/api": "catalog:",
+		"@opentelemetry/exporter-prometheus": "catalog:",
+		"@opentelemetry/sdk-metrics": "catalog:",
 		"pino": "catalog:",
 		"zod": "catalog:"
 	},

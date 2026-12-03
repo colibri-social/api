@@ -10,8 +10,12 @@ services:
     environment:
       BRIDGE_DATABASE_PATH: /data/bridge.sqlite
       BRIDGE_HTTP_PORT: ${BRIDGE_HTTP_PORT:-8080}
+      BRIDGE_METRICS_PORT: ${BRIDGE_METRICS_PORT:-9464}
     ports:
       - "${BRIDGE_HTTP_PORT:-8080}:${BRIDGE_HTTP_PORT:-8080}"
+    labels:
+      social.colibri.metrics.port: ${BRIDGE_METRICS_PORT:-9464}
+      social.colibri.metrics.job: bridge
     volumes:
       - bridge-data:/data
     healthcheck:

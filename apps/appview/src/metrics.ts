@@ -34,7 +34,11 @@ export type GaugeName =
 	| "polyfillBytes"
 	| "users"
 	| "busQueue"
-	| "busListenerAge";
+	| "busListenerAge"
+	| "bridgeRegistrations"
+	| "bridgeRegistrationsWithoutRooms"
+	| "bridgeBackfills"
+	| "bridgeBackfillsStalled";
 
 export type CounterName =
 	| "pushDeliveries"
@@ -135,6 +139,23 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 	busListenerAge: {
 		name: "colibri_bus_listener_age_seconds",
 		description: "Seconds since the bus listener last received a notification or probe",
+	},
+	bridgeRegistrations: {
+		name: "colibri_bridge_registrations",
+		description: "Bridge registrations, by bridge, platform and state (enabled, paused)",
+	},
+	bridgeRegistrationsWithoutRooms: {
+		name: "colibri_bridge_registrations_without_rooms",
+		description:
+			"Registrations older than 5 minutes whose bridge never reported its rooms, by bridge",
+	},
+	bridgeBackfills: {
+		name: "colibri_bridge_backfills",
+		description: "History imports, by bridge and state (running, done, failed)",
+	},
+	bridgeBackfillsStalled: {
+		name: "colibri_bridge_backfills_stalled",
+		description: "Running history imports with no progress report for 30 minutes, by bridge",
 	},
 };
 

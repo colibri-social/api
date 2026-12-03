@@ -37,3 +37,41 @@ prometheus.scrape "appview" {
 	job_name        = "appview"
 	scrape_interval = "15s"
 }
+
+discovery.docker "metrics" {
+	host = "unix:///host/root/run/docker.sock"
+}
+
+discovery.relabel "metrics" {
+	targets = discovery.docker.metrics.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_social_colibri_metrics_port", "__meta_docker_network_name"]
+		separator     = ";"
+		regex         = ".+;colibri_default"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_network_ip", "__meta_docker_container_label_social_colibri_metrics_port"]
+		separator     = ":"
+		target_label  = "__address__"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_social_colibri_metrics_job"]
+		target_label  = "job"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.*)"
+		target_label  = "container"
+	}
+}
+
+prometheus.scrape "labelled" {
+	targets         = discovery.relabel.metrics.output
+	forward_to      = [prometheus.remote_write.monitoring.receiver]
+	scrape_interval = "15s"
+}

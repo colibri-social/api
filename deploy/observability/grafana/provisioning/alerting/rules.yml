@@ -306,3 +306,368 @@ groups:
           severity: warning
         annotations:
           summary: 'The bus {{ $labels.client }} on {{ $labels.node }} reconnected {{ humanize $values.A.Value }} times in 15 minutes. Check the tailnet path to the main node.'
+  - orgId: 1
+    name: colibri-bridges
+    folder: Colibri
+    interval: 1m
+    rules:
+      - uid: colibri-bridge-down
+        title: Bridge down
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'absent_over_time(colibri_bridge_up[3m])'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The bridge process hasn''t reported metrics for 5 minutes. Check the bridge container on hel-1.'
+      - uid: colibri-bridge-stream-disconnected
+        title: Bridge event stream disconnected
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'min by (platform) (colibri_bridge_stream_connected)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The {{ $labels.platform }} bridge has had no AppView event stream for 5 minutes. Messages from Colibri aren''t relayed.'
+      - uid: colibri-bridge-platform-disconnected
+        title: Bridge platform disconnected
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'min by (platform) (colibri_bridge_platform_connected)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: 'The {{ $labels.platform }} bridge has been disconnected from its platform for 5 minutes. Messages from there aren''t relayed.'
+      - uid: colibri-bridge-relay-failures
+        title: Bridge relays failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (platform, direction) (increase(colibri_bridge_relays_total{outcome="failed"}[15m])) / clamp_min(sum by (platform, direction) (increase(colibri_bridge_relays_total[15m])), 20)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.1]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ humanizePercentage $values.A.Value }} of {{ $labels.direction }} relays on the {{ $labels.platform }} bridge failed in the last 15 minutes. Look for bridge.action.failed in the bridge logs.'
+      - uid: colibri-bridge-rooms-missing
+        title: Bridge rooms not reported
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (bridge) (colibri_bridge_registrations_without_rooms)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ humanize $values.A.Value }} registrations of {{ $labels.bridge }} have no room list 10 minutes after connecting. Admins can''t link channels until the bridge reports it.'
+      - uid: colibri-bridge-imports-stalled
+        title: Bridge imports stalled
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'max by (bridge) (colibri_bridge_backfills_stalled)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ humanize $values.A.Value }} history imports of {{ $labels.bridge }} haven''t reported progress for 45 minutes.'
+      - uid: colibri-bridge-imports-failed
+        title: Bridge imports failing
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (platform, code) (increase(colibri_bridge_backfill_failures_total[1h]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ humanize $values.A.Value }} history imports on the {{ $labels.platform }} bridge stopped with {{ $labels.code }} in the last hour. They retry after 15 minutes.'
+      - uid: colibri-bridge-config-stale
+        title: Bridge configuration out of date
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (platform) (increase(colibri_bridge_registrations_not_visible_total[15m]) + increase(colibri_bridge_refresh_failures_total[15m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [2]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The {{ $labels.platform }} bridge failed to load its configuration or never saw an announced change {{ humanize $values.A.Value }} times in 15 minutes. New connections and link changes can lag.'
+      - uid: colibri-bridge-config-slow
+        title: Bridge configuration slow
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'histogram_quantile(0.95, sum by (platform, le) (rate(colibri_bridge_refresh_duration_seconds_bucket[30m])))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [30]
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The {{ $labels.platform }} bridge takes {{ humanizeDuration $values.A.Value }} to load its configuration (p95).'
+      - uid: colibri-bridge-stream-flapping
+        title: Bridge event stream flapping
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (platform) (increase(colibri_bridge_stream_closes_total[15m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [5]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The {{ $labels.platform }} bridge''s event stream closed {{ humanize $values.A.Value }} times in 15 minutes.'
+      - uid: colibri-bridge-global-rate-limit
+        title: Bridge hit a global rate limit
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (platform) (increase(colibri_bridge_platform_rate_limits_total{global="true"}[15m]))'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The {{ $labels.platform }} bridge hit {{ humanize $values.A.Value }} global rate limits in 15 minutes. Every server it serves is slowed down.'
+      - uid: colibri-bridge-api-errors
+        title: Bridge API errors
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 3600
+              to: 0
+            datasourceUid: colibri-prometheus
+            model:
+              refId: A
+              instant: true
+              expr: 'sum by (method) (increase(colibri_xrpc_duration_seconds_count{method=~"social.colibri.beta.bridge.+", status=~"5.."}[15m])) / clamp_min(sum by (method) (increase(colibri_xrpc_duration_seconds_count{method=~"social.colibri.beta.bridge.+"}[15m])), 20)'
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.05]
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ humanizePercentage $values.A.Value }} of {{ $labels.method }} calls failed on the AppView in the last 15 minutes.'
