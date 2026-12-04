@@ -566,6 +566,19 @@ export class VoiceServer {
 		}
 	}
 
+	private isLive(connection: Connection): boolean {
+		return this.connections.has(connection);
+	}
+
+	private heldElsewhere(connection: Connection, channel: string): boolean {
+		for (const other of this.connections) {
+			if (other === connection || other.did !== connection.did) continue;
+			if (other.channel === channel) return true;
+		}
+
+		return false;
+	}
+
 	private forgetChannel(connection: Connection): string | null {
 		const channel = connection.channel;
 
@@ -795,11 +808,15 @@ export class VoiceServer {
 			});
 		}
 
+		if (!this.isLive(connection)) return;
+
 		await this.supersedeOtherSessions(connection, voice, frame.channel);
 
 		const previous = this.forgetChannel(connection);
 
 		if (previous) await voice.leave(previous, connection.did);
+
+		if (!this.isLive(connection)) return;
 
 		connection.channel = frame.channel;
 		connection.capabilities = capabilities;
@@ -820,6 +837,14 @@ export class VoiceServer {
 		);
 
 		record("voiceJoinDuration", (performance.now() - joinStarted) / 1000);
+
+		if (!this.isLive(connection) || connection.channel !== frame.channel) {
+			if (!this.heldElsewhere(connection, frame.channel)) {
+				await voice.leave(frame.channel, connection.did);
+			}
+
+			return;
+		}
 
 		this.send(connection, {
 			$type: "social.colibri.beta.voice.defs#joined",

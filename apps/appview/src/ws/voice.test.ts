@@ -714,6 +714,111 @@ describe("VoiceServer", () => {
 		expect(sfu.presenceOf(ALICE)).toBeUndefined();
 	});
 
+	describe("a socket that closes while its join is in flight", () => {
+		const watchDrops = () => {
+			return vi.spyOn(
+				voiceServer as unknown as { dropped: (connection: unknown) => void },
+				"dropped",
+			);
+		};
+
+		const closeAndWaitForDrop = async (ws: WebSocket) => {
+			const drops = watchDrops();
+
+			ws.close();
+
+			await vi.waitFor(() => expect(drops).toHaveBeenCalled());
+		};
+
+		it("never admits the caller when it closes before the sfu join", async () => {
+			const ws = connect("alice-token");
+			const participant = harness.ctx.voiceCalls.participant;
+			const join = vi.spyOn(sfu, "join");
+			const entered = Promise.withResolvers<void>();
+			const gate = Promise.withResolvers<void>();
+
+			vi.spyOn(harness.ctx.voiceCalls, "participant").mockImplementationOnce(async (did) => {
+				entered.resolve();
+				await gate.promise;
+
+				return participant(did);
+			});
+
+			await waitForOpen(ws);
+
+			send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
+			await entered.promise;
+			await closeAndWaitForDrop(ws);
+
+			gate.resolve();
+			await new Promise((resolve) => setImmediate(resolve));
+
+			expect(join).not.toHaveBeenCalled();
+			expect(sfu.presenceOf(ALICE)).toBeUndefined();
+		});
+
+		it("leaves the room when it closes during the sfu join", async () => {
+			const ws = connect("alice-token");
+			const original = sfu.join.bind(sfu);
+			const entered = Promise.withResolvers<void>();
+			const gate = Promise.withResolvers<void>();
+
+			vi.spyOn(sfu, "join").mockImplementationOnce(async (channel, did) => {
+				entered.resolve();
+				await gate.promise;
+
+				return original(channel, did);
+			});
+
+			await waitForOpen(ws);
+
+			send(ws, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
+			await entered.promise;
+			await closeAndWaitForDrop(ws);
+
+			const left = new Promise<void>((resolve) => sfu.once("participant-left", () => resolve()));
+
+			gate.resolve();
+			await left;
+
+			expect(sfu.presenceOf(ALICE)).toBeUndefined();
+			expect(announced.map((entry) => entry.frame.event).at(-1)).toBe("leave");
+		});
+
+		it("keeps a second device that took over during the first device's join", async () => {
+			const laptop = connect("alice-token");
+			const phone = connect("alice-token");
+			const original = sfu.join.bind(sfu);
+			const entered = Promise.withResolvers<void>();
+			const gate = Promise.withResolvers<void>();
+
+			vi.spyOn(sfu, "join").mockImplementationOnce(async (channel, did) => {
+				entered.resolve();
+				await gate.promise;
+
+				return original(channel, did);
+			});
+
+			await Promise.all([waitForOpen(laptop), waitForOpen(phone)]);
+
+			send(laptop, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
+			await entered.promise;
+
+			send(phone, { $type: "social.colibri.beta.voice.defs#join", channel: VOICE_CHANNEL });
+			await nextFrameOfType(phone, "joined");
+
+			gate.resolve();
+			await nextFrameOfType(laptop, "disconnected");
+			await new Promise((resolve) => setImmediate(resolve));
+
+			expect(voiceServer.isJoined(VOICE_CHANNEL, ALICE)).toBe(true);
+			expect(sfu.presenceOf(ALICE)).toBe(VOICE_CHANNEL);
+
+			laptop.close();
+			phone.close();
+		});
+	});
+
 	it("tells the peer why the sfu removed it, and nobody else", async () => {
 		await sfu.rtpCapabilities(VOICE_CHANNEL);
 
