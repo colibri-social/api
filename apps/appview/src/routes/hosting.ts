@@ -7,6 +7,7 @@ import {
 	isAdmin,
 	ProvisioningRefused,
 } from "@colibri-social/community";
+import { MissingKemKeyError } from "@colibri-social/identity";
 import { asDatetime, asDid, asUri, SPACE_TYPES, social } from "@colibri-social/lexicons";
 import { XrpcError } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
@@ -238,6 +239,33 @@ const spacesUnsupported = (error: unknown): boolean => {
 	return FORWARDED_TO_APPVIEW.test(error.message);
 };
 
+const missingKemKey = async (
+	ctx: AppContext,
+	did: string,
+): Promise<HostSignInFailure | undefined> => {
+	try {
+		await ctx.identity.kemKeyFor(did);
+
+		return undefined;
+	} catch (error) {
+		if (error instanceof MissingKemKeyError) return "spacesUnsupported";
+
+		ctx.log.warn({ community: did, err: error }, "hostSignIn.kemCheckFailed");
+
+		return "failed";
+	}
+};
+
+const unsupportedHost = (
+	ctx: AppContext,
+	did: string,
+	error: unknown,
+): { failure: HostSignInFailure } => {
+	ctx.log.warn({ community: did, err: error }, "hostSignIn.spacesUnsupported");
+
+	return { failure: "spacesUnsupported" };
+};
+
 const finishAdopt = async (
 	ctx: AppContext,
 	row: typeof ctx.database.tables.hostAuthorizations.$inferSelect,
@@ -264,7 +292,7 @@ const finishAdopt = async (
 
 		await ctx.credentials.forget(did).catch(() => undefined);
 
-		if (spacesUnsupported(error)) return { failure: "spacesUnsupported" };
+		if (spacesUnsupported(error)) return unsupportedHost(ctx, did, error);
 
 		ctx.log.warn({ community: did, err: error }, "hostSignIn.adoptFailed");
 
@@ -285,7 +313,7 @@ const finishReconnect = async (
 			spaceType: SPACE_TYPES.communityProfile,
 		});
 	} catch (error) {
-		if (spacesUnsupported(error)) return { failure: "spacesUnsupported" };
+		if (spacesUnsupported(error)) return unsupportedHost(ctx, community, error);
 
 		throw error;
 	}
@@ -337,8 +365,11 @@ export const finishSignIn = async (
 		return { id: row.id, failure: "wrongAccount" };
 	}
 
-	const outcome =
-		row.intent === "adopt"
+	const kemFailure = await missingKemKey(ctx, signIn.session.did);
+
+	const outcome = kemFailure
+		? { failure: kemFailure }
+		: row.intent === "adopt"
 			? await finishAdopt(ctx, row, signIn)
 			: await finishReconnect(ctx, row, signIn);
 

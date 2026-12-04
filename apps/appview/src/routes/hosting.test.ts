@@ -4,6 +4,7 @@ import {
 	type CredentialRecord,
 	type HandOverResult,
 } from "@colibri-social/community";
+import { IdentityResolutionError, MissingKemKeyError } from "@colibri-social/identity";
 import { XrpcError } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -32,6 +33,8 @@ let communities: Set<string>;
 let revoked: string[];
 let storedOAuth: Array<{ community: string; connectedBy: string; pdsEndpoint: string }>;
 let known: Set<string>;
+let withoutKem: Set<string>;
+let unresolvable: Set<string>;
 
 const storedInput = async (request: string) => {
 	const table = database.tables.hostAuthorizations;
@@ -80,6 +83,12 @@ const build = (options: { oauth?: boolean } = {}) => {
 
 				throw new Error("unknown handle");
 			},
+			kemKeyFor: async (did: string) => {
+				if (unresolvable.has(did)) throw new IdentityResolutionError(did, "offline");
+				if (withoutKem.has(did)) throw new MissingKemKeyError(did);
+
+				return "did:key:zDnaekem";
+			},
 		},
 		loader: {
 			community: async (did: string) => (communities.has(did) ? { did } : null),
@@ -114,6 +123,8 @@ beforeEach(async () => {
 	revoked = [];
 	storedOAuth = [];
 	known = new Set();
+	withoutKem = new Set();
+	unresolvable = new Set();
 	communities = new Set([COMMUNITY]);
 
 	handOver = async () => ({
@@ -478,6 +489,60 @@ describe("finishing a sign-in", () => {
 			status: "done",
 			community: COMMUNITY,
 		});
+	});
+
+	it("reports an account without a KEM key as unsupported before calling its PDS", async () => {
+		withoutKem.add(COMMUNITY);
+
+		const { request } = await handleAuthorizeHost(ctx, OWNER, {
+			identifier: COMMUNITY,
+			intent: "reconnect",
+			community: COMMUNITY,
+		});
+
+		await expect(
+			finishSignIn(ctx, signInAs(COMMUNITY, "nightowls.example.com", request)),
+		).resolves.toEqual({ id: request, failure: "spacesUnsupported" });
+
+		expect(listFilters).toEqual([]);
+		expect(storedOAuth).toEqual([]);
+	});
+
+	it("fails without calling the PDS when the account's identity can't be resolved", async () => {
+		unresolvable.add(COMMUNITY);
+
+		const { request } = await handleAuthorizeHost(ctx, OWNER, {
+			identifier: COMMUNITY,
+			intent: "reconnect",
+			community: COMMUNITY,
+		});
+
+		await expect(
+			finishSignIn(ctx, signInAs(COMMUNITY, "nightowls.example.com", request)),
+		).resolves.toEqual({ id: request, failure: "failed" });
+
+		expect(listFilters).toEqual([]);
+	});
+
+	it("reports an account with a KEM key on a PDS missing space methods as unsupported", async () => {
+		listFailure = new XrpcError(
+			501,
+			"MethodNotImplemented",
+			"Method Not Implemented",
+			"com.atproto.space.listSpaces",
+		);
+
+		const { request } = await handleAuthorizeHost(ctx, OWNER, {
+			identifier: COMMUNITY,
+			intent: "reconnect",
+			community: COMMUNITY,
+		});
+
+		await expect(
+			finishSignIn(ctx, signInAs(COMMUNITY, "nightowls.example.com", request)),
+		).resolves.toEqual({ id: request, failure: "spacesUnsupported" });
+
+		expect(listFilters).toHaveLength(1);
 	});
 
 	it.each([
