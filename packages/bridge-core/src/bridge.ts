@@ -56,6 +56,7 @@ import {
 	type RemoteThread,
 } from "./connector.js";
 import { EventStream, type EventStreamOptions, frameKind, type ServerFrame } from "./events.js";
+import { colibriChannelLink } from "./links.js";
 import { BoundedSet, ExpiringCache, outboundAttachments, outboundEmbeds } from "./open.js";
 import {
 	type BackfillProgress,
@@ -1270,7 +1271,11 @@ export class Bridge {
 			case "message":
 				return this.openPost(target, event);
 			case "messageEdit": {
-				const { text, facets } = markdownToColibri(event.markdown);
+				const { text, facets } = markdownToColibri(
+					event.markdown,
+					undefined,
+					this.linkResolver(target.community),
+				);
 
 				await call(() =>
 					client.editMessage({
@@ -1376,7 +1381,12 @@ export class Bridge {
 			.filter((part): part is string => Boolean(part?.trim()))
 			.join("\n\n");
 
-		const { text, facets } = markdownToColibri(markdown);
+		const { text, facets } = markdownToColibri(
+			markdown,
+			undefined,
+			this.linkResolver(target.community),
+		);
+
 		const own = await this.attachmentsFor(ref, event.attachments);
 		const attachments = [...own.attachments, ...(forwarded?.attachments ?? [])];
 		const dropped = [...own.dropped, ...(forwarded?.dropped ?? [])];
@@ -1423,7 +1433,11 @@ export class Bridge {
 			};
 		}
 
-		const { text, facets } = markdownToColibri(forward.markdown);
+		const { text, facets } = markdownToColibri(
+			forward.markdown,
+			undefined,
+			this.linkResolver(ref.community),
+		);
 
 		return {
 			forward: {
@@ -1499,6 +1513,16 @@ export class Bridge {
 				platform: portal.platform,
 				remoteId: reference.id,
 			} as Feature;
+		};
+	}
+
+	private linkResolver(community: string): (uri: string) => Feature | null {
+		return (uri) => {
+			const link = colibriChannelLink(uri);
+
+			if (link?.space !== community) return null;
+
+			return { $type: CHANNEL_FEATURE, channel: link.channel } as Feature;
 		};
 	}
 
@@ -2070,7 +2094,11 @@ export class Bridge {
 			};
 		}
 
-		const { text, facets } = markdownToColibri(forward.markdown, this.resolver(portal));
+		const { text, facets } = markdownToColibri(
+			forward.markdown,
+			this.resolver(portal),
+			this.linkResolver(portal.community),
+		);
 
 		return {
 			forward: {
@@ -2092,7 +2120,11 @@ export class Bridge {
 			.filter((part): part is string => Boolean(part?.trim()))
 			.join("\n\n");
 
-		const { text, facets } = markdownToColibri(markdown, this.resolver(portal));
+		const { text, facets } = markdownToColibri(
+			markdown,
+			this.resolver(portal),
+			this.linkResolver(portal.community),
+		);
 
 		const attachments = [
 			...(await this.attachmentsFor(portal, message.attachments)).attachments,
@@ -2622,7 +2654,11 @@ export class Bridge {
 
 		if (!target) return;
 
-		const { text, facets } = markdownToColibri(markdown, this.resolver(portal));
+		const { text, facets } = markdownToColibri(
+			markdown,
+			this.resolver(portal),
+			this.linkResolver(portal.community),
+		);
 
 		await this.options.client.editMessage({
 			...this.ref(portal),

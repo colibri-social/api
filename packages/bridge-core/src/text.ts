@@ -70,10 +70,12 @@ const isLink = (feature: Feature): feature is Feature & { uri: string } => {
 const resolveReferences = (
 	facets: Facet[],
 	resolve: (reference: RemoteReference) => Feature | null,
+	resolveLink: (uri: string) => Feature | null,
 ): Facet[] => {
 	return facets.flatMap((facet) => {
 		const features = facet.features.flatMap((feature) => {
-			if (!isLink(feature) || !feature.uri.startsWith(REFERENCE_PREFIX)) return [feature];
+			if (!isLink(feature)) return [feature];
+			if (!feature.uri.startsWith(REFERENCE_PREFIX)) return [resolveLink(feature.uri) ?? feature];
 
 			const reference = parseReferenceUri(feature.uri);
 			const resolved = reference ? resolve(reference) : null;
@@ -88,12 +90,13 @@ const resolveReferences = (
 export const markdownToColibri = (
 	markdown: string,
 	resolve: (reference: RemoteReference) => Feature | null = () => null,
+	resolveLink: (uri: string) => Feature | null = () => null,
 ): ColibriText => {
 	const parsed = normalizeWhitespace(parseMarkdown(markdown));
 
 	return clampText({
 		text: parsed.text,
-		facets: resolveReferences(parsed.facets as Facet[], resolve),
+		facets: resolveReferences(parsed.facets as Facet[], resolve, resolveLink),
 	});
 };
 

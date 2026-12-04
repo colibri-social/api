@@ -99,6 +99,22 @@ describe("bare URLs", () => {
 
 		expect(colibriToMarkdown(text, facets)).toBe("hi [https://a.test/x](https://a.test/x)");
 	});
+
+	it("swaps a link for the feature the link resolver returns", () => {
+		const channel = { $type: "social.colibri.beta.richtext.facet#channel", channel: "c1" };
+
+		const { facets } = markdownToColibri(
+			"https://a.test/c1 [here](https://a.test/c1) https://b.test",
+			undefined,
+			(uri) => (uri === "https://a.test/c1" ? (channel as never) : null),
+		);
+
+		expect(facets.map((facet) => facet.features[0])).toEqual([
+			channel,
+			channel,
+			{ $type: "social.colibri.beta.richtext.facet#link", uri: "https://b.test" },
+		]);
+	});
 });
 
 describe("time references", () => {

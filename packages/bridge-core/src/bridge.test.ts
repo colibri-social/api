@@ -2156,6 +2156,37 @@ describe("mentions", () => {
 		]);
 	});
 
+	it("turns links to channels in the bridged Space into channel mentions", async () => {
+		const voice = `https://colibri.social/app/c/${COMMUNITY}/social.colibri.beta.channel.voice/3lkvoice`;
+
+		const other =
+			"https://colibri.social/app/c/did:plc:other/social.colibri.beta.channel.text/3lkx";
+
+		inboundMessage("m1", `join ${voice} or ${other}`);
+		await bridge.idle();
+
+		expect(
+			client.postMessage.mock.calls[0]?.[0]?.facets?.map((facet) => facet.features[0]),
+		).toEqual([
+			{ $type: "social.colibri.beta.richtext.facet#channel", channel: "3lkvoice" },
+			{ $type: "social.colibri.beta.richtext.facet#link", uri: other },
+		]);
+
+		connector.context?.emit({
+			type: "messageEdit",
+			remoteSpace: GUILD,
+			remoteRoom: ROOM,
+			id: "m1",
+			markdown: `now ${voice}`,
+		});
+
+		await bridge.idle();
+
+		expect(
+			client.editMessage.mock.calls[0]?.[0]?.facets?.map((facet) => facet.features[0]),
+		).toEqual([{ $type: "social.colibri.beta.richtext.facet#channel", channel: "3lkvoice" }]);
+	});
+
 	it("sends mentions of bridged people and linked channels as references", async () => {
 		deliver({
 			$type: "social.colibri.beta.sync.defs#messageEvent",
