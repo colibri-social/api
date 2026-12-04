@@ -434,7 +434,15 @@ export class DiscordConnector
 		return {
 			id: thread.ownerId ?? "unknown",
 			name: owner?.displayName ?? "Unknown",
-			...(owner ? { avatarUrl: owner.displayAvatarURL({ extension: "png", size: 128 }) } : {}),
+			...(owner
+				? {
+						avatarUrl: owner.displayAvatarURL({
+							extension: "png",
+							forceStatic: true,
+							size: 128,
+						}),
+					}
+				: {}),
 		};
 	}
 
@@ -526,6 +534,7 @@ export class DiscordConnector
 				name: message.member?.displayName ?? message.author.displayName,
 				avatarUrl: (message.member ?? message.author).displayAvatarURL({
 					extension: "png",
+					forceStatic: true,
 					size: 128,
 				}),
 			},

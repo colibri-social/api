@@ -145,6 +145,7 @@ type PreparedMessage = Omit<ImportedMessageInput, "remoteMessage" | "createdAt">
 type ColibriRecordKey = { channel: string; did: string; rkey: string };
 
 const DEFAULT_MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+const MAX_AVATAR_BYTES = 1_000_000;
 const DEFAULT_BACKFILL_BATCH_SIZE = 25;
 const DEFAULT_BACKFILL_REPORT_INTERVAL_MS = 5000;
 const DEFAULT_BACKFILL_QUEUED_REPORT_INTERVAL_MS = 10 * 60 * 1000;
@@ -1859,7 +1860,9 @@ export class Bridge {
 		const registration = this.mappingRegistration(owner);
 		const cached = await store.avatar(registration, author.id);
 
-		if (cached && cached.url === author.avatarUrl) return cached.blob;
+		if (cached && cached.url === author.avatarUrl && cached.blob.size <= MAX_AVATAR_BYTES) {
+			return cached.blob;
+		}
 
 		if (!author.avatarUrl) {
 			if (cached) {
@@ -1872,6 +1875,20 @@ export class Bridge {
 
 		try {
 			const { bytes, mimeType } = await this.options.client.fetchBytes(author.avatarUrl);
+
+			if (bytes.byteLength > MAX_AVATAR_BYTES) {
+				this.log.debug(
+					{ registration, remoteId: author.id, size: bytes.byteLength },
+					"bridge.avatar.tooLarge",
+				);
+
+				if (cached) {
+					await store.removeAvatar(registration, author.id);
+					this.replaceAvatar(owner, author.id);
+				}
+
+				return undefined;
+			}
 
 			const blob = await this.retrying(() => {
 				return this.options.client.uploadBlob(this.ref(owner), bytes, mimeType);

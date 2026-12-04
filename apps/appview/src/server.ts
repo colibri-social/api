@@ -15,6 +15,7 @@ import { registerActorWriteRoutes } from "./routes/actor-write.js";
 import { asyncHandler } from "./routes/async-handler.js";
 import { mountBlobRoutes } from "./routes/blob.js";
 import { registerBridgeRoutes } from "./routes/bridge.js";
+import { logRejectedBridgeImports } from "./routes/bridge-import-log.js";
 import { registerCategoryRoutes } from "./routes/category.js";
 import { registerChannelRoutes } from "./routes/channel.js";
 import { registerChannelWriteRoutes } from "./routes/channel-write.js";
@@ -90,6 +91,7 @@ export const createAppServer = (
 	});
 
 	app.use(logRejectedUploads(ctx.log, ctx.config.NODE_ID ?? null));
+	app.use(logRejectedBridgeImports(ctx.log));
 	app.use(nodeHeaderMiddleware(ctx.config.NODE_ID, ctx.config.NODE_REGION));
 	app.use(corsMiddleware(ctx.config.corsOrigins));
 

@@ -781,6 +781,56 @@ describe("avatars", () => {
 		});
 	});
 
+	it("posts without an avatar that is over the size limit", async () => {
+		client.fetchBytes.mockResolvedValueOnce({
+			bytes: new Uint8Array(1_000_001),
+			mimeType: "image/gif",
+		});
+
+		withAvatar("m1", "https://cdn.test/a.gif");
+		await bridge.idle();
+
+		expect(client.uploadBlob).not.toHaveBeenCalled();
+
+		expect(client.postMessage).toHaveBeenCalledWith(
+			expect.objectContaining({
+				author: { id: "alice-1", name: "Alice" },
+			}),
+		);
+	});
+
+	it("drops a cached avatar that is over the size limit", async () => {
+		client.uploadBlob.mockResolvedValueOnce({
+			$type: "blob",
+			ref: { $link: "bafyhuge" },
+			mimeType: "image/gif",
+			size: 1_252_508,
+		});
+
+		withAvatar("m1", "https://cdn.test/a.gif");
+		await bridge.idle();
+
+		client.fetchBytes.mockResolvedValueOnce({
+			bytes: new Uint8Array(1_252_508),
+			mimeType: "image/gif",
+		});
+
+		withAvatar("m2", "https://cdn.test/a.gif");
+		await bridge.idle();
+
+		expect(client.postMessage).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				author: { id: "alice-1", name: "Alice" },
+			}),
+		);
+
+		expect(client.replaceAvatar).toHaveBeenCalledWith({
+			community: COMMUNITY,
+			registration: REGISTRATION,
+			remoteId: "alice-1",
+		});
+	});
+
 	it("removes the avatar from earlier records when the author drops it", async () => {
 		withAvatar("m1", "https://cdn.test/a.png");
 		await bridge.idle();

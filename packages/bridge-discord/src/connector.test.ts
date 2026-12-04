@@ -89,6 +89,42 @@ describe("Discord voice channel chat", () => {
 		]);
 	});
 
+	it("imports animated avatars as static images", async () => {
+		const createdAt = new Date("2026-01-01T00:00:00.000Z");
+
+		const displayAvatarURL = (options: { forceStatic?: boolean }) => {
+			return options.forceStatic
+				? "https://cdn.discordapp.com/avatars/ada/a_hash.png"
+				: "https://cdn.discordapp.com/avatars/ada/a_hash.gif";
+		};
+
+		const message = {
+			id: "456",
+			guildId: room.remoteSpace,
+			author: { id: "ada", displayName: "Ada", displayAvatarURL },
+			content: "Hello from Discord!",
+			embeds: [],
+			attachments: new Collection(),
+			createdAt,
+		};
+
+		const channel = {
+			...voice,
+			createdAt,
+			messages: { fetch: async () => new Collection([[message.id, message]]) },
+		};
+
+		const connector = connectorFor(channel);
+
+		await expect(connector.fetchHistory({ ...room, until })).resolves.toMatchObject([
+			{
+				author: {
+					avatarUrl: "https://cdn.discordapp.com/avatars/ada/a_hash.png",
+				},
+			},
+		]);
+	});
+
 	it.each([undefined, "456"])(
 		"rejects thread creation (anchor: %s) before fetching an anchor",
 		async (anchor) => {
