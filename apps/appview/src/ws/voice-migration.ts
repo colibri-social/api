@@ -1,4 +1,6 @@
-import { probeUrlOf, signalingUrlOf, type VoiceNode } from "../voice-calls.js";
+import type { AppContext } from "../context.js";
+import { probeUrlOf, signalingUrlOf, type VoiceCalls, type VoiceNode } from "../voice-calls.js";
+import type { ServerFrame } from "./events.js";
 
 export type MigrationCandidate = {
 	nodeId: string;
@@ -58,4 +60,67 @@ export const pickTarget = (
 	}
 
 	return best;
+};
+
+export type CallMover = {
+	voiceCalls: Pick<VoiceCalls, "candidates" | "handOver" | "end">;
+	broadcast: (channel: string, frame: ServerFrame) => void;
+	log: AppContext["log"];
+};
+
+export const moveCall = async (
+	mover: CallMover,
+	channel: string,
+	target: MigrationCandidate,
+	now: boolean,
+): Promise<void> => {
+	const handedOver = await mover.voiceCalls.handOver(channel, target.nodeId);
+
+	if (!handedOver) {
+		mover.log.warn({ channel, target: target.nodeId }, "voice.handOverMissed");
+	}
+
+	mover.broadcast(channel, {
+		$type: "social.colibri.beta.voice.defs#migrateTo",
+		nodeId: target.nodeId,
+		signalingUrl: target.signalingUrl,
+		channel,
+		...(now ? { now: true } : {}),
+	});
+};
+
+export const releaseCalls = async (
+	mover: CallMover,
+	channels: readonly string[],
+	migrations: ReadonlyMap<string, Migration>,
+): Promise<ReadonlySet<string>> => {
+	const moved = new Set(channels.filter((channel) => migrations.get(channel)?.target));
+	const pending = channels.filter((channel) => !moved.has(channel));
+
+	if (pending.length === 0) {
+		return moved;
+	}
+
+	const candidates = (await mover.voiceCalls.candidates()).map(candidateOf);
+
+	for (const channel of pending) {
+		const reports = migrations.get(channel)?.reports ?? new Map<string, RttResult[]>();
+		const target = pickTarget(candidates, reports);
+
+		if (!target) {
+			await mover.voiceCalls.end(channel);
+
+			continue;
+		}
+
+		await moveCall(mover, channel, target, true);
+		moved.add(channel);
+	}
+
+	mover.log.info(
+		{ calls: pending.length, moved: moved.size, candidates: candidates.length },
+		"voice.callsReleased",
+	);
+
+	return moved;
 };

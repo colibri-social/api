@@ -2146,7 +2146,7 @@ describe("VoiceServer", () => {
 			ws.close();
 		});
 
-		it("tells callers the node closed when it shuts down", async () => {
+		it("tells callers the node closed when it shuts down without another voice node", async () => {
 			const ws = await join("alice-token");
 
 			await nextFrameOfType(ws, "joined");
@@ -2154,6 +2154,45 @@ describe("VoiceServer", () => {
 
 			expect(await nextFrameOfType(ws, "disconnected")).toEqual({
 				$type: "social.colibri.beta.voice.defs#disconnected",
+				reason: "nodeClosed",
+			});
+
+			expect(await callRow()).toBeUndefined();
+		});
+
+		it("hands its calls to another voice node when it shuts down", async () => {
+			await registerNode("node-b");
+
+			const ws = await join("alice-token");
+
+			await nextFrameOfType(ws, "joined");
+			await voiceServer.close();
+
+			expect(await nextFrameOfType(ws, "migrateTo")).toEqual({
+				$type: "social.colibri.beta.voice.defs#migrateTo",
+				nodeId: "node-b",
+				signalingUrl: "https://node-b.nodes.colibri.social",
+				channel: VOICE_CHANNEL,
+				now: true,
+			});
+
+			expect(await nextFrameOfType(ws, "disconnected")).toEqual({
+				$type: "social.colibri.beta.voice.defs#disconnected",
+				reason: "migrated",
+			});
+
+			expect(await callRow()).toMatchObject({ nodeId: "node-b" });
+		});
+
+		it("skips a shut down node when another one is still draining", async () => {
+			await registerNode("node-b", "draining");
+
+			const ws = await join("alice-token");
+
+			await nextFrameOfType(ws, "joined");
+			await voiceServer.close();
+
+			expect(await nextFrameOfType(ws, "disconnected")).toMatchObject({
 				reason: "nodeClosed",
 			});
 		});

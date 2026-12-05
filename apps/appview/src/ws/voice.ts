@@ -27,7 +27,15 @@ import type { VoiceCommand } from "../voice-calls.js";
 import { bearerToken, selectSubprotocol } from "./auth.js";
 import type { ServerFrame } from "./events.js";
 import { channelTopic, TopicIndex } from "./topics.js";
-import { candidateOf, type Migration, pickTarget, type RttResult } from "./voice-migration.js";
+import {
+	type CallMover,
+	candidateOf,
+	type Migration,
+	moveCall,
+	pickTarget,
+	type RttResult,
+	releaseCalls,
+} from "./voice-migration.js";
 
 const tracer = trace.getTracer("colibri-appview");
 
@@ -477,13 +485,15 @@ export class VoiceServer {
 			if (migration.timer) clearTimeout(migration.timer);
 		}
 
+		const moved = await this.releaseHostedCalls();
+
 		this.migrations.clear();
 
 		for (const connection of this.connections) {
 			if (connection.channel) {
 				this.send(connection, {
 					$type: "social.colibri.beta.voice.defs#disconnected",
-					reason: "nodeClosed",
+					reason: moved.has(connection.channel) ? "migrated" : "nodeClosed",
 				});
 			}
 
@@ -948,23 +958,35 @@ export class VoiceServer {
 
 		migration.target = target;
 
-		const handedOver = await this.ctx.voiceCalls.handOver(channel, target.nodeId);
-
-		if (!handedOver) {
-			this.ctx.log.warn({ channel, target: target.nodeId }, "voice.handOverMissed");
-		}
-
 		this.ctx.log.info(
 			{ channel, target: target.nodeId, reports: migration.reports.size, now },
 			"voice.migrating",
 		);
 
-		this.broadcast(channel, {
-			$type: "social.colibri.beta.voice.defs#migrateTo",
-			nodeId: target.nodeId,
-			signalingUrl: target.signalingUrl,
-			channel,
-			...(now ? { now: true } : {}),
+		await moveCall(this.mover(), channel, target, now);
+	}
+
+	private mover(): CallMover {
+		return {
+			voiceCalls: this.ctx.voiceCalls,
+			broadcast: (channel, frame) => this.broadcast(channel, frame),
+			log: this.ctx.log,
+		};
+	}
+
+	private async releaseHostedCalls(): Promise<ReadonlySet<string>> {
+		const voice = this.ctx.voice;
+
+		if (!voice) {
+			return new Set();
+		}
+
+		const channels = voice.channels.filter((channel) => voice.listParticipants(channel).length > 0);
+
+		return releaseCalls(this.mover(), channels, this.migrations).catch((error: unknown) => {
+			this.ctx.log.error({ err: error }, "voice.releaseFailed");
+
+			return new Set<string>();
 		});
 	}
 
