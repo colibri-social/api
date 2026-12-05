@@ -280,6 +280,7 @@ export const communities = sqliteTable(
 		overrideUserNameColors: flag("override_user_name_colors").notNull().default(false),
 		hideOwnerBadge: flag("hide_owner_badge").notNull().default(false),
 		customEmoji: text("custom_emoji").notNull().default("all"),
+		handleChip: text("handle_chip").notNull().default("owner"),
 		labelers: json<string[]>("labelers")
 			.notNull()
 			.$defaultFn(() => []),

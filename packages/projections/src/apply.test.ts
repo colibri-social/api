@@ -657,6 +657,51 @@ describe("custom emoji policy", () => {
 	});
 });
 
+describe("handle chip setting", () => {
+	it("projects the setting from the settings record and resets it when the record goes", async () => {
+		await applyChange(
+			deps,
+			put(SPACES.configuration, COMMUNITY, "social.colibri.beta.community.settings", SELF, {
+				$type: "social.colibri.beta.community.settings",
+				categoryOrder: [],
+				requiresApprovalToJoin: false,
+				handleChip: "host",
+			}),
+		);
+
+		const [host] = await database.db.select().from(database.tables.communities);
+
+		expect(host?.handleChip).toBe("host");
+
+		await applyChange(deps, {
+			space: SPACES.configuration,
+			author: COMMUNITY,
+			puts: [],
+			deletes: [{ collection: "social.colibri.beta.community.settings", rkey: SELF }],
+		});
+
+		const [reset] = await database.db.select().from(database.tables.communities);
+
+		expect(reset?.handleChip).toBe("owner");
+	});
+
+	it("reads an unknown value as owner", async () => {
+		await applyChange(
+			deps,
+			put(SPACES.configuration, COMMUNITY, "social.colibri.beta.community.settings", SELF, {
+				$type: "social.colibri.beta.community.settings",
+				categoryOrder: [],
+				requiresApprovalToJoin: false,
+				handleChip: "sparkly",
+			}),
+		);
+
+		const [row] = await database.db.select().from(database.tables.communities);
+
+		expect(row?.handleChip).toBe("owner");
+	});
+});
+
 describe("name colour override", () => {
 	it("projects the override from the settings record and resets it when the record goes", async () => {
 		await applyChange(

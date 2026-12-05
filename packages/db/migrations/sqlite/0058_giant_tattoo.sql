@@ -1,0 +1,1 @@
+ALTER TABLE `communities` ADD `handle_chip` text DEFAULT 'owner' NOT NULL;

@@ -2,6 +2,8 @@ import {
 	type CommunityWriter,
 	type CustomEmojiPolicy,
 	customEmojiPolicy,
+	type HandleChipPolicy,
+	handleChipPolicy,
 } from "@colibri-social/community";
 import { COLLECTIONS, communitySpaces, SELF } from "@colibri-social/lexicons";
 import { and, asc, eq, isNull } from "drizzle-orm";
@@ -15,6 +17,7 @@ export type SettingsPatch = {
 	overrideUserNameColors?: boolean;
 	hideOwnerBadge?: boolean;
 	customEmoji?: CustomEmojiPolicy;
+	handleChip?: HandleChipPolicy;
 	labelers?: readonly string[];
 };
 
@@ -62,6 +65,7 @@ export const writeCommunitySettings = async (
 	const overrideUserNameColors = patch.overrideUserNameColors ?? row.overrideUserNameColors;
 	const hideOwnerBadge = patch.hideOwnerBadge ?? row.hideOwnerBadge;
 	const customEmoji = patch.customEmoji ?? customEmojiPolicy(row.customEmoji);
+	const handleChip = patch.handleChip ?? handleChipPolicy(row.handleChip);
 
 	await writer.put(community, {
 		space: communitySpaces(community).configuration,
@@ -76,6 +80,7 @@ export const writeCommunitySettings = async (
 			...(overrideUserNameColors ? { overrideUserNameColors: true } : {}),
 			...(hideOwnerBadge ? { hideOwnerBadge: true } : {}),
 			...(customEmoji !== "all" ? { customEmoji } : {}),
+			...(handleChip !== "owner" ? { handleChip } : {}),
 			...(labelers.length ? { labelers: [...labelers] } : {}),
 		},
 	});

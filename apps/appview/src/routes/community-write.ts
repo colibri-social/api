@@ -3,6 +3,7 @@ import {
 	CommunityCredentialError,
 	communitySpaceUris,
 	customEmojiPolicy,
+	handleChipPolicy,
 	has,
 	Membership,
 	purgeCommunity,
@@ -53,6 +54,7 @@ export const handleUpdateCommunity = async (
 		overrideUserNameColors?: boolean;
 		hideOwnerBadge?: boolean;
 		customEmoji?: string;
+		handleChip?: string;
 		labelers?: string[];
 	},
 ): Promise<{ community: CommunityView }> => {
@@ -68,6 +70,7 @@ export const handleUpdateCommunity = async (
 	const nextOverrideUserNameColors = input.overrideUserNameColors ?? row.overrideUserNameColors;
 	const nextHideOwnerBadge = input.hideOwnerBadge ?? row.hideOwnerBadge;
 	const nextCustomEmoji = customEmojiPolicy(input.customEmoji ?? row.customEmoji);
+	const nextHandleChip = handleChipPolicy(input.handleChip ?? row.handleChip);
 	const nextLabelers = input.labelers ?? row.labelers;
 
 	const spaces = communitySpaces(input.community);
@@ -107,6 +110,7 @@ export const handleUpdateCommunity = async (
 			overrideUserNameColors: nextOverrideUserNameColors,
 			hideOwnerBadge: nextHideOwnerBadge,
 			customEmoji: nextCustomEmoji,
+			handleChip: nextHandleChip,
 			labelers: nextLabelers,
 		});
 	} catch (error) {
@@ -126,6 +130,7 @@ export const handleUpdateCommunity = async (
 		overrideUserNameColors: nextOverrideUserNameColors,
 		hideOwnerBadge: nextHideOwnerBadge,
 		customEmoji: nextCustomEmoji,
+		handleChip: nextHandleChip,
 		labelers: nextLabelers,
 	};
 

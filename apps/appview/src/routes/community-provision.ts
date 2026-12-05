@@ -45,6 +45,7 @@ const provisionedView = async (
 		overrideUserNameColors: input.overrideUserNameColors ?? false,
 		hideOwnerBadge: false,
 		customEmoji: "all",
+		handleChip: "owner",
 		labelers: [] as string[],
 		migratedFrom: null,
 		profileSpace: provisioned.spaces.profile,

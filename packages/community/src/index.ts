@@ -7,6 +7,7 @@ export * from "./credentials.js";
 export * from "./crypto.js";
 export * from "./emoji-policy.js";
 export * from "./hand-over.js";
+export * from "./handle-chip.js";
 export * from "./heal.js";
 export * from "./host-record.js";
 export * from "./legacy.js";

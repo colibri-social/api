@@ -462,3 +462,53 @@ describe("the owner badge setting, projected through the real writer", () => {
 		expect(off.community.hideOwnerBadge).toBe(false);
 	});
 });
+
+describe("the handle chip setting, projected through the real writer", () => {
+	beforeEach(() => {
+		useRealWriter();
+	});
+
+	it("writes handleChip to the settings record, the row and the view, and clears it again", async () => {
+		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
+		const communities = new CommunityViews(ctx, new ActorViews(ctx));
+
+		const latestSettings = () => {
+			return writes.filter((w) => w.record.$type === COLLECTIONS.communitySettings).at(-1)?.record;
+		};
+
+		const host = await handleUpdateCommunity(ctx, communities, OWNER, {
+			community: COMMUNITY,
+			handleChip: "host",
+		});
+
+		expect(latestSettings()?.handleChip).toBe("host");
+		expect((await communityRow())?.handleChip).toBe("host");
+		expect(host.community.handleChip).toBe("host");
+
+		const renamed = await handleUpdateCommunity(ctx, communities, OWNER, {
+			community: COMMUNITY,
+			name: "Renamed",
+		});
+
+		expect(latestSettings()?.handleChip).toBe("host");
+		expect(renamed.community.handleChip).toBe("host");
+
+		const hidden = await handleUpdateCommunity(ctx, communities, OWNER, {
+			community: COMMUNITY,
+			handleChip: "none",
+		});
+
+		expect(latestSettings()?.handleChip).toBe("none");
+		expect(hidden.community.handleChip).toBe("none");
+
+		const owner = await handleUpdateCommunity(ctx, communities, OWNER, {
+			community: COMMUNITY,
+			handleChip: "owner",
+		});
+
+		expect(latestSettings()).not.toHaveProperty("handleChip");
+		expect((await communityRow())?.handleChip).toBe("owner");
+		expect(owner.community).not.toHaveProperty("handleChip");
+	});
+});

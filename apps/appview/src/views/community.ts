@@ -144,6 +144,7 @@ export class CommunityViews {
 			overrideUserNameColors: row.overrideUserNameColors,
 			hideOwnerBadge: row.hideOwnerBadge,
 			...(row.customEmoji && row.customEmoji !== "all" ? { customEmoji: row.customEmoji } : {}),
+			...(row.handleChip && row.handleChip !== "owner" ? { handleChip: row.handleChip } : {}),
 			labelers: row.labelers.map(asDid),
 			...(row.migratedFrom ? { migratedFrom: asAtUri(row.migratedFrom) } : {}),
 			...(migration ? { migration } : {}),

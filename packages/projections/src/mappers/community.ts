@@ -143,6 +143,8 @@ export const communitySettings: Projector<social.colibri.beta.community.settings
 				hideOwnerBadge: value.hideOwnerBadge ?? false,
 				customEmoji:
 					value.customEmoji === "local" || value.customEmoji === "none" ? value.customEmoji : "all",
+				handleChip:
+					value.handleChip === "host" || value.handleChip === "none" ? value.handleChip : "owner",
 				labelers: value.labelers ?? [],
 				indexedAt: deps.now(),
 			})
@@ -188,6 +190,7 @@ export const communitySettings: Projector<social.colibri.beta.community.settings
 				overrideUserNameColors: false,
 				hideOwnerBadge: false,
 				customEmoji: "all",
+				handleChip: "owner",
 				labelers: [],
 			})
 			.where(eq(deps.tables.communities.did, community));

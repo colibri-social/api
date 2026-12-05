@@ -49,6 +49,11 @@ type Main = { $type: "social.colibri.beta.community.settings";
   "customEmoji"?:"all" | "local" | "none" | l.UnknownString;
 
   /**
+   * Which handle the community header shows below its banner. owner shows the community owner's handle, host the handle of the account hosting the community, none shows no handle. Defaults to owner.
+   */
+  "handleChip"?:"owner" | "host" | "none" | l.UnknownString;
+
+  /**
    * DIDs whose labels this community honours, in addition to the community's own. Empty means the community labels its content itself.
    */
   "labelers"?:(l.DidString)[] };
@@ -56,7 +61,7 @@ type Main = { $type: "social.colibri.beta.community.settings";
 export type { Main };
 
 /** A community's operational settings. Separate from the profile record so the two have different read audiences. */
-const main = /*#__PURE__*/ l.record<"literal:self", Main>("literal:self", $nsid, /*#__PURE__*/ l.object({"categoryOrder":/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"record-key"}), ),"channelOrder":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"record-key"}), )),"requiresApprovalToJoin":/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false),"linkEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), true)),"overrideUserNameColors":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"hideOwnerBadge":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"customEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","local","none"]}>(), "all")),"labelers":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), ))}));
+const main = /*#__PURE__*/ l.record<"literal:self", Main>("literal:self", $nsid, /*#__PURE__*/ l.object({"categoryOrder":/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"record-key"}), ),"channelOrder":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"record-key"}), )),"requiresApprovalToJoin":/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false),"linkEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), true)),"overrideUserNameColors":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"hideOwnerBadge":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"customEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","local","none"]}>(), "all")),"handleChip":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["owner","host","none"]}>(), "owner")),"labelers":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), ))}));
 
 export { main };
 
