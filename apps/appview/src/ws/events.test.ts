@@ -19,6 +19,7 @@ import type { AppContext } from "../context.js";
 import { EventServer } from "./events.js";
 
 const EVENTS_PATH = "/xrpc/social.colibri.beta.sync.subscribeEvents";
+const FALLBACK_MS = 200;
 
 const COMMUNITY = "did:plc:2hnjxkqm6bpuvvpjbztkxxxx";
 const ALICE = "did:plc:alicealicealicealicealic";
@@ -259,7 +260,10 @@ describe("EventServer", () => {
 
 		const ctx = buildCtx();
 
-		events = new EventServer(ctx, { isMain: () => holdsMain });
+		events = new EventServer(ctx, {
+			isMain: () => holdsMain,
+			forwardedHintFallbackMs: FALLBACK_MS,
+		});
 
 		ctx.announce = {
 			...silentAnnouncer,
@@ -1007,7 +1011,7 @@ describe("EventServer", () => {
 		alice.close();
 	});
 
-	it("forwards a hint to the main node when this node is not main", async () => {
+	it("forwards a hint to the main node without syncing it when this node is not main", async () => {
 		holdsMain = false;
 
 		const alice = connect("alice-token");
@@ -1031,10 +1035,46 @@ describe("EventServer", () => {
 			),
 		);
 
-		const [, , forwarded] = syncHint.mock.calls[0] ?? [];
-		const [, , local] = notifyWrite.mock.calls[0] ?? [];
+		expect(notifyWrite).not.toHaveBeenCalled();
 
-		expect(forwarded).toEqual(local);
+		alice.close();
+	});
+
+	it("syncs a forwarded hint itself once the fallback delay passes", async () => {
+		holdsMain = false;
+
+		const alice = connect("alice-token");
+
+		await waitForOpen(alice);
+		await subscribed(alice, CHANNEL);
+
+		const rev = nextTid();
+
+		send(alice, {
+			$type: "social.colibri.beta.sync.defs#wroteTo",
+			space: CHANNEL,
+			rev,
+		});
+
+		send(alice, {
+			$type: "social.colibri.beta.sync.defs#wroteTo",
+			space: CHANNEL,
+			rev: nextTid(),
+		});
+
+		await vi.waitFor(() => expect(syncHint).toHaveBeenCalledTimes(2));
+
+		expect(notifyWrite).not.toHaveBeenCalled();
+
+		await vi.waitFor(() =>
+			expect(notifyWrite).toHaveBeenCalledWith(
+				CHANNEL,
+				ALICE,
+				expect.objectContaining({ trigger: "clientHint", rev }),
+			),
+		);
+
+		expect(notifyWrite).toHaveBeenCalledTimes(1);
 
 		alice.close();
 	});

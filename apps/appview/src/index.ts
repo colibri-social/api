@@ -445,6 +445,7 @@ const main = async (): Promise<void> => {
 			ctx,
 			events,
 			authz: (change) => ctx.authzChanges.deliver(change),
+			isMain: () => holdsMain,
 			voice: (command) => voice.apply(command),
 			cluster: async (order) => cluster?.order(order),
 		}),

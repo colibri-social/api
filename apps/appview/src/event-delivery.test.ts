@@ -9,7 +9,7 @@ const SPACE = "ats://did:plc:community/social.colibri.beta.channel.text/3lkchann
 const COMMUNITY = "did:plc:community";
 const VIEWER = "did:plc:viewer";
 
-const harness = (waitForReplay = vi.fn(async () => true)) => {
+const harness = (waitForReplay = vi.fn(async () => true), main = true) => {
 	const sent: { space: string; frame: ServerFrame }[] = [];
 
 	const events = {
@@ -32,7 +32,14 @@ const harness = (waitForReplay = vi.fn(async () => true)) => {
 
 	const authz = vi.fn();
 	const voice = vi.fn(async () => {});
-	const deliver = eventDelivery({ ctx, events, authz, voice });
+
+	const deliver = eventDelivery({
+		ctx,
+		events,
+		authz,
+		isMain: () => main,
+		voice,
+	});
 
 	return { deliver, sent, events, ctx, authz, voice, waitForReplay };
 };
@@ -174,6 +181,24 @@ describe("eventDelivery", () => {
 		await deliver(remote({ t: "syncHint", space: SPACE, author: VIEWER, hint }, null));
 
 		expect(ctx.sync.notifyWrite).toHaveBeenCalledWith(SPACE, VIEWER, hint);
+	});
+
+	it("ignores a forwarded sync hint on a node that is not main", async () => {
+		const { deliver, ctx } = harness(undefined, false);
+
+		await deliver(
+			remote(
+				{
+					t: "syncHint",
+					space: SPACE,
+					author: VIEWER,
+					hint: { trigger: "clientHint", notifiedAt: 1_000 },
+				},
+				null,
+			),
+		);
+
+		expect(ctx.sync.notifyWrite).not.toHaveBeenCalled();
 	});
 
 	it("skips a sync hint this node published itself", async () => {

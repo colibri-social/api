@@ -35,12 +35,14 @@ export type ChannelFrame = ServerFrame | FrameForViewer;
 
 export type EventServerOptions = {
 	isMain?: () => boolean;
+	forwardedHintFallbackMs?: number;
 };
 
 const EVENTS_PATH = "/xrpc/social.colibri.beta.sync.subscribeEvents";
 const HEARTBEAT_MS = 30_000;
 const HINT_BUDGET = 20;
 const HINT_WINDOW_MS = 10_000;
+const FORWARDED_HINT_FALLBACK_MS = 10_000;
 const SERVICE_RESTART = 1012;
 
 type HintBudget = {
@@ -124,6 +126,7 @@ export class EventServer {
 	private readonly connectionPresence: ConnectionPresence;
 	private readonly communities: CommunityViews;
 	private readonly stopWatchingAuthz: () => void;
+	private readonly forwardedHints = new Map<string, NodeJS.Timeout>();
 	private heartbeat: NodeJS.Timeout | null = null;
 	private writeMode: WriteMode = "normal";
 	private draining = false;
@@ -246,6 +249,10 @@ export class EventServer {
 		this.stopWatchingAuthz();
 
 		if (this.heartbeat) clearInterval(this.heartbeat);
+
+		for (const timer of this.forwardedHints.values()) clearTimeout(timer);
+
+		this.forwardedHints.clear();
 
 		for (const connection of this.connections) connection.socket.close(1001, "shutting down");
 
@@ -505,11 +512,29 @@ export class EventServer {
 			...(frame.rev ? { rev: frame.rev } : {}),
 		};
 
-		this.ctx.sync.notifyWrite(frame.space, connection.did, hint);
+		if (this.options.isMain?.() ?? true) {
+			this.ctx.sync.notifyWrite(frame.space, connection.did, hint);
 
-		if (!(this.options.isMain?.() ?? true)) {
-			this.ctx.announce.syncHint(frame.space, connection.did, hint);
+			return;
 		}
+
+		this.ctx.announce.syncHint(frame.space, connection.did, hint);
+		this.syncIfMainMisses(frame.space, connection.did, hint);
+	}
+
+	private syncIfMainMisses(space: string, author: string, hint: NotifyWriteHint): void {
+		const key = `${space} ${author}`;
+		const delay = this.options.forwardedHintFallbackMs ?? FORWARDED_HINT_FALLBACK_MS;
+
+		if (this.forwardedHints.has(key)) return;
+
+		const timer = setTimeout(() => {
+			this.forwardedHints.delete(key);
+			this.ctx.sync.notifyWrite(space, author, hint);
+		}, delay);
+
+		timer.unref?.();
+		this.forwardedHints.set(key, timer);
 	}
 
 	private async applyViewChannel(
