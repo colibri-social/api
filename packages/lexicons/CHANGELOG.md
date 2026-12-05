@@ -1,5 +1,27 @@
 # @colibri-social/lexicons
 
+## 2.51.0
+
+### Minor Changes
+
+- d9566e6: A new Space now shows up right away on the creator's other signed-in devices. After creating a Space on Colibri, adopting an account with its password, or connecting a host through sign-in, the AppView sends the creator a `communityEvent` with `event: "create"` and the Space's view. The lexicon lists `create` as a known value of `communityEvent.event`.
+
+### Patch Changes
+
+- e152048: Spaces have a `handleChip` setting that picks which handle the Space header shows below its banner: the owner's handle (`owner`, the default), the Space host account's handle (`host`), or none (`none`). `community.update` sets it, and the community view returns it when it isn't `owner`
+- 1ca6e26: Adds `doubleTapReactionCustomEmoji` to `social.colibri.beta.actor.defs#controls`, an AT URI for the custom emoji a double tap reacts with. The AppView stores it with the rest of a user's client preferences and returns it from `getPreferences`.
+- 73813ee: Adds an Administrator role permission. Members with it can do everything the Owner role can except delete the Space, transfer ownership or change its hosting, and channel permissions never hide a channel from them or stop them posting. They still can't change roles at or above their own.
+  
+  Adds an "Attach files" permission, granted to every Space's default role. A channel can turn it off for a role or member, and the AppView then drops messages carrying files, including forwarded ones, from anyone who lacks it there.
+  
+  Editing a role now also needs the role to sit below your own highest role, so moving a role from above you to below you is refused.
+- 0008f3a: Client preferences can store whether joining a Space with more than 75 members sets its notifications to mentions and replies. The setting syncs across devices like the other client preferences.
+- dc4504c: Removes unused dependencies and dead code
+- 36d5dd7: Client preferences can carry an `errorReports` setting, so turning off crash and error reports on one device applies to every device signed in to the same account.
+- 85dcb40: Owners of a Space hosted on their own PDS can give the AppView that server's rate limit bypass key (`PDS_RATE_LIMIT_BYPASS_KEY`). The AppView checks the key against the server before it stores it, then sends it only to that server and only on calls for that Space. Bridges, history imports and sync for the Space then skip the server's rate limits. History imports for these Spaces run at up to 25 messages per second with bursts of 1,000, configurable with `BRIDGE_IMPORT_RATE_WITH_KEY` and `BRIDGE_IMPORT_BURST_WITH_KEY`. When the server stops accepting the key, the AppView marks it as stopped working and stops sending it. Hosting details show the key's state without revealing the key.
+- ca427b5: History imports that wait for another import in the same Space now show as queued, and finished imports no longer wait in line. Progress of imports that admins replaced or unlinked is cleared, so it no longer counts as stalled. Bridges import up to 5 messages per second per Space with bursts of 250, configurable with `BRIDGE_IMPORT_RATE` and `BRIDGE_IMPORT_BURST`.
+- 266bda6: The community permission set includes `setHostRateLimitKey` and `deleteHostRateLimitKey`, and the AppView forwards both to the AppView that manages the Space.
+
 ## 2.50.1
 
 ### Patch Changes

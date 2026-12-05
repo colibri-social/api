@@ -1,5 +1,37 @@
 # @colibri-social/admin
 
+## 0.5.19
+
+### Patch Changes
+
+- dc4504c: Removes unused dependencies and dead code
+- Updated dependencies [89a8ba9]
+- Updated dependencies [bb1811b]
+- Updated dependencies [3718a0c]
+- Updated dependencies [b4da8b1]
+- Updated dependencies [f81bd4a]
+- Updated dependencies [bf4be6c]
+- Updated dependencies [2a3d212]
+- Updated dependencies [e152048]
+- Updated dependencies [011bab4]
+- Updated dependencies [1ca6e26]
+- Updated dependencies [d9566e6]
+- Updated dependencies [73813ee]
+- Updated dependencies [0008f3a]
+- Updated dependencies [831f4d7]
+- Updated dependencies [dc4504c]
+- Updated dependencies [c5b30eb]
+- Updated dependencies [dd4f671]
+- Updated dependencies [36d5dd7]
+- Updated dependencies [85dcb40]
+- Updated dependencies [592abd1]
+- Updated dependencies [ca427b5]
+- Updated dependencies [266bda6]
+  - @colibri-social/appview@2.49.5
+  - @colibri-social/community@2.21.13
+  - @colibri-social/appview-db@0.29.4
+  - @colibri-social/blobs@0.5.6
+
 ## 0.5.18
 
 ### Patch Changes

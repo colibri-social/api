@@ -1,5 +1,14 @@
 # @colibri-social/blobs
 
+## 0.5.6
+
+### Patch Changes
+
+- dc4504c: Removes unused dependencies and dead code
+- Updated dependencies [dc4504c]
+- Updated dependencies [85dcb40]
+  - @colibri-social/space@0.13.5
+
 ## 0.5.5
 
 ### Patch Changes

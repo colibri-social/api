@@ -1,5 +1,20 @@
 # @colibri-social/bridge
 
+## 0.1.50
+
+### Patch Changes
+
+- dc4504c: Removes unused dependencies and dead code
+- Updated dependencies [f855444]
+- Updated dependencies [3799b4e]
+- Updated dependencies [c5b30eb]
+- Updated dependencies [dc4504c]
+- Updated dependencies [ca427b5]
+- Updated dependencies [53a327c]
+- Updated dependencies [e001020]
+  - @colibri-social/bridge-core@0.6.5
+  - @colibri-social/bridge-discord@0.5.2
+
 ## 0.1.49
 
 ### Patch Changes

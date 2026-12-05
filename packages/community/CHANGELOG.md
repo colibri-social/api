@@ -1,5 +1,36 @@
 # @colibri-social/community
 
+## 2.21.13
+
+### Patch Changes
+
+- 89a8ba9: Turning off "View channels" on a Space's default role now hides every channel from members who have no other way in. Spaces created or adopted since the last AppView restart gave every member read and post access regardless of the default role, and a restart re-granted the default permissions an admin had removed.
+- 2a3d212: Saving a new Space picture and banner at the same time keeps both images
+- e152048: Spaces have a `handleChip` setting that picks which handle the Space header shows below its banner: the owner's handle (`owner`, the default), the Space host account's handle (`host`), or none (`none`). `community.update` sets it, and the community view returns it when it isn't `owner`
+- 73813ee: Adds an Administrator role permission. Members with it can do everything the Owner role can except delete the Space, transfer ownership or change its hosting, and channel permissions never hide a channel from them or stop them posting. They still can't change roles at or above their own.
+  
+  Adds an "Attach files" permission, granted to every Space's default role. A channel can turn it off for a role or member, and the AppView then drops messages carrying files, including forwarded ones, from anyone who lacks it there.
+  
+  Editing a role now also needs the role to sit below your own highest role, so moving a role from above you to below you is refused.
+- dc4504c: Removes unused dependencies and dead code
+- dd4f671: A Space that moves off the Colibri PDS asks its owner to sign in on the new server as soon as the move finishes
+- 85dcb40: Owners of a Space hosted on their own PDS can give the AppView that server's rate limit bypass key (`PDS_RATE_LIMIT_BYPASS_KEY`). The AppView checks the key against the server before it stores it, then sends it only to that server and only on calls for that Space. Bridges, history imports and sync for the Space then skip the server's rate limits. History imports for these Spaces run at up to 25 messages per second with bursts of 1,000, configurable with `BRIDGE_IMPORT_RATE_WITH_KEY` and `BRIDGE_IMPORT_BURST_WITH_KEY`. When the server stops accepting the key, the AppView marks it as stopped working and stops sending it. Hosting details show the key's state without revealing the key.
+- ca427b5: History imports that wait for another import in the same Space now show as queued, and finished imports no longer wait in line. Progress of imports that admins replaced or unlinked is cleared, so it no longer counts as stalled. Bridges import up to 5 messages per second per Space with bursts of 250, configurable with `BRIDGE_IMPORT_RATE` and `BRIDGE_IMPORT_BURST`.
+- Updated dependencies [e152048]
+- Updated dependencies [1ca6e26]
+- Updated dependencies [d9566e6]
+- Updated dependencies [73813ee]
+- Updated dependencies [0008f3a]
+- Updated dependencies [dc4504c]
+- Updated dependencies [36d5dd7]
+- Updated dependencies [85dcb40]
+- Updated dependencies [ca427b5]
+- Updated dependencies [266bda6]
+  - @colibri-social/lexicons@2.51.0
+  - @colibri-social/appview-db@0.29.4
+  - @colibri-social/projections@1.19.5
+  - @colibri-social/space@0.13.5
+
 ## 2.21.12
 
 ### Patch Changes

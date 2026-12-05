@@ -1,5 +1,28 @@
 # @colibri-social/bridge-core
 
+## 0.6.5
+
+### Patch Changes
+
+- f855444: Turns links to channels in the bridged Space into channel mentions
+- 3799b4e: Load bridge configuration and open event stream even when import is rate limited so busy communities are not blocking anympore
+- c5b30eb: Bridged messages from an author whose avatar is larger than 1 MB now post and import without the avatar. The Discord connector requests animated avatars as static images, so they stay under the limit. An oversized avatar used to fail every message from that author and stop a history import at the same batch on every retry
+- dc4504c: Removes unused dependencies and dead code
+- ca427b5: History imports that wait for another import in the same Space now show as queued, and finished imports no longer wait in line. Progress of imports that admins replaced or unlinked is cleared, so it no longer counts as stalled. Bridges import up to 5 messages per second per Space with bursts of 250, configurable with `BRIDGE_IMPORT_RATE` and `BRIDGE_IMPORT_BURST`.
+- 53a327c: Retry failed history imports on a timer, wait 15 minutes after the first failure and up to 6 hours after repeated ones, imports interrupted by a bridge shutdown stay resumable and no longer show as failed
+- e001020: The bridge now shortens author, room, category, server and thread names to 128 bytes and attachment names to 256 bytes, keeping the file extension, so names with emoji or non-Latin characters fit the message format
+- Updated dependencies [e152048]
+- Updated dependencies [1ca6e26]
+- Updated dependencies [d9566e6]
+- Updated dependencies [73813ee]
+- Updated dependencies [0008f3a]
+- Updated dependencies [dc4504c]
+- Updated dependencies [36d5dd7]
+- Updated dependencies [85dcb40]
+- Updated dependencies [ca427b5]
+- Updated dependencies [266bda6]
+  - @colibri-social/lexicons@2.51.0
+
 ## 0.6.4
 
 ### Patch Changes
