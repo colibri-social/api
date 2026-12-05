@@ -1,5 +1,11 @@
 # @colibri-social/identity
 
+## 0.6.2
+
+### Patch Changes
+
+- dc4504c: Removes unused dependencies and dead code
+
 ## 0.6.1
 
 ### Patch Changes

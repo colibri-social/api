@@ -1,5 +1,11 @@
 # @colibri-social/emoji
 
+## 0.2.1
+
+### Patch Changes
+
+- 4f0704c: Animated Bluemoji whose only small rendition is a still PNG list their full-size animated image first
+
 ## 0.2.0
 
 ### Minor Changes

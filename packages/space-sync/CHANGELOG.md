@@ -1,5 +1,13 @@
 # @colibri-social/space-sync
 
+## 0.10.11
+
+### Patch Changes
+
+- Updated dependencies [dc4504c]
+- Updated dependencies [85dcb40]
+  - @colibri-social/space@0.13.5
+
 ## 0.10.10
 
 ### Patch Changes

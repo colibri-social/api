@@ -1,5 +1,60 @@
 # @colibri-social/appview
 
+## 2.49.5
+
+### Patch Changes
+
+- 89a8ba9: Turning off "View channels" on a Space's default role now hides every channel from members who have no other way in. Spaces created or adopted since the last AppView restart gave every member read and post access regardless of the default role, and a restart re-granted the default permissions an admin had removed.
+- bb1811b: A voice node that shuts down hands its calls to another voice node and sends callers there, so their calls keep running
+- 3718a0c: Add `deploy/traefik/pds-edge.yml`, a Traefik route on the main node that serves `api.colibri.social` from the local AppView and falls back to the failover node, so a PDS on the same host that maps `api.colibri.social` to the node's public IP skips the Cloudflare round trip on every message send
+- b4da8b1: A node that isn't main passes a client's write hint to the main node, then syncs the write itself 10 seconds later as a fallback. That sync publishes nothing once main has picked up the write.
+- f81bd4a: Logs why a data move to a user's own server couldn't be verified, and how many records differed when the copies didn't match.
+- bf4be6c: Checks that an account publishes an `#atproto_kem` key before it hosts a Space, and logs which space method a PDS is missing when it can't host one
+- 2a3d212: Saving a new Space picture and banner at the same time keeps both images
+- e152048: Spaces have a `handleChip` setting that picks which handle the Space header shows below its banner: the owner's handle (`owner`, the default), the Space host account's handle (`host`), or none (`none`). `community.update` sets it, and the community view returns it when it isn't `owner`
+- 011bab4: A Space hosted on its owner's own account keeps running after the owner signs in to it again, so the AppView no longer asks for another sign-in a minute later
+- 1ca6e26: Adds `doubleTapReactionCustomEmoji` to `social.colibri.beta.actor.defs#controls`, an AT URI for the custom emoji a double tap reacts with. The AppView stores it with the rest of a user's client preferences and returns it from `getPreferences`.
+- d9566e6: A new Space now shows up right away on the creator's other signed-in devices. After creating a Space on Colibri, adopting an account with its password, or connecting a host through sign-in, the AppView sends the creator a `communityEvent` with `event: "create"` and the Space's view. The lexicon lists `create` as a known value of `communityEvent.event`.
+- 73813ee: Adds an Administrator role permission. Members with it can do everything the Owner role can except delete the Space, transfer ownership or change its hosting, and channel permissions never hide a channel from them or stop them posting. They still can't change roles at or above their own.
+  
+  Adds an "Attach files" permission, granted to every Space's default role. A channel can turn it off for a role or member, and the AppView then drops messages carrying files, including forwarded ones, from anyone who lacks it there.
+  
+  Editing a role now also needs the role to sit below your own highest role, so moving a role from above you to below you is refused.
+- 0008f3a: Client preferences can store whether joining a Space with more than 75 members sets its notifications to mentions and replies. The setting syncs across devices like the other client preferences.
+- 831f4d7: Fix voice participants who stayed in a call after their connection closed while the join was still running, so a quick join and hang up no longer leaves them listed in the channel
+- dc4504c: Removes unused dependencies and dead code
+- c5b30eb: The AppView logs `bridge.import.rejected` with the error code, message and calling bridge whenever it rejects a `bridge.importMessages` or `bridge.reportBackfill` call, apart from rate limits, so failed history imports from self-hosted bridges show up in the AppView logs
+- dd4f671: A Space that moves off the Colibri PDS asks its owner to sign in on the new server as soon as the move finishes
+- 85dcb40: Owners of a Space hosted on their own PDS can give the AppView that server's rate limit bypass key (`PDS_RATE_LIMIT_BYPASS_KEY`). The AppView checks the key against the server before it stores it, then sends it only to that server and only on calls for that Space. Bridges, history imports and sync for the Space then skip the server's rate limits. History imports for these Spaces run at up to 25 messages per second with bursts of 1,000, configurable with `BRIDGE_IMPORT_RATE_WITH_KEY` and `BRIDGE_IMPORT_BURST_WITH_KEY`. When the server stops accepting the key, the AppView marks it as stopped working and stops sending it. Hosting details show the key's state without revealing the key.
+- 592abd1: Only members of a Space can see who is in its voice channels. Profiles, member lists of other Spaces and presence updates no longer reveal someone's call.
+- ca427b5: History imports that wait for another import in the same Space now show as queued, and finished imports no longer wait in line. Progress of imports that admins replaced or unlinked is cleared, so it no longer counts as stalled. Bridges import up to 5 messages per second per Space with bursts of 250, configurable with `BRIDGE_IMPORT_RATE` and `BRIDGE_IMPORT_BURST`.
+- 266bda6: The community permission set includes `setHostRateLimitKey` and `deleteHostRateLimitKey`, and the AppView forwards both to the AppView that manages the Space.
+- Updated dependencies [89a8ba9]
+- Updated dependencies [2a3d212]
+- Updated dependencies [e152048]
+- Updated dependencies [1ca6e26]
+- Updated dependencies [d9566e6]
+- Updated dependencies [73813ee]
+- Updated dependencies [0008f3a]
+- Updated dependencies [4f0704c]
+- Updated dependencies [dc4504c]
+- Updated dependencies [dd4f671]
+- Updated dependencies [36d5dd7]
+- Updated dependencies [85dcb40]
+- Updated dependencies [ca427b5]
+- Updated dependencies [266bda6]
+  - @colibri-social/community@2.21.13
+  - @colibri-social/lexicons@2.51.0
+  - @colibri-social/appview-db@0.29.4
+  - @colibri-social/projections@1.19.5
+  - @colibri-social/emoji@0.2.1
+  - @colibri-social/blobs@0.5.6
+  - @colibri-social/identity@0.6.2
+  - @colibri-social/space@0.13.5
+  - @colibri-social/voice@0.6.1
+  - @colibri-social/notifications@1.13.12
+  - @colibri-social/space-sync@0.10.11
+
 ## 2.49.4
 
 ### Patch Changes

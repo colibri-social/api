@@ -1,5 +1,34 @@
 # @colibri-social/projections
 
+## 1.19.5
+
+### Patch Changes
+
+- e152048: Spaces have a `handleChip` setting that picks which handle the Space header shows below its banner: the owner's handle (`owner`, the default), the Space host account's handle (`host`), or none (`none`). `community.update` sets it, and the community view returns it when it isn't `owner`
+- 1ca6e26: Adds `doubleTapReactionCustomEmoji` to `social.colibri.beta.actor.defs#controls`, an AT URI for the custom emoji a double tap reacts with. The AppView stores it with the rest of a user's client preferences and returns it from `getPreferences`.
+- 73813ee: Adds an Administrator role permission. Members with it can do everything the Owner role can except delete the Space, transfer ownership or change its hosting, and channel permissions never hide a channel from them or stop them posting. They still can't change roles at or above their own.
+  
+  Adds an "Attach files" permission, granted to every Space's default role. A channel can turn it off for a role or member, and the AppView then drops messages carrying files, including forwarded ones, from anyone who lacks it there.
+  
+  Editing a role now also needs the role to sit below your own highest role, so moving a role from above you to below you is refused.
+- 0008f3a: Client preferences can store whether joining a Space with more than 75 members sets its notifications to mentions and replies. The setting syncs across devices like the other client preferences.
+- dc4504c: Removes unused dependencies and dead code
+- 36d5dd7: Client preferences can carry an `errorReports` setting, so turning off crash and error reports on one device applies to every device signed in to the same account.
+- ca427b5: History imports that wait for another import in the same Space now show as queued, and finished imports no longer wait in line. Progress of imports that admins replaced or unlinked is cleared, so it no longer counts as stalled. Bridges import up to 5 messages per second per Space with bursts of 250, configurable with `BRIDGE_IMPORT_RATE` and `BRIDGE_IMPORT_BURST`.
+- Updated dependencies [e152048]
+- Updated dependencies [1ca6e26]
+- Updated dependencies [d9566e6]
+- Updated dependencies [73813ee]
+- Updated dependencies [0008f3a]
+- Updated dependencies [dc4504c]
+- Updated dependencies [36d5dd7]
+- Updated dependencies [85dcb40]
+- Updated dependencies [ca427b5]
+- Updated dependencies [266bda6]
+  - @colibri-social/lexicons@2.51.0
+  - @colibri-social/appview-db@0.29.4
+  - @colibri-social/space@0.13.5
+
 ## 1.19.4
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @colibri-social/voice
 
+## 0.6.1
+
+### Patch Changes
+
+- dc4504c: Removes unused dependencies and dead code
+
 ## 0.6.0
 
 ### Minor Changes
