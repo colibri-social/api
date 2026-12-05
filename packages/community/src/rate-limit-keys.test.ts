@@ -1,5 +1,5 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SecretBox } from "./crypto.js";
 import { probeRateLimitKey, RATE_LIMIT_BYPASS_HEADER, RateLimitKeys } from "./rate-limit-keys.js";
 
@@ -146,10 +146,10 @@ describe("RateLimitKeys", () => {
 		await keys.set({ community: COMMUNITY, pdsEndpoint: SERVER, key: KEY, setBy: OWNER });
 
 		keys.rateLimited(COMMUNITY, SERVER);
-		await settle();
-		await settle();
 
-		expect((await keys.view(COMMUNITY))?.status).toBe("rejected");
+		await vi.waitFor(async () => {
+			expect((await keys.view(COMMUNITY))?.status).toBe("rejected");
+		});
 	});
 
 	it("keeps a key the server still accepts after a 429", async () => {
@@ -158,8 +158,10 @@ describe("RateLimitKeys", () => {
 		await keys.set({ community: COMMUNITY, pdsEndpoint: SERVER, key: KEY, setBy: OWNER });
 
 		keys.rateLimited(COMMUNITY, SERVER);
-		await settle();
-		await settle();
+
+		await vi.waitFor(() => {
+			expect(probes).toHaveLength(2);
+		});
 
 		expect((await keys.view(COMMUNITY))?.status).toBe("active");
 	});
@@ -171,7 +173,11 @@ describe("RateLimitKeys", () => {
 
 		keys.rateLimited(COMMUNITY, SERVER);
 		keys.rateLimited(COMMUNITY, SERVER);
-		await settle();
+
+		await vi.waitFor(() => {
+			expect(probes).toHaveLength(2);
+		});
+
 		await settle();
 
 		expect(probes).toHaveLength(2);

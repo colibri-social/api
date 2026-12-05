@@ -3,6 +3,7 @@ import { Bridge, registrationKey } from "./bridge.js";
 import {
 	type ColibriClient,
 	ColibriRequestError,
+	type EditMessageInput,
 	type ListMessagesOptions,
 	type MessageView,
 	type PostMessageInput,
@@ -155,7 +156,7 @@ const fakeClient = (registrations: () => RegistrationView[]) => {
 		postMessage: vi.fn(async (_input: PostMessageInput) => ({
 			rkey: `3lkposted${String(++rkeys).padStart(4, "a")}`,
 		})),
-		editMessage: vi.fn(async () => {}),
+		editMessage: vi.fn(async (_input: EditMessageInput) => {}),
 		deleteMessage: vi.fn(async () => {}),
 		addReaction: vi.fn(async () => ({ rkey: `3lkreact${String(++rkeys).padStart(5, "a")}` })),
 		removeReaction: vi.fn(async () => {}),
