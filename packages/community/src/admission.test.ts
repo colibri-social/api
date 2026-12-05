@@ -16,6 +16,7 @@ const OUTSIDER = "did:plc:outsiderxxxxxxxxxxxxxxxxxxx";
 const SPACES = communitySpaces(COMMUNITY);
 const CHANNEL = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel001");
 const NOW = "2026-09-24T00:00:00.000Z";
+const PICTURE_CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiibsojllbf5xhqzy6a";
 
 let database: TestDatabase;
 let deps: ProjectionDeps;
@@ -90,6 +91,38 @@ const moderationRecord = (rkey: string, action: "ban" | "unban", subject: string
 
 const message = (author: string, rkey: string, text = "hello") => {
 	return put(CHANNEL, author, "social.colibri.beta.message", rkey, { text, createdAt: NOW });
+};
+
+const picture = {
+	name: "shot.png",
+	blob: { $type: "blob", ref: { $link: PICTURE_CID }, mimeType: "image/png", size: 1234 },
+};
+
+const messageWithPicture = (author: string, rkey: string) => {
+	return put(CHANNEL, author, "social.colibri.beta.message", rkey, {
+		text: "look",
+		createdAt: NOW,
+		attachments: [picture],
+	});
+};
+
+const forwardedPicture = (author: string, rkey: string) => {
+	return put(CHANNEL, author, "social.colibri.beta.message", rkey, {
+		text: "",
+		createdAt: NOW,
+		forward: {
+			source: { uri: `at://${COMMUNITY}/space/other/${MEMBER}/3mry5ybrkzc22` },
+			createdAt: NOW,
+			text: "",
+			attachments: [picture],
+		},
+	});
+};
+
+const noAttachments = () => {
+	return channelRecord({
+		permissionOverrides: [{ member: MEMBER, allow: [], deny: ["message.attach"] }],
+	});
 };
 
 const reaction = (author: string, rkey: string) => {
@@ -286,6 +319,49 @@ describe("admitCommunityWrites", () => {
 		expect(await messageAuthors()).toEqual([]);
 
 		await synced(moderationRecord("3lkmod002", "unban", MEMBER));
+
+		expect(await messageAuthors()).toEqual([MEMBER]);
+	});
+
+	it("admits a member's message with an attachment", async () => {
+		await synced(channelRecord());
+		await synced(memberRecord(MEMBER));
+		await synced(messageWithPicture(MEMBER, "3mry5ybrkzc22"));
+
+		expect(await messageAuthors()).toEqual([MEMBER]);
+	});
+
+	it("refuses an attachment where message.attach is denied and admits plain text in the same change", async () => {
+		await synced(noAttachments());
+		await synced(memberRecord(MEMBER));
+
+		const change = messageWithPicture(MEMBER, "3mry5ybrkzc22");
+
+		change.puts.push(...message(MEMBER, "3mry5ybrkzc33").puts);
+		await synced(change);
+
+		expect(await messageAuthors()).toEqual([MEMBER]);
+
+		expect(skipped.map((entry) => entry.reason)).toEqual([
+			"the requester may not attach files in this channel",
+		]);
+	});
+
+	it("counts forwarded attachments as attachments", async () => {
+		await synced(noAttachments());
+		await synced(memberRecord(MEMBER));
+		await synced(forwardedPicture(MEMBER, "3mry5ybrkzc22"));
+
+		expect(await messageAuthors()).toEqual([]);
+	});
+
+	it("projects a refused attachment once the channel allows it again", async () => {
+		await synced(noAttachments());
+		await synced(memberRecord(MEMBER));
+		await synced(messageWithPicture(MEMBER, "3mry5ybrkzc22"));
+		expect(await messageAuthors()).toEqual([]);
+
+		await applyChange(deps, channelRecord());
 
 		expect(await messageAuthors()).toEqual([MEMBER]);
 	});

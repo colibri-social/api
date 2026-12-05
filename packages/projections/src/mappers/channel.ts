@@ -9,6 +9,7 @@ import {
 } from "@colibri-social/lexicons";
 import { sameSpaceRecordPointer, tidTime } from "@colibri-social/space";
 import { and, eq, lt, ne } from "drizzle-orm";
+import { messageAdmissionNeeds } from "../admission-needs.js";
 import type { ProjectionDeps, RecordRef } from "../context.js";
 import { communityOf, type Projector } from "../projector.js";
 
@@ -173,7 +174,7 @@ const storedMessage = async (deps: ProjectionDeps, ref: RecordRef) => {
 export const message: Projector<social.colibri.beta.message.Main> = {
 	collection: COLLECTIONS.message,
 	writer: "any",
-	admission: { rows: "messages" },
+	admission: { rows: "messages", needs: messageAdmissionNeeds },
 	spaceTypes: [SPACE_TYPES.channelText, SPACE_TYPES.channelVoice, SPACE_TYPES.channelThread],
 	schema: social.colibri.beta.message,
 	refuse: messageRefusal,

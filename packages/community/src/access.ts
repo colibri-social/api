@@ -2,6 +2,8 @@ import { COLLECTIONS, SPACE_TYPES } from "@colibri-social/lexicons";
 import {
 	type ActorAuthz,
 	type ChannelState,
+	canAttach,
+	canAttachInThread,
 	canPost,
 	canPostInThread,
 	canReact,
@@ -32,6 +34,7 @@ export type SpaceAccessInput = {
 	thread?: ThreadState | null;
 	access?: SpaceAccess | (string & {});
 	collection?: string;
+	attaching?: boolean;
 };
 
 const allow = (reason: string): AccessDecision => {
@@ -44,6 +47,7 @@ const deny = (reason: string): AccessDecision => {
 
 export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 	const { spaceType, authz, visibility, channel, thread, collection, access = "read" } = input;
+	const attaching = input.attaching === true;
 
 	if (authz.isOwner) return allow("the requester is the community itself");
 	if (authz.isBanned) return deny("the requester is banned from this community");
@@ -86,6 +90,12 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 					: deny("the requester may not react in this voice channel's chat");
 			}
 
+			if (writing && attaching) {
+				return canAttach(authz, channel)
+					? allow("the requester may attach files in this voice channel's chat")
+					: deny("the requester may not attach files in this voice channel's chat");
+			}
+
 			if (writing) {
 				return canPost(authz, channel)
 					? allow("the requester may post in this voice channel's chat")
@@ -103,6 +113,12 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 				return canReact(authz, channel)
 					? allow("the requester may react in this channel")
 					: deny("the requester may not react in this channel");
+			}
+
+			if (writing && attaching) {
+				return canAttach(authz, channel)
+					? allow("the requester may attach files in this channel")
+					: deny("the requester may not attach files in this channel");
 			}
 
 			if (writing) {
@@ -123,6 +139,12 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 				return canReactInThread(authz, channel, thread)
 					? allow("the requester may react in this thread")
 					: deny("the requester may not react in this thread");
+			}
+
+			if (writing && attaching) {
+				return canAttachInThread(authz, channel, thread)
+					? allow("the requester may attach files in this thread")
+					: deny("the requester may not attach files in this thread");
 			}
 
 			if (writing) {

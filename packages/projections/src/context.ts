@@ -24,7 +24,13 @@ export type AuthzChange = {
 	collection: string;
 };
 
-export type Admit = (db: Queryable, ref: RecordRef) => Promise<string | null>;
+export type AdmissionNeed = "attach";
+
+export type Admit = (
+	db: Queryable,
+	ref: RecordRef,
+	needs: readonly AdmissionNeed[],
+) => Promise<string | null>;
 
 export type ProjectionDeps = {
 	db: Queryable;

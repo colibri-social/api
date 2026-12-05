@@ -1,7 +1,7 @@
 import type { Queryable } from "@colibri-social/appview-db";
 import { decideSpaceAccess } from "@colibri-social/community";
 import { COLLECTIONS, SPACE_TYPES, social, toJsonForm, toLexForm } from "@colibri-social/lexicons";
-import { applyChange } from "@colibri-social/projections";
+import { applyChange, messageAdmissionNeeds } from "@colibri-social/projections";
 import { nextTid, type ParsedSpaceRef, spaceRecordUri } from "@colibri-social/space";
 import { type RecordDelete, type RecordWrite, recordCid } from "@colibri-social/space-sync";
 import { and, asc, desc, eq, gt, isNull, lt } from "drizzle-orm";
@@ -122,7 +122,7 @@ const assertWriteAccess = async (
 	deps: PolyfillDeps,
 	space: ParsedSpaceRef,
 	caller: string,
-	collections: readonly string[],
+	writes: readonly PolyfillWrite[],
 ): Promise<void> => {
 	if (space.spaceType === SPACE_TYPES.actorPreferences) {
 		if (space.authority !== caller) throw notAuthorized("You can only change your own settings.");
@@ -143,8 +143,8 @@ const assertWriteAccess = async (
 
 	const authz = await deps.loader.authz(space.authority, caller);
 
-	for (const collection of new Set(collections)) {
-		const decision = decideSpaceAccess({
+	const decide = (collection: string, attaching: boolean) => {
+		return decideSpaceAccess({
 			spaceType: space.spaceType,
 			authz,
 			visibility: { profileIsPublic: false },
@@ -152,12 +152,24 @@ const assertWriteAccess = async (
 			thread,
 			access: "write",
 			collection,
+			attaching,
 		});
+	};
 
-		if (decision.authorized) continue;
+	for (const write of writes) {
+		const attaching =
+			write.kind !== "delete" &&
+			write.collection === COLLECTIONS.message &&
+			messageAdmissionNeeds(write.value).includes("attach");
 
-		if (collection === COLLECTIONS.reaction) {
+		if (decide(write.collection, attaching).authorized) continue;
+
+		if (write.collection === COLLECTIONS.reaction) {
 			throw notAuthorized("You can't add reactions here.");
+		}
+
+		if (attaching && decide(write.collection, false).authorized) {
+			throw notAuthorized("You can't attach files here.");
 		}
 
 		throw notAuthorized("You can't post here.");
@@ -446,12 +458,7 @@ export const applyPolyfillWrites = async (
 
 	const space = parseSpace(input.space);
 
-	await assertWriteAccess(
-		deps,
-		space,
-		caller,
-		input.writes.map((write) => write.collection),
-	);
+	await assertWriteAccess(deps, space, caller, input.writes);
 
 	const mode = await hostedModeFor(deps, space.uri, caller);
 	const writes = input.writes.map((write) => validated(space, write));

@@ -4,7 +4,7 @@ import { decideSpaceAccess } from "./access.js";
 import { CommunityLoader } from "./loader.js";
 
 export const admitCommunityWrites = (tables: Schema): Admit => {
-	return async (db, ref) => {
+	return async (db, ref, needs) => {
 		const community = ref.space.community;
 
 		if (!community) return "the space does not belong to a community";
@@ -21,6 +21,7 @@ export const admitCommunityWrites = (tables: Schema): Admit => {
 			thread,
 			access: "write",
 			collection: ref.collection,
+			attaching: needs.includes("attach"),
 		});
 
 		return decision.authorized ? null : decision.reason;

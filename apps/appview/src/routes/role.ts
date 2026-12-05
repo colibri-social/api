@@ -315,6 +315,10 @@ export const handleUpdateRole = async (
 		if (!existing) throw roleNotFound();
 		if (existing.protected) throw roleProtected("modified");
 
+		if (!outranksPosition(authz, existing.position)) {
+			throw roleHierarchy("this role is at or above your own highest role's position");
+		}
+
 		const position = input.position ?? existing.position;
 
 		if (!outranksPosition(authz, position)) {

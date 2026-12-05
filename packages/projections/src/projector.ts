@@ -1,5 +1,5 @@
 import { canonicalSpaceUris, toLexForm } from "@colibri-social/lexicons";
-import type { ProjectionDeps, RecordRef, SpaceContext } from "./context.js";
+import type { AdmissionNeed, ProjectionDeps, RecordRef, SpaceContext } from "./context.js";
 
 export type Parsed<T> = { success: true; value: T } | { success?: false; message?: string };
 
@@ -13,6 +13,7 @@ export type AdmittedRows = "messages" | "reactions";
 
 export type Admission = {
 	rows: AdmittedRows;
+	needs?: (value: unknown) => readonly AdmissionNeed[];
 };
 
 export type Projector<T> = {

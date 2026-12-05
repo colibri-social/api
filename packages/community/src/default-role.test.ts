@@ -178,6 +178,7 @@ describe("ensureDefaultRole", () => {
 				"channel.view",
 				"message.send",
 				"message.react",
+				"message.attach",
 				"voice.connect",
 				"voice.speak",
 				"voice.listen",
@@ -199,6 +200,7 @@ describe("ensureDefaultRole", () => {
 				"channel.view",
 				"message.send",
 				"message.react",
+				"message.attach",
 				"voice.connect",
 				"voice.speak",
 				"voice.listen",
@@ -221,6 +223,7 @@ describe("ensureDefaultRole", () => {
 			"channel.view",
 			"message.send",
 			"message.react",
+			"message.attach",
 			"voice.connect",
 			"voice.listen",
 			"voice.camera",
@@ -278,6 +281,7 @@ describe("ensureDefaultRole", () => {
 			"channel.view",
 			"message.send",
 			"message.react",
+			"message.attach",
 			"voice.connect",
 			"voice.listen",
 			"voice.camera",
@@ -299,7 +303,7 @@ describe("ensureDefaultRole", () => {
 		const writes: RecordWrite[] = [];
 		const backfill = await ensure(writes);
 
-		expect(backfill?.granted).toHaveLength(9);
+		expect(backfill?.granted).toHaveLength(10);
 	});
 
 	it("never backfills a default role it created itself", async () => {

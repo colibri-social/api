@@ -1,4 +1,5 @@
 export const PERMISSIONS = [
+	"community.admin",
 	"community.manage",
 	"community.delete",
 	"category.create",
@@ -10,6 +11,7 @@ export const PERMISSIONS = [
 	"channel.view",
 	"message.send",
 	"message.react",
+	"message.attach",
 	"label.apply",
 	"member.kick",
 	"member.ban",
@@ -46,6 +48,7 @@ export const CHANNEL_PERMISSIONS = [
 	"channel.delete",
 	"message.send",
 	"message.react",
+	"message.attach",
 	"thread.create",
 	"thread.manage",
 	"thread.move",

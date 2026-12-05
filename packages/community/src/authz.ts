@@ -78,8 +78,13 @@ export const BASELINE_PERMISSIONS: readonly Permission[] = [
 	"channel.view",
 	"message.send",
 	"message.react",
+	"message.attach",
 	"voice.connect",
 ];
+
+export const OWNER_ONLY_PERMISSIONS: readonly Permission[] = ["community.delete"];
+
+const ADMINISTRATOR_PERMISSION: Permission = "community.admin";
 
 export const OWNER_POSITION = Number.POSITIVE_INFINITY;
 
@@ -93,6 +98,16 @@ export const holdsOwnerRole = (authz: ActorAuthz): boolean => {
 
 export const isAdmin = (authz: ActorAuthz): boolean => {
 	return authz.isOwner || holdsOwnerRole(authz);
+};
+
+export const holdsAdministrator = (authz: ActorAuthz): boolean => {
+	if (authz.isBanned || !isMember(authz)) return false;
+
+	return authz.roles.some((role) => role.permissions.includes(ADMINISTRATOR_PERMISSION));
+};
+
+const isOwnerOnly = (permission: string): boolean => {
+	return OWNER_ONLY_PERMISSIONS.some((ownerOnly) => ownerOnly === permission);
 };
 
 export const highestPosition = (authz: ActorAuthz): number | null => {
@@ -236,6 +251,7 @@ export const has = (
 	if (authz.isOwner) return true;
 	if (authz.isBanned) return false;
 	if (holdsOwnerRole(authz)) return true;
+	if (holdsAdministrator(authz)) return !isOwnerOnly(permission);
 	if (!channel) return holdsBase(authz, permission);
 	if (!isMember(authz)) return false;
 	if (!options.admitted && !allowedIn(authz, "channel.view", channel)) return false;
@@ -250,6 +266,7 @@ export const effectivePermissions = (
 ): Permission[] => {
 	if (authz.isOwner) return [...PERMISSIONS];
 	if (!authz.isBanned && holdsOwnerRole(authz)) return [...PERMISSIONS];
+	if (holdsAdministrator(authz)) return PERMISSIONS.filter((key) => !isOwnerOnly(key));
 
 	return PERMISSIONS.filter((permission) => has(authz, permission, channel));
 };
@@ -351,6 +368,10 @@ export const canPost = (authz: ActorAuthz, channel: ChannelState): boolean => {
 	return has(authz, "voice.chat", channel);
 };
 
+export const canAttach = (authz: ActorAuthz, channel: ChannelState): boolean => {
+	return canPost(authz, channel) && has(authz, "message.attach", channel);
+};
+
 export const canConnect = (authz: ActorAuthz, channel: ChannelState): boolean => {
 	return has(authz, "voice.connect", channel);
 };
@@ -373,7 +394,7 @@ export const canReadThread = (
 ): boolean => {
 	if (!canRead(authz, channel)) return false;
 	if (authz.isOwner) return true;
-	if (isAdmin(authz)) return true;
+	if (isAdmin(authz) || holdsAdministrator(authz)) return true;
 	if (!isPrivateThread(thread)) return true;
 	if (thread.visibleToMembers.includes(authz.actor)) return true;
 
@@ -394,6 +415,14 @@ export const canPostInThread = (
 		canPost(authz, channel) &&
 		(!thread.locked || canManageThread(authz, channel))
 	);
+};
+
+export const canAttachInThread = (
+	authz: ActorAuthz,
+	channel: ChannelState,
+	thread: ThreadState,
+): boolean => {
+	return canPostInThread(authz, channel, thread) && has(authz, "message.attach", channel);
 };
 
 export const canReactInThread = (

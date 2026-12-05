@@ -300,6 +300,14 @@ describe("updating a role", () => {
 		).rejects.toMatchObject({ customErrorName: "RoleHierarchy" });
 	});
 
+	it("refuses moving a role from above the caller to below them", async () => {
+		await addRole("senior", 200, false, []);
+
+		await expect(
+			handleUpdateRole(ctx, fakeWriter(), communities, COMMUNITY, MOD, "senior", { position: 10 }),
+		).rejects.toMatchObject({ customErrorName: "RoleHierarchy" });
+	});
+
 	it("refuses granting a permission the caller does not hold", async () => {
 		await addRole("helper", 10, false, []);
 

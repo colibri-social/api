@@ -207,6 +207,42 @@ describe("applyWrites", () => {
 		expect(await errorCode(write([reaction, message("hi")]))).toBe("NotAuthorized");
 	});
 
+	it("refuses a message with an attachment where message.attach is denied", async () => {
+		await adoptMember();
+
+		await database.db
+			.delete(database.tables.records)
+			.where(eq(database.tables.records.collection, COLLECTIONS.channel));
+
+		await authorityPut(CHANNEL, COLLECTIONS.channel, SELF, {
+			name: "general",
+			permissionOverrides: [{ member: MEMBER, allow: [], deny: ["message.attach"] }],
+		});
+
+		const picture = message("look");
+
+		const attached = {
+			...picture,
+			value: {
+				...picture.value,
+				attachments: [
+					{
+						name: "shot.png",
+						blob: {
+							$type: "blob",
+							ref: { $link: "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiibsojllbf5xhqzy6a" },
+							mimeType: "image/png",
+							size: 1234,
+						},
+					},
+				],
+			},
+		};
+
+		await expect(write([attached])).rejects.toThrow("You can't attach files here.");
+		expect(await errorCode(write([message("hi")]))).toBe("resolved");
+	});
+
 	it("refuses writes to another user's preferences", async () => {
 		await adoptMember();
 

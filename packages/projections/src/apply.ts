@@ -99,16 +99,18 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 
 	const admissions = new Map<string, Promise<string | null>>();
 
-	const admissionRefusal = (projector: ErasedProjector, ref: RecordRef) => {
+	const admissionRefusal = (projector: ErasedProjector, ref: RecordRef, value: unknown) => {
 		if (!projector.admission || !deps.admit) return null;
 
-		const cached = admissions.get(ref.collection);
+		const needs = projector.admission.needs?.(value) ?? [];
+		const key = [ref.collection, ...needs].join(" ");
+		const cached = admissions.get(key);
 
 		if (cached) return cached;
 
-		const admission = deps.admit(deps.db, ref);
+		const admission = deps.admit(deps.db, ref, needs);
 
-		admissions.set(ref.collection, admission);
+		admissions.set(key, admission);
 
 		return admission;
 	};
@@ -127,7 +129,8 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 			...(entry.rev ? { rev: entry.rev } : {}),
 		};
 
-		const refusal = refusalFor(projector, ref) ?? (await admissionRefusal(projector, ref));
+		const refusal =
+			refusalFor(projector, ref) ?? (await admissionRefusal(projector, ref, entry.value));
 
 		if (refusal) {
 			deps.onSkipped?.(ref, refusal);
