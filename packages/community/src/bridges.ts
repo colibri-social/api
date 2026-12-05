@@ -241,6 +241,8 @@ export type BridgesDeps = {
 	maxPendingPairings?: number;
 	rateLimit?: RateLimit;
 	importRateLimit?: RateLimit;
+	keyedImportRateLimit?: RateLimit;
+	hasRateLimitKey?: (community: string) => Promise<boolean>;
 	blobRateLimit?: RateLimit;
 };
 
@@ -250,6 +252,7 @@ const DEFAULT_PAIRING_TTL_SECONDS = 600;
 const DEFAULT_MAX_PENDING_PAIRINGS = 10;
 const DEFAULT_RATE_LIMIT: RateLimit = { capacity: 30, refillPerSecond: 5 };
 const DEFAULT_IMPORT_RATE_LIMIT: RateLimit = { capacity: 250, refillPerSecond: 5 };
+const DEFAULT_KEYED_IMPORT_RATE_LIMIT: RateLimit = { capacity: 1000, refillPerSecond: 25 };
 const IMPORT_BATCH_SIZE = 50;
 
 const refusedBatch = (error: unknown): boolean => {
@@ -342,12 +345,18 @@ const requireChannels = (known: Set<string>, channels: readonly string[]) => {
 export class Bridges {
 	private readonly buckets: TokenBuckets;
 	private readonly importBuckets: TokenBuckets;
+	private readonly keyedImportBuckets: TokenBuckets;
 	private readonly blobBuckets: TokenBuckets;
 	private readonly queues = new SerialQueues();
 
 	constructor(private readonly deps: BridgesDeps) {
 		this.buckets = new TokenBuckets(deps.rateLimit ?? DEFAULT_RATE_LIMIT);
 		this.importBuckets = new TokenBuckets(deps.importRateLimit ?? DEFAULT_IMPORT_RATE_LIMIT);
+
+		this.keyedImportBuckets = new TokenBuckets(
+			deps.keyedImportRateLimit ?? DEFAULT_KEYED_IMPORT_RATE_LIMIT,
+		);
+
 		this.blobBuckets = new TokenBuckets(deps.blobRateLimit ?? DEFAULT_BLOB_RATE_LIMIT);
 	}
 
@@ -1002,7 +1011,10 @@ export class Bridges {
 			}
 		}
 
-		const wait = this.importBuckets.take(
+		const keyed = (await this.deps.hasRateLimitKey?.(input.community)) ?? false;
+		const importBuckets = keyed ? this.keyedImportBuckets : this.importBuckets;
+
+		const wait = importBuckets.take(
 			`import ${input.community}`,
 			this.now().getTime(),
 			input.messages.length,

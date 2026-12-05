@@ -17,5 +17,6 @@ export * from "./moderation.js";
 export * from "./permission-heal.js";
 export * from "./provisioning.js";
 export * from "./purge.js";
+export * from "./rate-limit-keys.js";
 export * from "./spaces.js";
 export * from "./writes.js";

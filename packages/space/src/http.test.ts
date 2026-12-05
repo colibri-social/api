@@ -226,3 +226,60 @@ describe("XrpcClient rate limits", () => {
 		expect((failure as XrpcError).retryAfterSeconds).toBe(40);
 	});
 });
+
+describe("XrpcClient auth headers", () => {
+	const headersSent = async (auth: Parameters<XrpcClient["query"]>[2]) => {
+		let sent = new Headers();
+
+		const client = new XrpcClient({
+			service: "https://pds.test",
+			fetch: async (_input, init) => {
+				sent = new Headers(init?.headers);
+
+				return Response.json({ ok: true });
+			},
+		});
+
+		await client.query("com.atproto.server.describeServer", {}, auth);
+
+		return sent;
+	};
+
+	it("adds the headers an auth carries", async () => {
+		const sent = await headersSent({
+			kind: "bearer",
+			token: "jwt",
+			headers: { "x-ratelimit-bypass": "key" },
+		});
+
+		expect(sent.get("x-ratelimit-bypass")).toBe("key");
+		expect(sent.get("authorization")).toBe("Bearer jwt");
+	});
+
+	it("passes them through a fetch auth", async () => {
+		let sent = new Headers();
+		const client = new XrpcClient({ service: "https://pds.test" });
+
+		await client.procedure(
+			"com.atproto.space.createRecord",
+			{},
+			{
+				kind: "fetch",
+				fetch: async (_input, init) => {
+					sent = new Headers(init?.headers);
+
+					return Response.json({});
+				},
+				headers: { "x-ratelimit-bypass": "key" },
+			},
+		);
+
+		expect(sent.get("x-ratelimit-bypass")).toBe("key");
+	});
+
+	it("sends none without them", async () => {
+		const sent = await headersSent({ kind: "none" });
+
+		expect(sent.has("x-ratelimit-bypass")).toBe(false);
+	});
+});

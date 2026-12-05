@@ -1,6 +1,7 @@
 export * from "./credentials.js";
 export * from "./errors.js";
 export * from "./host.js";
+export * from "./host-headers.js";
 export * from "./http.js";
 export * from "./pds.js";
 export * from "./repo.js";

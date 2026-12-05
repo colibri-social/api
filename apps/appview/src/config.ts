@@ -302,6 +302,8 @@ export const configSchema = z.object({
 
 	BRIDGE_IMPORT_RATE: z.coerce.number().positive().default(5),
 	BRIDGE_IMPORT_BURST: z.coerce.number().int().positive().default(250),
+	BRIDGE_IMPORT_RATE_WITH_KEY: z.coerce.number().positive().default(25),
+	BRIDGE_IMPORT_BURST_WITH_KEY: z.coerce.number().int().positive().default(1000),
 
 	VOICE_ENABLED: boolish(true),
 	SFU_WORKER_COUNT: z.coerce.number().int().positive().optional(),

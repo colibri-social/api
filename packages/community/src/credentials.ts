@@ -1,6 +1,6 @@
 import type { CredentialSource, Queryable, Schema } from "@colibri-social/appview-db";
-import type { HostSession, PdsAdmin } from "@colibri-social/space";
-import { PdsClient, XrpcError } from "@colibri-social/space";
+import type { HostHeaders, HostSession, PdsAdmin } from "@colibri-social/space";
+import { PdsClient, sessionWithHostHeaders, XrpcError } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { CommunityCredentialError, HostAuthorizationLost } from "./credential-errors.js";
 import { generatePassword, type SecretBox } from "./crypto.js";
@@ -30,6 +30,7 @@ export type CredentialStoreDeps = {
 	oauth?: OAuthHosts;
 	currentHost?: (community: string) => Promise<string>;
 	clientFor?: (endpoint: string) => PdsClient;
+	hostHeaders?: HostHeaders;
 	now?: () => Date;
 	log?: (event: string, detail: Record<string, unknown>) => void;
 };
@@ -319,6 +320,18 @@ export class CommunityCredentials {
 	}
 
 	private async openHost(community: string): Promise<CommunityHost> {
+		const host = await this.openBareHost(community);
+		const hostHeaders = this.deps.hostHeaders;
+
+		if (!hostHeaders) return host;
+
+		return {
+			pds: host.pds,
+			session: sessionWithHostHeaders(host.session, host.pds.service, hostHeaders),
+		};
+	}
+
+	private async openBareHost(community: string): Promise<CommunityHost> {
 		const record = await this.describe(community);
 
 		if (record?.source === "oauth") return this.openOAuth(record);

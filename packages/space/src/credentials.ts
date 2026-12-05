@@ -1,6 +1,7 @@
 import { parseSpaceToken } from "@atproto/space";
 import { SpaceCredentialError, XrpcError } from "./errors.js";
 import type { SpaceHostResolver } from "./host.js";
+import { type HostHeaders, withHostHeaders } from "./host-headers.js";
 import { XrpcClient } from "./http.js";
 import { SpaceKey } from "./space-key.js";
 import { parseSpaceRef, type SpaceRefString } from "./space-ref.js";
@@ -51,6 +52,7 @@ export type SpaceCredentialsOptions = {
 	clientAttestation?: (space: SpaceRefString) => Promise<string | undefined>;
 	notify?: NotifyTargetProvider;
 	renewBeforeSeconds?: number;
+	hostHeaders?: HostHeaders;
 	fetch?: typeof globalThis.fetch;
 };
 
@@ -168,17 +170,28 @@ export class SpaceCredentials {
 		const authorizeAt = (service: string) => {
 			const client = new XrpcClient({ service, fetch: this.options.fetch });
 
-			return client
-				.procedure<{ credential: string; spaceRev?: string }>(AUTHORIZE_SPACE_SYNC, {
-					space,
-					credentialKey: key.did,
-					delegationToken: token,
-					...(clientAttestation ? { clientAttestation } : {}),
-					...(notify ? { notify } : {}),
-				})
-				.catch((cause: unknown) => {
-					throw toCredentialError(space, cause);
-				});
+			const input = {
+				space,
+				credentialKey: key.did,
+				delegationToken: token,
+				...(clientAttestation ? { clientAttestation } : {}),
+				...(notify ? { notify } : {}),
+			};
+
+			return withHostHeaders(
+				this.options.hostHeaders,
+				authority,
+				service,
+				{ kind: "none" },
+				(auth) =>
+					client.procedure<{ credential: string; spaceRev?: string }>(
+						AUTHORIZE_SPACE_SYNC,
+						input,
+						auth,
+					),
+			).catch((cause: unknown) => {
+				throw toCredentialError(space, cause);
+			});
 		};
 
 		const response = await authorizeAt(host).catch(async (error: unknown) => {

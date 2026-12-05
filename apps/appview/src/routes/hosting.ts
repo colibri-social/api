@@ -5,7 +5,18 @@ import { and, eq } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { route } from "../route.js";
 import { handleHandOverHost } from "./hand-over.js";
-import { appReturnLink, communityNotFound, requireAdmin, settle } from "./hosting-access.js";
+import {
+	handleDeleteHostRateLimitKey,
+	handleSetHostRateLimitKey,
+	rateLimitKeyViewOf,
+} from "./host-rate-limit-key.js";
+import {
+	appReturnLink,
+	communityNotFound,
+	hostedByColibri,
+	requireAdmin,
+	settle,
+} from "./hosting-access.js";
 import type { RouteDeps } from "./types.js";
 
 type HostingView = social.colibri.beta.community.getHosting.HostingView;
@@ -174,9 +185,8 @@ export const handleGetHosting = async (
 
 	if (!record) throw communityNotFound();
 
-	const colibri =
-		record.source !== "oauth" &&
-		record.pdsEndpoint.replace(/\/$/, "") === ctx.pds.service.replace(/\/$/, "");
+	const colibri = hostedByColibri(ctx, record);
+	const rateLimitKey = colibri ? null : await ctx.rateLimitKeys.view(community);
 
 	return {
 		hosting: {
@@ -188,6 +198,7 @@ export const handleGetHosting = async (
 			...(record.connectedBy ? { connectedBy: asDid(record.connectedBy) } : {}),
 			...(record.needsReauthAt ? { needsSignInSince: asDatetime(record.needsReauthAt) } : {}),
 			...(record.handOver ? { handOverExpiresAt: asDatetime(record.handOver.expiresAt) } : {}),
+			...(rateLimitKey ? { rateLimitKey: rateLimitKeyViewOf(rateLimitKey) } : {}),
 		},
 	};
 };
@@ -214,6 +225,22 @@ export const registerHostingRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 		handler: async ({ params, auth: caller }) => ({
 			encoding: "application/json" as const,
 			body: await handleGetHosting(ctx, caller.credentials.did, params.community),
+		}),
+	});
+
+	route(server, social.colibri.beta.community.setHostRateLimitKey, {
+		auth: auth.required,
+		handler: async ({ input, auth: caller }) => ({
+			encoding: "application/json" as const,
+			body: await handleSetHostRateLimitKey(ctx, caller.credentials.did, input.body),
+		}),
+	});
+
+	route(server, social.colibri.beta.community.deleteHostRateLimitKey, {
+		auth: auth.required,
+		handler: async ({ input, auth: caller }) => ({
+			encoding: "application/json" as const,
+			body: await handleDeleteHostRateLimitKey(ctx, caller.credentials.did, input.body),
 		}),
 	});
 

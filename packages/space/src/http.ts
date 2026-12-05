@@ -2,12 +2,13 @@ import type { DidString } from "@atproto/syntax";
 import { XrpcError } from "./errors.js";
 import type { SpaceKey } from "./space-key.js";
 
-export type Auth =
+export type Auth = (
 	| { kind: "none" }
 	| { kind: "bearer"; token: string }
 	| { kind: "basic"; user: string; password: string }
 	| { kind: "fetch"; fetch: typeof globalThis.fetch }
-	| { kind: "spaceCredential"; credential: string; key: SpaceKey; audience: DidString };
+	| { kind: "spaceCredential"; credential: string; key: SpaceKey; audience: DidString }
+) & { headers?: Record<string, string> };
 
 export type QueryParams = Record<
 	string,
@@ -281,6 +282,8 @@ export class XrpcClient {
 
 				break;
 		}
+
+		if (auth.headers) setAll(headers, auth.headers);
 
 		return headers;
 	}

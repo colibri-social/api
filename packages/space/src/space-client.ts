@@ -14,6 +14,7 @@ import type { DidString, SpaceAtUriString } from "@atproto/syntax";
 import type { SpaceCredentials } from "./credentials.js";
 import { XrpcError } from "./errors.js";
 import type { SpaceHostResolver } from "./host.js";
+import { type HostHeaders, withHostHeaders } from "./host-headers.js";
 import { type Auth, XrpcClient } from "./http.js";
 import { parseSpaceRef, type SpaceRefString, spaceRecordUri } from "./space-ref.js";
 
@@ -121,6 +122,7 @@ export type SpaceClientOptions = {
 	hosts: SpaceHostResolver;
 	credentials: SpaceCredentials;
 	kemKeys: KemKeyResolver;
+	hostHeaders?: HostHeaders;
 	fetch?: typeof globalThis.fetch;
 	timeoutMs?: number;
 };
@@ -149,17 +151,26 @@ export class SpaceClient {
 	private async withCredential<T>(
 		space: SpaceRefString,
 		audience: string,
+		client: XrpcClient,
 		send: (auth: Auth) => Promise<T>,
 	): Promise<T> {
 		const attempt = async (): Promise<T> => {
 			const credential = await this.options.credentials.acquire(space);
 
-			return send({
+			const auth: Auth = {
 				kind: "spaceCredential",
 				credential: credential.credential,
 				key: credential.key,
 				audience: audience as DidString,
-			});
+			};
+
+			return withHostHeaders(
+				this.options.hostHeaders,
+				parseSpaceRef(space).authority,
+				client.service,
+				auth,
+				send,
+			);
 		};
 
 		try {
@@ -187,9 +198,10 @@ export class SpaceClient {
 
 	private withAuthorityCredential<T>(
 		space: SpaceRefString,
+		client: XrpcClient,
 		send: (auth: Auth) => Promise<T>,
 	): Promise<T> {
-		return this.withCredential(space, parseSpaceRef(space).authority, send);
+		return this.withCredential(space, parseSpaceRef(space).authority, client, send);
 	}
 
 	private hostForAuthority(space: SpaceRefString): Promise<string> {
@@ -202,7 +214,7 @@ export class SpaceClient {
 	): Promise<{ writers: WriterEntry[]; cursor: string | null }> {
 		const client = this.clientFor(await this.hostForAuthority(space));
 
-		const response = await this.withAuthorityCredential(space, (auth) =>
+		const response = await this.withAuthorityCredential(space, client, (auth) =>
 			client.query<{ repos: WireWriterEntry[]; cursor?: string }>(
 				"com.atproto.space.listWriters",
 				{ space, ...options },
@@ -238,17 +250,22 @@ export class SpaceClient {
 	): Promise<RepoOpsPage> {
 		const client = this.clientFor(repoHost);
 
-		const { body, headers, request } = await this.withCredential(space, repo, async (auth) => {
-			const request = await this.wantMac(repo, COMMIT_MAC_PROFILE);
+		const { body, headers, request } = await this.withCredential(
+			space,
+			repo,
+			client,
+			async (auth) => {
+				const request = await this.wantMac(repo, COMMIT_MAC_PROFILE);
 
-			const response = await client.queryWithHeaders<{
-				ops: RepoOp[];
-				commit: WireCommit;
-				cursor?: string;
-			}>("com.atproto.space.listRepoOps", { space, repo, ...options }, auth, request.headers);
+				const response = await client.queryWithHeaders<{
+					ops: RepoOp[];
+					commit: WireCommit;
+					cursor?: string;
+				}>("com.atproto.space.listRepoOps", { space, repo, ...options }, auth, request.headers);
 
-			return { ...response, request };
-		});
+				return { ...response, request };
+			},
+		);
 
 		return {
 			ops: body.ops,
@@ -267,18 +284,23 @@ export class SpaceClient {
 	): Promise<ProvenCommit | null> {
 		const client = this.clientFor(repoHost);
 
-		const { body, headers, request } = await this.withCredential(space, repo, async (auth) => {
-			const request = await this.wantMac(repo, COMMIT_MAC_PROFILE);
+		const { body, headers, request } = await this.withCredential(
+			space,
+			repo,
+			client,
+			async (auth) => {
+				const request = await this.wantMac(repo, COMMIT_MAC_PROFILE);
 
-			const response = await client.queryWithHeaders<{ commit?: WireCommit }>(
-				"com.atproto.space.getLatestCommit",
-				{ space, repo },
-				auth,
-				request.headers,
-			);
+				const response = await client.queryWithHeaders<{ commit?: WireCommit }>(
+					"com.atproto.space.getLatestCommit",
+					{ space, repo },
+					auth,
+					request.headers,
+				);
 
-			return { ...response, request };
-		});
+				return { ...response, request };
+			},
+		);
 
 		if (!body.commit) return null;
 
@@ -291,7 +313,7 @@ export class SpaceClient {
 	async getRepoStar(space: SpaceRefString, repoHost: string, repo: string): Promise<RepoStar> {
 		const client = this.clientFor(repoHost);
 
-		const { response, request } = await this.withCredential(space, repo, async (auth) => {
+		const { response, request } = await this.withCredential(space, repo, client, async (auth) => {
 			const request = await this.wantMac(repo, COMMIT_MAC_PROFILE);
 
 			const response = await client.stream("com.atproto.space.getRepo", { space, repo }, auth, {
@@ -317,18 +339,23 @@ export class SpaceClient {
 	): Promise<SpaceRecord> {
 		const client = this.clientFor(repoHost);
 
-		const { body, headers, request } = await this.withCredential(space, repo, async (auth) => {
-			const request = await this.wantMac(repo, RECORD_MAC_PROFILE);
+		const { body, headers, request } = await this.withCredential(
+			space,
+			repo,
+			client,
+			async (auth) => {
+				const request = await this.wantMac(repo, RECORD_MAC_PROFILE);
 
-			const response = await client.queryWithHeaders<SpaceRecord>(
-				"com.atproto.space.getRecord",
-				{ space, repo, collection, rkey },
-				auth,
-				request.headers,
-			);
+				const response = await client.queryWithHeaders<SpaceRecord>(
+					"com.atproto.space.getRecord",
+					{ space, repo, collection, rkey },
+					auth,
+					request.headers,
+				);
 
-			return { ...response, request };
-		});
+				return { ...response, request };
+			},
+		);
 
 		const uri = spaceRecordUri(space, repo, collection, rkey);
 
@@ -363,7 +390,7 @@ export class SpaceClient {
 	): Promise<{ records: SpaceRecord[]; cursor: string | null }> {
 		const client = this.clientFor(repoHost);
 
-		const response = await this.withCredential(space, repo, (auth) =>
+		const response = await this.withCredential(space, repo, client, (auth) =>
 			client.query<{ records: SpaceRecord[]; cursor?: string }>(
 				"com.atproto.space.listRecords",
 				{ space, repo, ...options },
@@ -382,7 +409,7 @@ export class SpaceClient {
 	): Promise<Response> {
 		const client = this.clientFor(repoHost);
 
-		return this.withCredential(space, repo, (auth) =>
+		return this.withCredential(space, repo, client, (auth) =>
 			client.stream("com.atproto.space.getBlob", { space, repo, cid }, auth),
 		);
 	}
@@ -395,7 +422,7 @@ export class SpaceClient {
 	): Promise<{ cids: string[]; cursor: string | null }> {
 		const client = this.clientFor(repoHost);
 
-		const response = await this.withCredential(space, repo, (auth) =>
+		const response = await this.withCredential(space, repo, client, (auth) =>
 			client.query<{ cids: string[]; cursor?: string }>(
 				"com.atproto.space.listBlobs",
 				{ space, repo, ...options },

@@ -1638,6 +1638,41 @@ describe("history import", () => {
 		).resolves.toMatchObject({ rkey: expect.any(String) });
 	});
 
+	it("gives communities with a rate limit key a larger import budget", async () => {
+		let keyed = true;
+
+		bridges = new Bridges({
+			db: database.db,
+			tables: database.tables,
+			loader: new CommunityLoader({ db: database.db, tables: database.tables }),
+			writer,
+			now: () => clock,
+			importRateLimit: { capacity: 1, refillPerSecond: 0 },
+			keyedImportRateLimit: { capacity: 3, refillPerSecond: 0 },
+			hasRateLimitKey: async (community) => keyed && community === COMMUNITY,
+		});
+
+		const registration = await requested();
+
+		const importing = (label: string, count: number) => {
+			return bridges.importMessages(BRIDGE, {
+				...keyOf(registration),
+				channel: GENERAL,
+				messages: Array.from({ length: count }, (_, index) =>
+					earlier(`${label}-${index}`, "2026-09-05T08:00:00.000Z"),
+				),
+			});
+		};
+
+		await importing("keyed", 3);
+		await expectFailure(importing("over", 1), "rateLimited");
+
+		keyed = false;
+
+		await importing("plain", 1);
+		await expectFailure(importing("plain-over", 1), "rateLimited");
+	});
+
 	it("shows progress only for the import currently requested", async () => {
 		const registration = await requested(SINCE);
 

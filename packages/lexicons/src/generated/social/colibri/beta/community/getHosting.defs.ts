@@ -71,11 +71,46 @@ type HostingView = { $type?: "social.colibri.beta.community.getHosting#hostingVi
   /**
    * When the password from handOverHost stops working, while a hand-over is active.
    */
-  "handOverExpiresAt"?:l.DatetimeString };
+  "handOverExpiresAt"?:l.DatetimeString;
+
+  /**
+   * The rate limit bypass key the owner gave for the community's server, for kind own. Absent when there is none.
+   */
+  "rateLimitKey"?:RateLimitKeyView };
 
 export type { HostingView };
 
 /** Where a community's account lives and whether the AppView can act for it. */
-const hostingView = /*#__PURE__*/ l.typedObject<HostingView>($nsid, "hostingView", /*#__PURE__*/ l.object({"kind":/*#__PURE__*/ l.string<{"knownValues":["colibri","own"]}>(),"account":/*#__PURE__*/ l.string(),"server":/*#__PURE__*/ l.string({"format":"uri"}),"connectedBy":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"did"})),"connectedAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"needsSignIn":/*#__PURE__*/ l.boolean(),"needsSignInSince":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"handOverExpiresAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"}))}));
+const hostingView = /*#__PURE__*/ l.typedObject<HostingView>($nsid, "hostingView", /*#__PURE__*/ l.object({"kind":/*#__PURE__*/ l.string<{"knownValues":["colibri","own"]}>(),"account":/*#__PURE__*/ l.string(),"server":/*#__PURE__*/ l.string({"format":"uri"}),"connectedBy":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"did"})),"connectedAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"needsSignIn":/*#__PURE__*/ l.boolean(),"needsSignInSince":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"handOverExpiresAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"rateLimitKey":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<RateLimitKeyView>((() => rateLimitKeyView) as any))}));
 
 export { hostingView };
+
+/** A rate limit bypass key the AppView sends to the community's server on calls for this community. The key itself is never returned. */
+type RateLimitKeyView = { $type?: "social.colibri.beta.community.getHosting#rateLimitKeyView";
+
+  /**
+   * active while the server accepts the key. rejected once the server refused it, for example after its key changed. The AppView stops sending a rejected key.
+   */
+  "status":"active" | "rejected" | l.UnknownString;
+
+  /**
+   * The user who gave the key.
+   */
+  "setBy":l.DidString;
+
+  /**
+   * When the key was given.
+   */
+  "setAt":l.DatetimeString;
+
+  /**
+   * When the server refused the key, for status rejected.
+   */
+  "rejectedAt"?:l.DatetimeString };
+
+export type { RateLimitKeyView };
+
+/** A rate limit bypass key the AppView sends to the community's server on calls for this community. The key itself is never returned. */
+const rateLimitKeyView = /*#__PURE__*/ l.typedObject<RateLimitKeyView>($nsid, "rateLimitKeyView", /*#__PURE__*/ l.object({"status":/*#__PURE__*/ l.string<{"knownValues":["active","rejected"]}>(),"setBy":/*#__PURE__*/ l.string({"format":"did"}),"setAt":/*#__PURE__*/ l.string({"format":"datetime"}),"rejectedAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"}))}));
+
+export { rateLimitKeyView };

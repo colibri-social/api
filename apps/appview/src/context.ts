@@ -10,6 +10,7 @@ import {
 	CommunityLoader,
 	CommunityProvisioner,
 	CommunityWriter,
+	RateLimitKeys,
 	SecretBox,
 	spaceRegistry,
 } from "@colibri-social/community";
@@ -168,12 +169,20 @@ export const createContext = async (config: Config) => {
 
 	let hostOAuth: HostOAuth | null = null;
 
+	const rateLimitKeys = new RateLimitKeys({
+		db: database.db,
+		tables: database.tables,
+		secrets,
+		log: (event, detail) => log.warn(detail, event),
+	});
+
 	const credentials = new CommunityCredentials({
 		db: database.db,
 		tables: database.tables,
 		secrets,
 		pds,
 		admin,
+		hostHeaders: rateLimitKeys,
 		oauth: {
 			open: async (community) => {
 				if (!hostOAuth) throw new Error("host sign-in is not configured");
@@ -217,6 +226,7 @@ export const createContext = async (config: Config) => {
 			token: await notifyTokens.tokenFor(space),
 		}),
 		renewBeforeSeconds: 120,
+		hostHeaders: rateLimitKeys,
 		...pdsFetchOption,
 	});
 
@@ -224,6 +234,7 @@ export const createContext = async (config: Config) => {
 		hosts,
 		credentials: spaceCredentials,
 		kemKeys: identity,
+		hostHeaders: rateLimitKeys,
 		...pdsFetchOption,
 	});
 
@@ -258,6 +269,11 @@ export const createContext = async (config: Config) => {
 			capacity: config.BRIDGE_IMPORT_BURST,
 			refillPerSecond: config.BRIDGE_IMPORT_RATE,
 		},
+		keyedImportRateLimit: {
+			capacity: config.BRIDGE_IMPORT_BURST_WITH_KEY,
+			refillPerSecond: config.BRIDGE_IMPORT_RATE_WITH_KEY,
+		},
+		hasRateLimitKey: (community) => rateLimitKeys.isActive(community),
 	});
 
 	const sync = new SpaceSyncEngine({
@@ -505,6 +521,7 @@ export const createContext = async (config: Config) => {
 		pds,
 		admin,
 		credentials,
+		rateLimitKeys,
 		spaceHosts,
 		forwarder,
 		remoteCommunities,

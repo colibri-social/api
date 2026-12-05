@@ -667,6 +667,16 @@ export const hostOauthStates = sqliteTable("host_oauth_states", {
 	createdAt: timestamp("created_at").notNull(),
 });
 
+export const hostRateLimitKeys = sqliteTable("host_rate_limit_keys", {
+	community: text("community").primaryKey(),
+	pdsEndpoint: text("pds_endpoint").notNull(),
+	keyCiphertextBase64: text("key_ciphertext_base64").notNull(),
+	keyNonceBase64: text("key_nonce_base64").notNull(),
+	setBy: text("set_by").notNull(),
+	setAt: timestamp("set_at").notNull(),
+	rejectedAt: timestamp("rejected_at"),
+});
+
 export const hostAuthorizations = sqliteTable(
 	"host_authorizations",
 	{
@@ -1256,6 +1266,7 @@ export const schema = {
 	communityMigrations,
 	hostOauthSessions,
 	hostOauthStates,
+	hostRateLimitKeys,
 	hostAuthorizations,
 	bridgeRegistrations,
 	bridgePairings,

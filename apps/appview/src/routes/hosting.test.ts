@@ -3,6 +3,7 @@ import {
 	CommunityCredentialError,
 	type CredentialRecord,
 	type HandOverResult,
+	type RateLimitKeyView,
 } from "@colibri-social/community";
 import { IdentityResolutionError, MissingKemKeyError } from "@colibri-social/identity";
 import { communitySpaces } from "@colibri-social/lexicons";
@@ -35,6 +36,7 @@ let withoutKem: Set<string>;
 let unresolvable: Set<string>;
 let movedAt: string | null;
 let hostChecks: number;
+let rateLimitKey: RateLimitKeyView | null;
 
 const storedInput = async (request: string) => {
 	const table = database.tables.hostAuthorizations;
@@ -101,6 +103,9 @@ const build = (options: { oauth?: boolean } = {}) => {
 				roles: actor === OWNER ? [{ protected: true, position: 0 }] : [],
 			}),
 		},
+		rateLimitKeys: {
+			view: async () => rateLimitKey,
+		},
 		credentials: {
 			describe: async () => record,
 			has: async (did: string) => known.has(did),
@@ -136,6 +141,7 @@ beforeEach(async () => {
 	unresolvable = new Set();
 	movedAt = null;
 	hostChecks = 0;
+	rateLimitKey = null;
 	communities = new Set([COMMUNITY]);
 
 	handOver = async () => ({
@@ -341,6 +347,35 @@ describe("getHosting", () => {
 			server: OURS,
 			needsSignIn: false,
 			handOverExpiresAt: "2026-10-23T11:00:00.000Z",
+		});
+	});
+
+	it("shows the rate limit key of a Space on its own account", async () => {
+		record = {
+			community: COMMUNITY,
+			pdsEndpoint: "https://pds.nightowls.example.com",
+			identifier: "nightowls.example.com",
+			source: "oauth",
+			connectedBy: OWNER,
+			needsReauthAt: null,
+			handOver: null,
+			createdAt: "2026-10-01T00:00:00.000Z",
+		};
+
+		rateLimitKey = {
+			status: "rejected",
+			setBy: OWNER,
+			setAt: "2026-12-05T12:00:00.000Z",
+			rejectedAt: "2026-12-06T08:00:00.000Z",
+		};
+
+		const { hosting } = await handleGetHosting(ctx, OWNER, COMMUNITY);
+
+		expect(hosting.rateLimitKey).toEqual({
+			status: "rejected",
+			setBy: OWNER,
+			setAt: "2026-12-05T12:00:00.000Z",
+			rejectedAt: "2026-12-06T08:00:00.000Z",
 		});
 	});
 

@@ -1,5 +1,5 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
-import { isAdmin } from "@colibri-social/community";
+import { type CredentialRecord, isAdmin } from "@colibri-social/community";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 
@@ -15,6 +15,16 @@ const APP_RETURN_PATH = "/host";
 
 export const communityNotFound = () => {
 	return new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
+};
+
+export const hostedByColibri = (
+	ctx: AppContext,
+	record: Pick<CredentialRecord, "source" | "pdsEndpoint">,
+): boolean => {
+	return (
+		record.source !== "oauth" &&
+		record.pdsEndpoint.replace(/\/$/, "") === ctx.pds.service.replace(/\/$/, "")
+	);
 };
 
 export const requireAdmin = async (ctx: AppContext, community: string, caller: string) => {
