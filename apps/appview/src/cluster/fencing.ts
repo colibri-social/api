@@ -12,7 +12,7 @@ import type { NodeRow } from "./registry.js";
 
 export const FENCE_CHECK_MS = 15_000;
 
-export const REJOIN_COOLDOWN_MS = 30 * 60_000;
+const REJOIN_COOLDOWN_MS = 30 * 60_000;
 
 export type FencingDeps = {
 	nodeId: string;
@@ -30,7 +30,7 @@ export type FencingDeps = {
 
 export type FenceOutcome = "healthy" | "fenced" | "rejoining" | "waiting";
 
-export const hostOf = (url: string): string => {
+const hostOf = (url: string): string => {
 	return parsePostgresUrl(url).hosts[0]?.host ?? "";
 };
 

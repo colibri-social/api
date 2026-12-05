@@ -25,11 +25,7 @@
 	},
 	"dependencies": {
 		"@colibri-social/appview": "workspace:*",
-		"@colibri-social/appview-db": "workspace:*",
 		"@colibri-social/community": "workspace:*",
-		"@colibri-social/identity": "workspace:*",
-		"@colibri-social/lexicons": "workspace:*",
-		"@colibri-social/space": "workspace:*",
-		"drizzle-orm": "catalog:"
+		"@colibri-social/identity": "workspace:*"
 	}
 }

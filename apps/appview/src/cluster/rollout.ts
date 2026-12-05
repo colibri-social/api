@@ -6,17 +6,17 @@ import type { ResolvedImage } from "./image-source.js";
 import type { MainFrame } from "./protocol.js";
 import type { NodeRow, Registry } from "./registry.js";
 
-export const VERIFY_TIMEOUT_MS = 10 * 60_000;
+const VERIFY_TIMEOUT_MS = 10 * 60_000;
 
-export const DRAIN_SLACK_MS = 10 * 60_000;
+const DRAIN_SLACK_MS = 10 * 60_000;
 
-export const FORCED_RETRY_MS = 10_000;
+const FORCED_RETRY_MS = 10_000;
 
-export type TickOptions = {
+type TickOptions = {
 	graceMinutes?: number;
 };
 
-export type RolloutOutcome =
+type RolloutOutcome =
 	| "busy"
 	| "paused"
 	| "unreachable"
@@ -29,7 +29,7 @@ export type RolloutOutcome =
 	| "restarting"
 	| "handedOver";
 
-export type LinkState = {
+type LinkState = {
 	linkedAt: number | null;
 	unlinkedAt: number | null;
 	linked: string[];

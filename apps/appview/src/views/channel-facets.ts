@@ -17,7 +17,7 @@ const channelKeyOf = (value: unknown): string | undefined => {
 	return tryParseSpaceRef(value)?.skey;
 };
 
-export const roleKeyOf = (value: unknown): string | undefined => {
+const roleKeyOf = (value: unknown): string | undefined => {
 	if (typeof value !== "string") return undefined;
 	if (!value.startsWith("at://")) return isValidRecordKey(value) ? value : undefined;
 

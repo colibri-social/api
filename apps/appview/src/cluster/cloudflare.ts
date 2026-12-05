@@ -3,11 +3,11 @@ import type { NodeRow } from "./registry.js";
 
 export const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 
-export const RECORD_COMMENT_PREFIX = "colibri node";
+const RECORD_COMMENT_PREFIX = "colibri node";
 
-export const ALIAS_COMMENT_PREFIX = "colibri status";
+const ALIAS_COMMENT_PREFIX = "colibri status";
 
-export const POOL_PREFIX = "colibri-";
+const POOL_PREFIX = "colibri-";
 
 export const MONITOR_DESCRIPTION = "colibri /health";
 
@@ -30,7 +30,7 @@ export const CLOUDFLARE_REGIONS: ReadonlySet<string> = new Set([
 
 export type GeoRegions = Record<string, string[]>;
 
-export const DEFAULT_GEO_REGIONS: Readonly<GeoRegions> = {
+const DEFAULT_GEO_REGIONS: Readonly<GeoRegions> = {
 	eu: ["WEU", "EEU", "NAF", "ME", "SAF"],
 	europe: ["WEU", "EEU", "NAF", "ME", "SAF"],
 	"eu-west": ["WEU", "NAF", "EEU", "ME", "SAF"],
@@ -204,7 +204,7 @@ export const parseGeoRegions = (value: string | undefined): GeoRegions => {
 	return geo;
 };
 
-export const poolName = (region: string): string => {
+const poolName = (region: string): string => {
 	return `${POOL_PREFIX}${region}`;
 };
 

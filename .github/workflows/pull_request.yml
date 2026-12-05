@@ -27,6 +27,23 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm biome ci . --reporter=github
 
+  knip:
+    name: Knip
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm knip --reporter github-actions
+
   test:
     name: Test
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 import type { AuthzChange } from "@colibri-social/projections";
 
-export type AuthzChangeListener = (change: AuthzChange) => void;
+type AuthzChangeListener = (change: AuthzChange) => void;
 
 export type AuthzChanges = {
 	publish: AuthzChangeListener;

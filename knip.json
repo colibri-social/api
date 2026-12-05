@@ -1,0 +1,21 @@
+{
+	"$schema": "https://unpkg.com/knip@6/schema.json",
+	"workspaces": {
+		".": {
+			"entry": ["scripts/*.ts"],
+			"ignore": ["docker/plc/server.mjs"]
+		},
+		"apps/appview": {
+			"entry": ["scripts/*.ts"],
+			"ignoreDependencies": ["pino-pretty"]
+		},
+		"apps/*": {},
+		"packages/db": {
+			"entry": ["scripts/*.mjs", "drizzle.*.config.ts"]
+		},
+		"packages/lexicons": {
+			"entry": ["scripts/*.mjs"]
+		},
+		"packages/*": {}
+	}
+}

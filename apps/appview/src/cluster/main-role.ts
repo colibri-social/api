@@ -1,7 +1,7 @@
 import { type AdvisoryLock, holdLock, type LockHolder } from "@colibri-social/appview-db";
 import type { Logger } from "../logger.js";
 
-export const HANDOVER_TIMEOUT_MS = 60_000;
+const HANDOVER_TIMEOUT_MS = 60_000;
 
 export type MainRoleDeps = {
 	lock: () => AdvisoryLock;

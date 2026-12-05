@@ -10,13 +10,13 @@ import type { Logger } from "./logger.js";
 
 export const MAIN_LOCK_KEY = 0x636f_6c01;
 
-export const MIGRATION_LOCK_KEY = 0x636f_6c02;
+const MIGRATION_LOCK_KEY = 0x636f_6c02;
 
-export const CLOCK_LOCK_BASE = 0x636f_7000;
+const CLOCK_LOCK_BASE = 0x636f_7000;
 
 const MIGRATION_RETRY_MS = 1_000;
 
-export const MIGRATION_WAIT_MS = 5_000;
+const MIGRATION_WAIT_MS = 5_000;
 
 export type WaitForMigrationsOptions = {
 	applied?: () => Promise<number>;

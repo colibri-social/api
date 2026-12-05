@@ -204,7 +204,7 @@ const recordKey = (record: HeldRecord): string => {
 	return `${record.collection}/${record.rkey}`;
 };
 
-export const differingUris = (
+const differingUris = (
 	space: string,
 	author: string,
 	held: readonly HeldRecord[],

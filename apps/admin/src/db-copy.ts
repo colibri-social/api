@@ -7,7 +7,7 @@ import {
 } from "@colibri-social/appview-db";
 import { getTableColumns, sql } from "drizzle-orm";
 
-export const MAX_PARAMETERS = 30_000;
+const MAX_PARAMETERS = 30_000;
 
 export type CopyOptions = {
 	source: Database;

@@ -42,7 +42,7 @@ export const hostOAuthScope = (): string => {
 	].join(" ");
 };
 
-export const hostOAuthMetadata = (publicUrl: string): OAuthClientMetadataInput => {
+const hostOAuthMetadata = (publicUrl: string): OAuthClientMetadataInput => {
 	const base = publicUrl.replace(/\/$/, "");
 
 	return {
@@ -61,7 +61,7 @@ export const hostOAuthMetadata = (publicUrl: string): OAuthClientMetadataInput =
 	} as OAuthClientMetadataInput;
 };
 
-export const isAuthorizationLost = (error: unknown): boolean => {
+const isAuthorizationLost = (error: unknown): boolean => {
 	return (
 		error instanceof TokenRefreshError ||
 		error instanceof TokenRevokedError ||

@@ -35,7 +35,6 @@
 		"renamespace": "node scripts/renamespace.mjs"
 	},
 	"dependencies": {
-		"@atproto/lex": "catalog:",
-		"@atproto/lex-data": "catalog:"
+		"@atproto/lex": "catalog:"
 	}
 }

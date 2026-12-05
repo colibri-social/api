@@ -14,11 +14,11 @@ import {
 import { routeOf } from "./federation/route-table.js";
 import { fireAndForget } from "./fire-and-forget.js";
 
-export type Caller = AuthResult & {
+type Caller = AuthResult & {
 	credentials: { did: string; lxm: string | null; peer?: string };
 };
 
-export type OptionalCaller = AuthResult & {
+type OptionalCaller = AuthResult & {
 	credentials: { did: string | null; lxm: string | null; peer?: string };
 };
 

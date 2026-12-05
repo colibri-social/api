@@ -33,8 +33,5 @@
 		"@opentelemetry/sdk-metrics": "catalog:",
 		"pino": "catalog:",
 		"zod": "catalog:"
-	},
-	"devDependencies": {
-		"pino-pretty": "catalog:"
 	}
 }

@@ -13,7 +13,7 @@ import type { AppContext } from "./context.js";
 import { count } from "./metrics.js";
 import { notificationDeps } from "./notification-deps.js";
 
-export const MARK_READ_NSID = "social.colibri.beta.notification.markReadFromNotification";
+const MARK_READ_NSID = "social.colibri.beta.notification.markReadFromNotification";
 
 export type PushDelivery = {
 	enabled: boolean;
@@ -24,9 +24,9 @@ export type PushDelivery = {
 	close: () => void;
 };
 
-export type ReadCursorMove = { channel: string; cursor: string };
+type ReadCursorMove = { channel: string; cursor: string };
 
-export const markReadUrl = (publicUrl: string): string => {
+const markReadUrl = (publicUrl: string): string => {
 	return new URL(`/xrpc/${MARK_READ_NSID}`, publicUrl).toString();
 };
 

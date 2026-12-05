@@ -205,7 +205,7 @@ export const handleUpdateCategory = async (
 	}
 };
 
-export const handleDeleteCategory = async (
+const handleDeleteCategory = async (
 	ctx: AppContext,
 	writer: CommunityWriter,
 	community: string,

@@ -21,7 +21,7 @@ type MigratableList = social.colibri.beta.community.listMigratable.$OutputBody;
 
 const LEGACY_READ_CONCURRENCY = 8;
 
-export const legacyDeps = (ctx: AppContext) => {
+const legacyDeps = (ctx: AppContext) => {
 	return {
 		hostFor: (did: string) => ctx.hosts.hostFor(did),
 		clientFor: (endpoint: string) => ctx.credentials.clientFor(endpoint),
@@ -53,7 +53,7 @@ const blockedReasonOf = (legacy: LegacyCommunity): LegacyCommunityView["blockedR
 	return undefined;
 };
 
-export const legacyView = async (
+const legacyView = async (
 	ctx: AppContext,
 	legacy: LegacyCommunity,
 	migration: MigrationRow | null,

@@ -1,7 +1,7 @@
 import { canonicalSpaceUri, spaceTypeOf } from "@colibri-social/lexicons";
 import { tryParseSpaceRef } from "@colibri-social/space";
 
-export type RouteKey = "community" | "channel" | "thread" | "space" | "source";
+type RouteKey = "community" | "channel" | "thread" | "space" | "source";
 
 export type Route = readonly RouteKey[] | "local";
 
@@ -12,7 +12,7 @@ const channel = ["channel"] as const;
 const thread = ["thread"] as const;
 const space = ["space"] as const;
 
-export const ROUTES: Readonly<Record<string, Route>> = {
+const ROUTES: Readonly<Record<string, Route>> = {
 	[`${NS}.actor.deleteAccount`]: "local",
 	[`${NS}.actor.getDeletionStatus`]: "local",
 	[`${NS}.actor.getPreferences`]: "local",
@@ -154,7 +154,7 @@ export const routeOf = (nsid: string): Route | undefined => {
 	return ROUTES[nsid];
 };
 
-export const isPersonalSpace = (space: string): boolean => {
+const isPersonalSpace = (space: string): boolean => {
 	return spaceTypeOf(space)?.startsWith(PERSONAL_SPACE_PREFIX) ?? false;
 };
 

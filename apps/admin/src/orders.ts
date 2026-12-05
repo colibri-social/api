@@ -8,7 +8,7 @@ import {
 } from "@colibri-social/appview/cluster";
 import type { Database } from "@colibri-social/appview-db";
 
-export const ORDER_TIMEOUT_MS = 30_000;
+const ORDER_TIMEOUT_MS = 30_000;
 
 export const sendOrder = (
 	bus: Pick<EventBus<EventMessage>, "publish" | "subscribe">,

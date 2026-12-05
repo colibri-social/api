@@ -37,7 +37,7 @@ export type VideoHit = {
 	author?: string | undefined;
 };
 
-export type VideoSearch = (term: string) => Promise<VideoHit[]>;
+type VideoSearch = (term: string) => Promise<VideoHit[]>;
 
 export type VideoArtworkOptions = {
 	log: ArtworkLog;
@@ -97,7 +97,7 @@ const text = (value: unknown): string | undefined => {
 	return typeof value === "string" && value.trim().length > 0 ? value.trim() : undefined;
 };
 
-export const artistVariants = (artist: string | undefined): string[] => {
+const artistVariants = (artist: string | undefined): string[] => {
 	if (!artist) return [];
 
 	const parts = [artist, ...artist.split(",")].map(canon).filter((part) => part.length > 0);
@@ -114,7 +114,7 @@ const splitDash = (title: string, from: "first" | "last"): [string, string] | un
 	return [parts.slice(0, -1).join(" - "), parts[parts.length - 1] as string];
 };
 
-export const titleMatches = (title: string, track: string, artists: string[]): boolean => {
+const titleMatches = (title: string, track: string, artists: string[]): boolean => {
 	const wanted = canon(track);
 
 	if (wanted.length === 0) return false;
@@ -132,7 +132,7 @@ export const titleMatches = (title: string, track: string, artists: string[]): b
 	);
 };
 
-export const channelMatches = (author: string | undefined, artists: string[]): boolean => {
+const channelMatches = (author: string | undefined, artists: string[]): boolean => {
 	if (!author) return false;
 
 	let name = canon(author);

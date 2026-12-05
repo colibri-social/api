@@ -5,9 +5,9 @@ import type { DeclaredAppviews } from "./declared.js";
 import { type Forwarder, ForwardRefused } from "./forward.js";
 
 export const DELIVERY_CUTOFF_MS = 24 * 60 * 60 * 1000;
-export const DELIVERY_BATCH = 50;
-export const DELIVERY_TIMEOUT_MS = 10_000;
-export const DELIVERY_LEASE_MS = DELIVERY_TIMEOUT_MS + 60_000;
+const DELIVERY_BATCH = 50;
+const DELIVERY_TIMEOUT_MS = 10_000;
+const DELIVERY_LEASE_MS = DELIVERY_TIMEOUT_MS + 60_000;
 
 export const DELIVERY_BACKOFF_MS = [30_000, 120_000, 600_000, 1_800_000, 3_600_000];
 
@@ -220,5 +220,3 @@ export const createDeliveries = (deps: DeliveryDeps) => {
 		},
 	};
 };
-
-export type Deliveries = ReturnType<typeof createDeliveries>;

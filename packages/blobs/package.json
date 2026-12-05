@@ -26,7 +26,6 @@
 		"@colibri-social/space": "workspace:*",
 		"file-type": "catalog:",
 		"lru-cache": "catalog:",
-		"sharp": "catalog:",
-		"undici": "catalog:"
+		"sharp": "catalog:"
 	}
 }

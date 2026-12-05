@@ -3,8 +3,8 @@ import type { IncomingMessage } from "node:http";
 import { BlockList, isIP } from "node:net";
 import { ACTING_FOR_HEADER, FORWARDED_HEADER } from "./inbound.js";
 
-export const FORWARD_TIMEOUT_MS = 30_000;
-export const FORWARD_RESPONSE_MAX_BYTES = 32 * 1024 * 1024;
+const FORWARD_TIMEOUT_MS = 30_000;
+const FORWARD_RESPONSE_MAX_BYTES = 32 * 1024 * 1024;
 
 const SENT_HEADERS = ["content-type", "content-encoding", "accept", "accept-language"];
 

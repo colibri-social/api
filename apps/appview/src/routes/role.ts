@@ -126,7 +126,7 @@ const badgeInput = (input: {
 	return undefined;
 };
 
-export const badgeRecord = (badge: RoleBadge | null): Record<string, unknown> => {
+const badgeRecord = (badge: RoleBadge | null): Record<string, unknown> => {
 	if (!badge) return {};
 
 	if (badge.kind === "emoji") {

@@ -6,7 +6,7 @@ type CommunityView = social.colibri.beta.community.defs.CommunityView;
 
 export const REMOTE_COMMUNITY_TIMEOUT_MS = 3_000;
 export const REMOTE_COMMUNITY_CACHE_MS = 30_000;
-export const REMOTE_COMMUNITY_CACHE_SIZE = 10_000;
+const REMOTE_COMMUNITY_CACHE_SIZE = 10_000;
 
 const GET_COMMUNITY = "social.colibri.beta.community.getCommunity";
 
@@ -139,5 +139,3 @@ export const createRemoteCommunities = (deps: RemoteCommunityDeps) => {
 		},
 	};
 };
-
-export type RemoteCommunities = ReturnType<typeof createRemoteCommunities>;

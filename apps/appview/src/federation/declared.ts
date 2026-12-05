@@ -25,7 +25,7 @@ export type DeclaredAppviews = {
 export const DECLARED_TTL_MS = 10 * 60 * 1000;
 export const DECLARED_RECHECK_MS = 60 * 1000;
 export const DECLARED_FAILURE_TTL_MS = 60 * 1000;
-export const DECLARED_FAILURE_CACHE_SIZE = 10_000;
+const DECLARED_FAILURE_CACHE_SIZE = 10_000;
 
 export const appviewsOf = (record: unknown): string[] => {
 	if (typeof record !== "object" || record === null) return [];

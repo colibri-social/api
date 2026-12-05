@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 
-export const WILDCARD = "*";
+const WILDCARD = "*";
 
 const ALLOWED_METHODS = "GET, POST, OPTIONS";
 
@@ -14,9 +14,9 @@ const ALLOWED_HEADERS = [
 	"baggage",
 ].join(", ");
 
-export const NODE_HEADER = "colibri-node";
+const NODE_HEADER = "colibri-node";
 
-export const NODE_REGION_HEADER = "colibri-node-region";
+const NODE_REGION_HEADER = "colibri-node-region";
 
 const EXPOSED_HEADERS = [
 	"atproto-repo-rev",

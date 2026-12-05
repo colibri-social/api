@@ -4,7 +4,7 @@ import { count } from "./metrics.js";
 
 export const TURN_CREDENTIAL_TTL_SECONDS = 24 * 60 * 60;
 
-export const TURN_REQUEST_TIMEOUT_MS = 3_000;
+const TURN_REQUEST_TIMEOUT_MS = 3_000;
 
 const CLOUDFLARE_TURN_API = "https://rtc.live.cloudflare.com/v1/turn/keys";
 

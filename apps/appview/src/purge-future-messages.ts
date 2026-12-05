@@ -10,14 +10,14 @@ export type PurgeOptions = {
 	log: Pick<Logger, "info">;
 };
 
-export type FutureMessage = {
+type FutureMessage = {
 	space: string;
 	author: string;
 	rkey: string;
 	createdAt: string;
 };
 
-export type ThreadActivity = {
+type ThreadActivity = {
 	space: string;
 	from: string;
 	to: string;

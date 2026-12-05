@@ -25,11 +25,7 @@ export const mayReadStates = async (
 	}).authorized;
 };
 
-export const mayReadSpace = async (
-	ctx: AppContext,
-	space: string,
-	did: string,
-): Promise<boolean> => {
+const mayReadSpace = async (ctx: AppContext, space: string, did: string): Promise<boolean> => {
 	const context = spaceContextFor(space);
 
 	if (!context?.community) return true;

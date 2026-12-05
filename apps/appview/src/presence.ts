@@ -30,7 +30,7 @@ export type PresenceParts = PresenceRow & {
 	statusShowWhileOffline: boolean;
 };
 
-export const isStatusExpired = (row: PresenceParts, now: number = Date.now()): boolean => {
+const isStatusExpired = (row: PresenceParts, now: number = Date.now()): boolean => {
 	return row.statusExpiresAt !== null && new Date(row.statusExpiresAt).getTime() <= now;
 };
 

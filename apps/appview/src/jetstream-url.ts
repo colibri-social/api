@@ -1,4 +1,4 @@
-export const JETSTREAM_SUBSCRIBE_PATH = "/xrpc/network.bsky.jetstream.subscribeEvents";
+const JETSTREAM_SUBSCRIBE_PATH = "/xrpc/network.bsky.jetstream.subscribeEvents";
 export const JETSTREAM_SUBPROTOCOL = "xrpc.v1.json";
 
 const LEGACY_SUBSCRIBE_PATH = "/subscribe";

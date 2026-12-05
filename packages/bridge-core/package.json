@@ -42,6 +42,7 @@
 		"ws": "catalog:"
 	},
 	"devDependencies": {
+		"@colibri-social/identity": "workspace:*",
 		"@types/mdast": "^4.0.4",
 		"@types/ws": "catalog:"
 	}

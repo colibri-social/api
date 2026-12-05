@@ -6,26 +6,16 @@ verifyDepsBeforeRun: warn
 
 catalog:
   # atproto stuff is pinned to the alpha builds (same version for everything)
-  "@atproto/api": 0.0.0-spaces-alpha-20261124235736
   "@atproto/common": 0.0.0-spaces-alpha-20261124235736
   "@atproto/crypto": 0.0.0-spaces-alpha-20261124235736
   "@atproto/identity": 0.0.0-spaces-alpha-20261124235736
   "@atproto/lex": 0.0.0-spaces-alpha-20261124235736
-  "@atproto/lex-cbor": 0.1.11
   "@atproto/lex-data": 0.1.11
   "@atproto/lex-schema": 0.0.0-spaces-alpha-20261124235736
   "@atproto/oauth-client-node": 0.0.0-spaces-alpha-20261124235736
-  "@atproto/oauth-resolver": 0.0.0-spaces-alpha-20261124235736
-  "@atproto/oauth-scopes": 0.0.0-spaces-alpha-20261124235736
   "@atproto/space": 0.0.0-spaces-alpha-20261124235736
   "@atproto/syntax": 0.0.0-spaces-alpha-20261124235736
-  "@atproto/ws-client": 0.0.0-spaces-alpha-20261124235736
-  "@atproto/xrpc": 0.0.0-spaces-alpha-20261124235736
   "@atproto/xrpc-server": 0.0.0-spaces-alpha-20261124235736
-
-  # atproto packages with no spaces-alpha build
-  "@atproto/jwk": ^0.7.4
-  "@atproto/jwk-jose": ^0.2.4
 
   # storage
   drizzle-orm: ^0.45.2
@@ -36,7 +26,6 @@ catalog:
   "@aws-sdk/client-s3": 3.1161.0
 
   # server
-  hono: ^4.13.3
   ws: ^8.21.3
   "@types/ws": ^8.18.1
   undici: ^8.10.0

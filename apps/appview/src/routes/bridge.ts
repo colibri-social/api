@@ -49,7 +49,7 @@ type RegistrationView = social.colibri.beta.bridge.defs.RegistrationView;
 type PairingView = social.colibri.beta.bridge.defs.PairingView;
 type RemoteRoom = social.colibri.beta.bridge.defs.RemoteRoom;
 
-export const MAX_BRIDGE_BLOB_BYTES = 20 * 1024 * 1024;
+const MAX_BRIDGE_BLOB_BYTES = 20 * 1024 * 1024;
 
 const BACKFILL_STATES: readonly BackfillReportInput["state"][] = [
 	"queued",
@@ -343,7 +343,7 @@ export const handleReportBackfill = async (
 	announceBridgeUpdate(ctx, "backfill", report.community, report.registration, report.channel);
 };
 
-export const bridgeChannelView = (
+const bridgeChannelView = (
 	communities: CommunityViews,
 	bridge: string,
 	channel: BridgeChannel,

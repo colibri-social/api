@@ -3,19 +3,13 @@ import type { Logger } from "../logger.js";
 import type { Alive } from "./protocol.js";
 import type { NodeRow, Registry } from "./registry.js";
 
-export const HAND_BACK_AFTER_MS = 2 * 60_000;
+const HAND_BACK_AFTER_MS = 2 * 60_000;
 
-export const UNCLAIMED_MS = 30_000;
+const UNCLAIMED_MS = 30_000;
 
 export type DeferState = { unclaimedSince: number | null };
 
-export type HandoverOutcome =
-	| "none"
-	| "busy"
-	| "holdingPrimary"
-	| "waiting"
-	| "handedBack"
-	| "failed";
+type HandoverOutcome = "none" | "busy" | "holdingPrimary" | "waiting" | "handedBack" | "failed";
 
 export type HandoverDeps = {
 	registry: Pick<Registry, "list">;
@@ -116,7 +110,7 @@ export const ready = (node: NodeRow, version: string, now: number): boolean => {
 	return live(node, now) && node.version === version;
 };
 
-export const readyOnOrAfter = (node: NodeRow, version: string, now: number): boolean => {
+const readyOnOrAfter = (node: NodeRow, version: string, now: number): boolean => {
 	return live(node, now) && sameOrNewer(node.version, version);
 };
 

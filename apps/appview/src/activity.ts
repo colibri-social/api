@@ -13,7 +13,7 @@ import type { AppContext } from "./context.js";
 import { presenceOf } from "./presence.js";
 import { activityIsCurrent, loadActorActivities } from "./views/activity.js";
 
-export const ACTIVITY_SWEEP_MS = 30_000;
+const ACTIVITY_SWEEP_MS = 30_000;
 
 const SELF = "self";
 
@@ -56,7 +56,7 @@ const startedFirst = (left: ActivityDraft, right: ActivityDraft): number => {
 	return Date.parse(right.startedAt ?? "") - Date.parse(left.startedAt ?? "");
 };
 
-export const sharesActivity = async (ctx: AppContext, did: string): Promise<boolean> => {
+const sharesActivity = async (ctx: AppContext, did: string): Promise<boolean> => {
 	const [row] = await ctx.database.db
 		.select({ shareActivity: ctx.database.tables.actorSettings.shareActivity })
 		.from(ctx.database.tables.actorSettings)

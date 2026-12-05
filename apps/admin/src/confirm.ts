@@ -1,6 +1,6 @@
 import { RefusedError } from "./commands.js";
 
-export type Risk = "disruptive" | "irreversible";
+type Risk = "disruptive" | "irreversible";
 
 export type ConfirmRequest = {
 	risk: Risk;
@@ -21,7 +21,7 @@ export type ConfirmPrompts = {
 	isCancel: (value: unknown) => value is symbol;
 };
 
-export const RISK_LABELS: Record<Risk, string> = {
+const RISK_LABELS: Record<Risk, string> = {
 	disruptive: "DISRUPTIVE",
 	irreversible: "IRREVERSIBLE",
 };

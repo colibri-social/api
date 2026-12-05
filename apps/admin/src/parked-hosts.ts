@@ -1,7 +1,7 @@
 import type { Database } from "@colibri-social/appview-db";
 import { asc, eq } from "drizzle-orm";
 
-export type ParkedHost = {
+type ParkedHost = {
 	host: string;
 	reason: string;
 	lastError: string | null;

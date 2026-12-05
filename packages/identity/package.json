@@ -23,9 +23,7 @@
 	"dependencies": {
 		"@atproto/crypto": "catalog:",
 		"@atproto/identity": "catalog:",
-		"@atproto/syntax": "catalog:",
 		"@atproto/xrpc-server": "catalog:",
-		"lru-cache": "catalog:",
 		"zod": "catalog:"
 	}
 }

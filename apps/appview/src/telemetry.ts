@@ -10,15 +10,15 @@ import {
 import { count, eq, gt, sql } from "drizzle-orm";
 import type { Logger } from "./logger.js";
 
-export const TELEMETRY_STATE_ID = "instance";
+const TELEMETRY_STATE_ID = "instance";
 
 export const NOTICE_GRACE_MS = 60 * 60_000;
 
-export const CHECK_MS = 60 * 60_000;
+const CHECK_MS = 60 * 60_000;
 
-export const VOICE_SAMPLE_MS = 60_000;
+const VOICE_SAMPLE_MS = 60_000;
 
-export const VOICE_WINDOW = 24 * 60;
+const VOICE_WINDOW = 24 * 60;
 
 export type TelemetryDeps = {
 	database: Pick<Database, "db" | "primary" | "tables" | "dialect">;

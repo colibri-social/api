@@ -26,7 +26,7 @@ const jsonForward = (forward: NonNullable<social.colibri.beta.message.Main["forw
 		: json;
 };
 
-export const bridgedFromKey = (attribution: { registration: string; remoteId: string } | null) => {
+const bridgedFromKey = (attribution: { registration: string; remoteId: string } | null) => {
 	return attribution ? `${attribution.registration} ${attribution.remoteId}` : "";
 };
 
@@ -95,7 +95,7 @@ const holdsMessage = async (deps: ProjectionDeps, ref: RecordRef): Promise<boole
 	return row !== undefined;
 };
 
-export const messageRefusal = async (
+const messageRefusal = async (
 	deps: ProjectionDeps,
 	ref: RecordRef,
 	value: MessageTimeValue,

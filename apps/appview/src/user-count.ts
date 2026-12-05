@@ -1,11 +1,11 @@
 import type { Database } from "@colibri-social/appview-db";
 import { count, sql } from "drizzle-orm";
 
-export const USER_COUNT_TTL_MS = 5 * 60 * 1000;
+const USER_COUNT_TTL_MS = 5 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const USER_WINDOWS = {
+const USER_WINDOWS = {
 	"1d": DAY_MS,
 	"7d": 7 * DAY_MS,
 	"30d": 30 * DAY_MS,

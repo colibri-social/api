@@ -20,7 +20,7 @@ import {
 import { nodeDatabaseUrl } from "./fencing.js";
 import type { NodeRow, Registry } from "./registry.js";
 
-export const CATCH_UP_TIMEOUT_MS = 30_000;
+const CATCH_UP_TIMEOUT_MS = 30_000;
 
 export type FailbackDeps = {
 	self: string;

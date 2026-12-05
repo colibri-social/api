@@ -29,7 +29,7 @@ import {
 
 export type ServerFrame = { $type: string } & Record<string, unknown>;
 
-export type FrameForViewer = (did: string) => ServerFrame;
+type FrameForViewer = (did: string) => ServerFrame;
 
 export type ChannelFrame = ServerFrame | FrameForViewer;
 

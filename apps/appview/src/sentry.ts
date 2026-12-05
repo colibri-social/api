@@ -8,7 +8,7 @@ let reporting = false;
 let fatalLogger: Logger | undefined;
 let handlingFatal = false;
 
-export const SLOW_TRANSACTION_SECONDS = 1;
+const SLOW_TRANSACTION_SECONDS = 1;
 
 type TransactionLike = {
 	start_timestamp?: number;

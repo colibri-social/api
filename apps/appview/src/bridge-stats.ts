@@ -1,11 +1,11 @@
 import type { Database } from "@colibri-social/appview-db";
 import { and, count, eq, lt, notExists } from "drizzle-orm";
 
-export const BRIDGE_STATS_TTL_MS = 60 * 1000;
-export const ROOMS_GRACE_MS = 5 * 60 * 1000;
-export const BACKFILL_STALL_MS = 30 * 60 * 1000;
+const BRIDGE_STATS_TTL_MS = 60 * 1000;
+const ROOMS_GRACE_MS = 5 * 60 * 1000;
+const BACKFILL_STALL_MS = 30 * 60 * 1000;
 
-export type BridgeRegistrationCount = {
+type BridgeRegistrationCount = {
 	bridge: string;
 	platform: string;
 	state: "enabled" | "paused";
@@ -17,7 +17,7 @@ export type BridgeCount = {
 	count: number;
 };
 
-export type BridgeBackfillCount = BridgeCount & { state: string };
+type BridgeBackfillCount = BridgeCount & { state: string };
 
 export type BridgeStats = {
 	registrations: BridgeRegistrationCount[];

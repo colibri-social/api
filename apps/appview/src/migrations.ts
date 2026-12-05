@@ -15,7 +15,7 @@ import { backfillDefaultRole } from "./heal.js";
 import { seedReadCursorsOnJoin } from "./routes/read-cursors.js";
 import { ActorViews } from "./views/actor.js";
 
-export type MigrationState = "running" | "failed" | "done";
+type MigrationState = "running" | "failed" | "done";
 
 export type MigrationRow = {
 	community: string;

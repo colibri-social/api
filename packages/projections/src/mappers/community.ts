@@ -42,7 +42,7 @@ const emojiBadgeFromRecord = (badge: object): RoleBadge | null => {
 	return null;
 };
 
-export const roleBadgeFromRecord = (badge: unknown): RoleBadge | null => {
+const roleBadgeFromRecord = (badge: unknown): RoleBadge | null => {
 	if (!badge || typeof badge !== "object") return null;
 
 	const value = badge as { $type?: unknown; icon?: unknown; color?: unknown; image?: unknown };

@@ -25,7 +25,7 @@ export type StatusDeps = {
 
 export class StatusUsageError extends Error {}
 
-export const parseStyle = (value: string | undefined, fallback: IncidentStyle): IncidentStyle => {
+const parseStyle = (value: string | undefined, fallback: IncidentStyle): IncidentStyle => {
 	if (value === undefined) {
 		return fallback;
 	}
@@ -60,7 +60,7 @@ export const parseWhen = (value: string, now: Date): Date => {
 	return parsed;
 };
 
-export const updateLine = (message: string, at: Date): string => {
+const updateLine = (message: string, at: Date): string => {
 	return `**${at.toISOString().slice(11, 16)} UTC** · ${message.trim()}`;
 };
 
@@ -76,7 +76,7 @@ const incidentLine = (incident: KumaIncident): string => {
 	return `${String(incident.id).padStart(5)}  ${state.padEnd(8)}  ${incident.style.padEnd(7)}  ${incident.createdDate.slice(0, 16)}  ${incident.title}`;
 };
 
-export const findIncident = async (deps: StatusDeps, id: number): Promise<KumaIncident> => {
+const findIncident = async (deps: StatusDeps, id: number): Promise<KumaIncident> => {
 	const incident = (await deps.kuma.incidents(deps.slug, 200)).find((item) => item.id === id);
 
 	if (!incident) {

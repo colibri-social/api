@@ -22,13 +22,13 @@ import { route } from "../route.js";
 import { isAuthoritativeHere, repoHostMode } from "./host-mode.js";
 
 export const POLYFILL_BLOB_MAX_BYTES = 75 * 1024 * 1024;
-export const POLYFILL_BLOB_UNREFERENCED_MS = 24 * 60 * 60_000;
+const POLYFILL_BLOB_UNREFERENCED_MS = 24 * 60 * 60_000;
 
 const SWEEP_INTERVAL_MS = 60 * 60_000;
 const SWEEP_BATCH_SIZE = 100;
 const MAX_RECORD_DEPTH = 32;
 
-export type PolyfillBlobRow = {
+type PolyfillBlobRow = {
 	cid: string;
 	author: string;
 	mime: string;
@@ -46,7 +46,7 @@ export type PolyfillBlobIndex = {
 	forget: (row: PolyfillBlobRow, before: string) => Promise<void>;
 };
 
-export type IsHosted = (did: string) => Promise<boolean>;
+type IsHosted = (did: string) => Promise<boolean>;
 
 export type PolyfillBlobDeps = {
 	index: PolyfillBlobIndex;

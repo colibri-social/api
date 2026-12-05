@@ -77,7 +77,7 @@ const hasJoined = async (
 	return Boolean(row);
 };
 
-export const admitDelivery = async (
+const admitDelivery = async (
 	ctx: AppContext,
 	peer: string,
 	recipient: string,

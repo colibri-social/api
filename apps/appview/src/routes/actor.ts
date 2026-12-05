@@ -125,7 +125,7 @@ export const loadPreferences = async (ctx: AppContext, callerDid: string): Promi
 	};
 };
 
-export const handleGetPreferences = async (
+const handleGetPreferences = async (
 	ctx: AppContext,
 	callerDid: string,
 ): Promise<{ preferences: Preferences }> => {
@@ -296,7 +296,7 @@ export const findSoleOwnedCommunities = async (
 	return soleOwned;
 };
 
-export const handleGetDeletionStatus = async (
+const handleGetDeletionStatus = async (
 	ctx: AppContext,
 	communities: CommunityViews,
 	callerDid: string,

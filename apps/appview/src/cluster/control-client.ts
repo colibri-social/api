@@ -16,11 +16,11 @@ const RETRY_MIN_MS = 1_000;
 
 const RETRY_MAX_MS = 30_000;
 
-export const HANDSHAKE_TIMEOUT_MS = 10_000;
+const HANDSHAKE_TIMEOUT_MS = 10_000;
 
-export const LINK_IDLE_MS = 2 * CONTROL_PING_MS;
+const LINK_IDLE_MS = 2 * CONTROL_PING_MS;
 
-export const MAIN_CHECK_MS = 60_000;
+const MAIN_CHECK_MS = 60_000;
 
 export type ControlClientDeps = {
 	nodeId: string;

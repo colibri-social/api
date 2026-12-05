@@ -1,13 +1,9 @@
 import { EventEmitter } from "node:events";
 import type {
-	AudioLevelObserver,
-	Consumer,
 	ConsumerType,
 	MediaKind,
-	Producer,
 	Router,
 	RtpCapabilities,
-	WebRtcTransport,
 	Worker,
 } from "mediasoup/types";
 import { vi } from "vitest";
@@ -75,7 +71,7 @@ export function createFakeConsumer(
 	return consumer as typeof consumer & { paused: boolean };
 }
 
-export function createFakeAudioLevelObserver() {
+function createFakeAudioLevelObserver() {
 	const emitter = new EventEmitter();
 
 	return Object.assign(emitter, {
@@ -208,22 +204,4 @@ export function asRouter(router: ReturnType<typeof createFakeRouter>): Router {
 
 export function asWorker(worker: ReturnType<typeof createFakeWorker>): Worker {
 	return worker as unknown as Worker;
-}
-
-export function asAudioLevelObserver(
-	observer: ReturnType<typeof createFakeAudioLevelObserver>,
-): AudioLevelObserver {
-	return observer as unknown as AudioLevelObserver;
-}
-
-export function asTransport(transport: ReturnType<typeof createFakeTransport>): WebRtcTransport {
-	return transport as unknown as WebRtcTransport;
-}
-
-export function asProducer(producer: ReturnType<typeof createFakeProducer>): Producer {
-	return producer as unknown as Producer;
-}
-
-export function asConsumer(consumer: ReturnType<typeof createFakeConsumer>): Consumer {
-	return consumer as unknown as Consumer;
 }

@@ -20,7 +20,6 @@ import { loadActivities } from "./activity.js";
 import { loadVoiceStates } from "./voice-state.js";
 
 export type ProfileView = social.colibri.beta.actor.defs.ProfileView;
-export type Presence = social.colibri.beta.actor.defs.Presence;
 
 type PresenceRow = Parameters<typeof presenceOf>[0];
 

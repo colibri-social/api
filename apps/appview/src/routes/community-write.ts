@@ -163,7 +163,7 @@ export const handleDeleteCommunity = async (
 	ctx.authzChanges.publish({ community, collection: COLLECTIONS.member });
 };
 
-export const handleReorderCategories = async (
+const handleReorderCategories = async (
 	ctx: AppContext,
 	callerDid: string,
 	input: { community: string; categories: string[] },

@@ -28,13 +28,15 @@
 		"changeset:version": "changeset version && pnpm install --lockfile-only --no-frozen-lockfile",
 		"lexicons:check-dns": "pnpm --filter @colibri-social/lexicons check-dns",
 		"lexicons:publish": "pnpm --filter @colibri-social/lexicons publish-lexicons",
-		"lexicons:renamespace": "pnpm --filter @colibri-social/lexicons renamespace"
+		"lexicons:renamespace": "pnpm --filter @colibri-social/lexicons renamespace",
+		"knip": "knip"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.5.10",
 		"@changesets/cli": "^3.0.1",
 		"@openmeet/snowglobe": "^0.7.0",
 		"@types/node": "catalog:",
+		"knip": "^6.45.1",
 		"tsx": "^4.23.12",
 		"typescript": "catalog:",
 		"typescript-api": "npm:typescript@6.0.3",

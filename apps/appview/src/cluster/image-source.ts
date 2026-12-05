@@ -30,7 +30,7 @@ export type ResolvedImage = {
 	pinned: string;
 };
 
-export type RegistryCredentials = {
+type RegistryCredentials = {
 	user: string;
 	token: string;
 };
@@ -87,7 +87,7 @@ export const parseImageRef = (image: string): ImageRef => {
 	};
 };
 
-export const pinnedImage = (ref: ImageRef, digest: string): string => {
+const pinnedImage = (ref: ImageRef, digest: string): string => {
 	return `${ref.name}@${digest}`;
 };
 

@@ -7,7 +7,7 @@ import type { Database } from "@colibri-social/appview-db";
 import { ne, sql } from "drizzle-orm";
 import { type AnyTable, countRows, tableName } from "./db-copy.js";
 
-export const KEPT_TABLES: readonly string[] = [
+const KEPT_TABLES: readonly string[] = [
 	"cluster_config",
 	"cluster_state",
 	"nodes",
@@ -23,7 +23,7 @@ export type WipeBucket = {
 	deletePrefix: (prefix: string) => Promise<number>;
 };
 
-export type TableRows = {
+type TableRows = {
 	table: string;
 	rows: number;
 };

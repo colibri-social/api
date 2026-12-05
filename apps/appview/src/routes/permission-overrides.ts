@@ -35,7 +35,7 @@ const stateOf = (override: PermissionOverride | undefined, permission: string) =
 	return "inherit";
 };
 
-export const changedOverrides = (
+const changedOverrides = (
 	previous: readonly PermissionOverride[],
 	next: readonly PermissionOverride[],
 ) => {

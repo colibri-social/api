@@ -35,11 +35,11 @@ export type Admin = {
 	print: (line: string) => void;
 };
 
-export const SWITCHOVER_POLL_MS = 5_000;
+const SWITCHOVER_POLL_MS = 5_000;
 
-export const SWITCHOVER_WAIT_MS = 15 * 60_000;
+const SWITCHOVER_WAIT_MS = 15 * 60_000;
 
-export const MAIN_HANDOVER_WAIT_MS = 2 * 60_000;
+const MAIN_HANDOVER_WAIT_MS = 2 * 60_000;
 
 export class UsageError extends Error {}
 
@@ -613,7 +613,7 @@ export const rollout = async (admin: Admin, paused: boolean): Promise<void> => {
 	admin.print(paused ? "Rollouts are paused." : "Rollouts are running.");
 };
 
-export const DEFAULT_ROLLOUT_GRACE_MINUTES = 2;
+const DEFAULT_ROLLOUT_GRACE_MINUTES = 2;
 
 export const rolloutNow = async (admin: Admin, grace: string | undefined): Promise<void> => {
 	const graceMinutes = grace === undefined ? DEFAULT_ROLLOUT_GRACE_MINUTES : parseGrace(grace);

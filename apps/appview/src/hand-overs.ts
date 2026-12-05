@@ -2,7 +2,7 @@ import type { AppContext } from "./context.js";
 
 const HAND_OVER_SWEEP_MS = 60_000;
 
-export const expireHandOvers = async (ctx: AppContext): Promise<void> => {
+const expireHandOvers = async (ctx: AppContext): Promise<void> => {
 	const { reset, moved } = await ctx.credentials.expireHandOvers();
 
 	for (const community of reset) ctx.log.info({ community }, "handOver.reset");

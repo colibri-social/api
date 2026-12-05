@@ -57,19 +57,19 @@ const FORWARDED_BODY_LIMITS: Readonly<Record<string, number>> = {
 	[social.colibri.beta.polyfill.uploadBlob.$nsid]: POLYFILL_BLOB_MAX_BYTES,
 };
 
-export const HEARTBEAT_MS = 15_000;
+const HEARTBEAT_MS = 15_000;
 
-export const DEFAULT_REGION = "default";
+const DEFAULT_REGION = "default";
 
-export const POOL_SYNC_MS = 60_000;
+const POOL_SYNC_MS = 60_000;
 
-export const HANDOVER_CHECK_MS = 30_000;
+const HANDOVER_CHECK_MS = 30_000;
 
-export const INVITE_MS = 60_000;
+const INVITE_MS = 60_000;
 
-export const ALIVE_TIMEOUT_MS = 2_000;
+const ALIVE_TIMEOUT_MS = 2_000;
 
-export const SELF_RESTART_DELAY_MS = 2_000;
+const SELF_RESTART_DELAY_MS = 2_000;
 
 export type ClusterNodeDeps = {
 	ctx: AppContext;
@@ -97,7 +97,7 @@ export type ClusterNode = {
 	stop: () => Promise<void>;
 };
 
-export const nodeAddress = (ctx: AppContext): NodeAddress => {
+const nodeAddress = (ctx: AppContext): NodeAddress => {
 	const { config } = ctx;
 
 	return {

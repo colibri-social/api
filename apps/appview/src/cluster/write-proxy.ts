@@ -12,13 +12,13 @@ export const MAX_WRITE_BYTES = 21 * 1024 * 1024;
 
 export const RESPONSE_TIMEOUT_MS = 60_000;
 
-export const FORWARD_BYTES_PER_SECOND = 1024 * 1024;
+const FORWARD_BYTES_PER_SECOND = 1024 * 1024;
 
-export const QUEUE_MAX_BYTES = 128 * 1024 * 1024;
+const QUEUE_MAX_BYTES = 128 * 1024 * 1024;
 
-export const RETRY_MS = 1_000;
+const RETRY_MS = 1_000;
 
-export const PROBE_MS = 5_000;
+const PROBE_MS = 5_000;
 
 export const PING_PATH = "/cluster/ping";
 
@@ -106,7 +106,7 @@ const parseJson = (body: Buffer): unknown => {
 	}
 };
 
-export const readOnlyAnswer = (): Answer => {
+const readOnlyAnswer = (): Answer => {
 	return jsonAnswer(
 		503,
 		"ReadOnly",

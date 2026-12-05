@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Logger } from "../logger.js";
 
-export const PLAYBOOKS = [
+const PLAYBOOKS = [
 	"bootstrap",
 	"update",
 	"recover",

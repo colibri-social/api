@@ -18,12 +18,12 @@ export type VoiceCommand = {
 	supersede?: boolean;
 };
 
-export type ServerModeration = {
+type ServerModeration = {
 	serverMuted: boolean;
 	serverDeafened: boolean;
 };
 
-export type CallClaim = { kind: "here" } | { kind: "elsewhere"; node: VoiceNode };
+type CallClaim = { kind: "here" } | { kind: "elsewhere"; node: VoiceNode };
 
 export type ParticipantState = {
 	muted: boolean;

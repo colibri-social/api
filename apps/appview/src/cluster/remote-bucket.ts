@@ -5,7 +5,7 @@ import { ColibriError } from "../errors.js";
 import { type NodeCredentials, readNodeCredentials } from "./node-secret.js";
 import { BLOB_PATH, NODE_ID_HEADER, NODE_SECRET_HEADER } from "./protocol.js";
 
-export const REMOTE_BLOB_TIMEOUT_MS = 15_000;
+const REMOTE_BLOB_TIMEOUT_MS = 15_000;
 
 export type RemoteBucketDeps = {
 	mainUrl: string | (() => Promise<string | null>);
@@ -22,7 +22,7 @@ const unavailable = (): ColibriError => {
 	);
 };
 
-export const rangeHeader = (range: BlobByteRange): string => {
+const rangeHeader = (range: BlobByteRange): string => {
 	return `bytes=${range.start}-${range.end}`;
 };
 

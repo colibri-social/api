@@ -112,7 +112,7 @@ export const handleGetCommunity = async (
 	};
 };
 
-export const handleListCategories = async (
+const handleListCategories = async (
 	ctx: AppContext,
 	communities: CommunityViews,
 	community: string,
@@ -138,7 +138,7 @@ export const handleListChannels = async (
 	return { channels: await communities.channels(community, authz) };
 };
 
-export const handleListRoles = async (
+const handleListRoles = async (
 	ctx: AppContext,
 	communities: CommunityViews,
 	community: string,
@@ -150,7 +150,7 @@ export const handleListRoles = async (
 	return { roles: await communities.roles(community, callerDid) };
 };
 
-export const handleListMembers = async (
+const handleListMembers = async (
 	ctx: AppContext,
 	communities: CommunityViews,
 	community: string,
@@ -196,7 +196,7 @@ export const handleGetInvitation = async (
 	};
 };
 
-export const handleListInvitations = async (
+const handleListInvitations = async (
 	ctx: AppContext,
 	community: string,
 	callerDid: string,

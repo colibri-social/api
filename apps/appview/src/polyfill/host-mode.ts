@@ -28,7 +28,7 @@ export const isAuthoritativeHere = (mode: HostMode): boolean => {
 	return mode === "polyfill" || mode === "migrating";
 };
 
-export class HostModeTransitionError extends Error {
+class HostModeTransitionError extends Error {
 	constructor(
 		readonly from: HostMode,
 		readonly to: HostMode,
@@ -44,7 +44,7 @@ export const assertTransition = (from: HostMode, to: HostMode): void => {
 
 type Tables = { db: Queryable; tables: Schema };
 
-export const actorMode = async ({ db, tables }: Tables, did: string): Promise<HostMode | null> => {
+const actorMode = async ({ db, tables }: Tables, did: string): Promise<HostMode | null> => {
 	const [row] = await db
 		.select({ mode: tables.polyfillActors.mode })
 		.from(tables.polyfillActors)
@@ -54,7 +54,7 @@ export const actorMode = async ({ db, tables }: Tables, did: string): Promise<Ho
 	return row ? parseHostMode(row.mode) : null;
 };
 
-export const repoMode = async (
+const repoMode = async (
 	{ db, tables }: Tables,
 	space: string,
 	author: string,
@@ -68,7 +68,7 @@ export const repoMode = async (
 	return row ? parseHostMode(row.mode) : null;
 };
 
-export const effectiveMode = (repo: string | null, actor: string | null): HostMode => {
+const effectiveMode = (repo: string | null, actor: string | null): HostMode => {
 	if (repo !== null) return parseHostMode(repo);
 	if (actor !== null) return parseHostMode(actor);
 

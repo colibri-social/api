@@ -2,9 +2,9 @@ import type { BlobBucket, BlobBucketObject, BlobByteRange } from "@colibri-socia
 import { ColibriError } from "../errors.js";
 import type { Logger } from "../logger.js";
 
-export const DIRECT_BLOB_TIMEOUT_MS = 5_000;
+const DIRECT_BLOB_TIMEOUT_MS = 5_000;
 
-export const DIRECT_BLOB_COOLDOWN_MS = 30_000;
+const DIRECT_BLOB_COOLDOWN_MS = 30_000;
 
 export type FallbackBucketDeps = {
 	direct: BlobBucket;

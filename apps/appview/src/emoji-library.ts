@@ -208,7 +208,7 @@ export const loadLibrary = async (
 	return { own, follows } as LibraryView;
 };
 
-export const emojiLibraryEvent = (library: LibraryView) => {
+const emojiLibraryEvent = (library: LibraryView) => {
 	return {
 		$type: "social.colibri.beta.sync.defs#emojiLibraryEvent",
 		library,
@@ -227,7 +227,7 @@ export const announceLibrary = async (
 	return library;
 };
 
-export const followersOf = async (ctx: AppContext, owner: string): Promise<string[]> => {
+const followersOf = async (ctx: AppContext, owner: string): Promise<string[]> => {
 	const table = ctx.database.tables.emojiFollows;
 
 	const rows = await ctx.database.db
@@ -238,7 +238,7 @@ export const followersOf = async (ctx: AppContext, owner: string): Promise<strin
 	return rows.map((row) => row.follower);
 };
 
-export const announceToFollowers = async (
+const announceToFollowers = async (
 	ctx: AppContext,
 	owner: string,
 	registry: EmojiRegistry = emojiRegistry,
@@ -250,7 +250,7 @@ export const announceToFollowers = async (
 	}
 };
 
-export const emojiEvent = (catalog: CatalogView) => {
+const emojiEvent = (catalog: CatalogView) => {
 	return {
 		$type: "social.colibri.beta.sync.defs#emojiEvent",
 		owner: catalog.owner,

@@ -1,8 +1,8 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
-import {
+import type {
 	CommunityCredentialError,
-	type MembershipError,
-	type ModerationError,
+	MembershipError,
+	ModerationError,
 } from "@colibri-social/community";
 
 export const credentialsUnavailable = (error: CommunityCredentialError) => {
@@ -49,8 +49,4 @@ export const moderationErrorToXrpc = (error: ModerationError): InvalidRequestErr
 		case "labelNotFound":
 			return new InvalidRequestError(error.message, "LabelNotFound");
 	}
-};
-
-export const isCredentialError = (error: unknown): error is CommunityCredentialError => {
-	return error instanceof CommunityCredentialError;
 };

@@ -32,11 +32,8 @@
 		"@atproto/common": "catalog:",
 		"@atproto/crypto": "catalog:",
 		"@atproto/identity": "catalog:",
-		"@atproto/jwk": "catalog:",
-		"@atproto/jwk-jose": "catalog:",
 		"@atproto/lex-data": "catalog:",
 		"@atproto/space": "catalog:",
-		"@atproto/syntax": "catalog:",
-		"undici": "catalog:"
+		"@atproto/syntax": "catalog:"
 	}
 }

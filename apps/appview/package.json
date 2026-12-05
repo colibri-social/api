@@ -65,7 +65,6 @@
 		"@opentelemetry/sdk-metrics": "catalog:",
 		"@sentry/node": "catalog:",
 		"drizzle-orm": "catalog:",
-		"hono": "catalog:",
 		"pg": "catalog:",
 		"pino": "catalog:",
 		"socket.io-client": "catalog:",

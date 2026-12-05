@@ -12,8 +12,8 @@ import { ACTING_FOR_HEADER, FORWARDED_HEADER } from "./inbound.js";
 import type { SpaceHost, SpaceHostResolver } from "./resolve-host.js";
 import { routeOf, spaceAuthority } from "./route-table.js";
 
-export const JSON_BODY_LIMIT = 1_000_000;
-export const BLOB_BODY_LIMIT = 20 * 1024 * 1024;
+const JSON_BODY_LIMIT = 1_000_000;
+const BLOB_BODY_LIMIT = 20 * 1024 * 1024;
 
 const BODY_LIMITS: Readonly<Record<string, number>> = {
 	"social.colibri.beta.polyfill.uploadBlob": POLYFILL_BLOB_MAX_BYTES,

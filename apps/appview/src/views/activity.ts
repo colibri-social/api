@@ -61,7 +61,7 @@ const proxiedImage = (ctx: AppContext, imageUrl: string | null): string | undefi
 		: undefined;
 };
 
-export const activityView = (ctx: AppContext, row: ActivityRow): ActivityView => {
+const activityView = (ctx: AppContext, row: ActivityRow): ActivityView => {
 	return {
 		kind: row.kind as ActivityView["kind"],
 		title: row.title,

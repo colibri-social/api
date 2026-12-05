@@ -39,7 +39,7 @@ export const voiceStateIn = (sfu: VoiceSfu, channel: string, did: string): Voice
 	return viewOf(channel, participantStateIn(sfu, channel, did));
 };
 
-export const voiceStateOf = (row: ParticipantRow): VoiceStateView => {
+const voiceStateOf = (row: ParticipantRow): VoiceStateView => {
 	return viewOf(row.channel, row);
 };
 

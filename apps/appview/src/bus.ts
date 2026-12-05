@@ -4,9 +4,9 @@ import { eq } from "drizzle-orm";
 import pg from "pg";
 import { count, observe, record } from "./metrics.js";
 
-export const BUS_CHANNEL = "colibri_events";
+const BUS_CHANNEL = "colibri_events";
 
-export const NOTIFY_LIMIT_BYTES = 7_900;
+const NOTIFY_LIMIT_BYTES = 7_900;
 
 const RECONNECT_MS = 2_000;
 
@@ -27,7 +27,7 @@ export type BusDelivery<M> = {
 	local: boolean;
 };
 
-export type BusHandler<M> = (delivery: BusDelivery<M>) => void | Promise<void>;
+type BusHandler<M> = (delivery: BusDelivery<M>) => void | Promise<void>;
 
 export type EventBus<M> = {
 	readonly nodeId: string;

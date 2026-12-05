@@ -34,7 +34,7 @@ const requireGifs = (ctx: AppContext) => {
 	return ctx.gifs;
 };
 
-export const handleGetMetadata = async (
+const handleGetMetadata = async (
 	ctx: AppContext,
 	uri: string,
 ): Promise<{ embed: LinkEmbedView }> => {
@@ -55,7 +55,7 @@ export const handleGetMetadata = async (
 	}
 };
 
-export const handleSearchGifs = async (
+const handleSearchGifs = async (
 	ctx: AppContext,
 	q: string,
 	options: { limit?: number; cursor?: string },
@@ -73,7 +73,7 @@ export const handleSearchGifs = async (
 	}
 };
 
-export const handleTrendingGifs = async (
+const handleTrendingGifs = async (
 	ctx: AppContext,
 	options: { limit?: number; cursor?: string },
 ): Promise<{ gifs: GifViewOut[]; cursor?: string }> => {
@@ -90,9 +90,7 @@ export const handleTrendingGifs = async (
 	}
 };
 
-export const handleGifCategories = async (
-	ctx: AppContext,
-): Promise<{ categories: GifCategoryOut[] }> => {
+const handleGifCategories = async (ctx: AppContext): Promise<{ categories: GifCategoryOut[] }> => {
 	const gifs = requireGifs(ctx);
 
 	try {

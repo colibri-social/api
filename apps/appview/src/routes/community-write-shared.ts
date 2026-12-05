@@ -2,7 +2,7 @@ import { InvalidRequestError } from "@atproto/xrpc-server";
 import type { Permission } from "@colibri-social/lexicons";
 import type { AppContext } from "../context.js";
 
-export const communityNotFound = () => {
+const communityNotFound = () => {
 	return new InvalidRequestError("no community exists at that identifier", "CommunityNotFound");
 };
 

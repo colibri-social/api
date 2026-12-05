@@ -120,7 +120,7 @@ export const threadRecord = (
 	};
 };
 
-export const storedBridged = async (
+const storedBridged = async (
 	ctx: AppContext,
 	row: Pick<ThreadRow, "space" | "community">,
 ): Promise<Record<string, unknown> | undefined> => {

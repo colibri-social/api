@@ -59,7 +59,7 @@ const guarded = async <T>(run: () => Promise<T>): Promise<T> => {
 	}
 };
 
-export const polyfillDepsFor = (ctx: AppContext): PolyfillDeps => {
+const polyfillDepsFor = (ctx: AppContext): PolyfillDeps => {
 	const blobIndex = ctx.polyfillBlobs.index;
 
 	const pdsOf = async (did: string) => {

@@ -12,9 +12,9 @@ import {
 	notMainSchema,
 } from "./protocol.js";
 
-export const DEFAULT_NODE_SECRET_FILE = "./data/node-secret";
+const DEFAULT_NODE_SECRET_FILE = "./data/node-secret";
 
-export const DEFAULT_CLUSTER_PORT = 3100;
+const DEFAULT_CLUSTER_PORT = 3100;
 
 export type BootOptions = {
 	fetch?: typeof fetch;

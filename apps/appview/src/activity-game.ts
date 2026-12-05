@@ -15,11 +15,11 @@ type GameMedia = { blob?: unknown; mediaType?: unknown };
 
 type GameRecord = { name?: unknown; media?: unknown };
 
-export type GameLog = {
+type GameLog = {
 	debug: (detail: Record<string, unknown>, event: string) => void;
 };
 
-export type GameIdentity = {
+type GameIdentity = {
 	resolveDid: (did: string) => Promise<{ pds: string | null }>;
 };
 

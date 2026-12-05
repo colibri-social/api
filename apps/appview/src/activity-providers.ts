@@ -7,10 +7,10 @@ export const ROCKSKY_STATUS_COLLECTION = "app.rocksky.actor.status";
 export const ATRADIO_STATUS_COLLECTION = "fm.atradio.actor.status";
 export const GAMES_STATUS_COLLECTION = "games.atmosphere.status";
 
-export const TEAL_SOURCE = "teal.fm";
-export const ROCKSKY_SOURCE = "rocksky.app";
-export const ATRADIO_SOURCE = "atradio.fm";
-export const GAMES_SOURCE = "atmosphere.games";
+const TEAL_SOURCE = "teal.fm";
+const ROCKSKY_SOURCE = "rocksky.app";
+const ATRADIO_SOURCE = "atradio.fm";
+const GAMES_SOURCE = "atmosphere.games";
 
 export const LISTENING_SOURCES: ReadonlySet<string> = new Set([
 	TEAL_SOURCE,
@@ -26,7 +26,7 @@ const ATRADIO_WINDOW_MS = 6 * 60 * 60 * 1000;
 const EPOCH_SECONDS_LIMIT = 1e11;
 const AT_URI_PREFIX = "at://";
 
-export type RecordLocation = "self" | "newest";
+type RecordLocation = "self" | "newest";
 
 type TealArtist = { artistName?: unknown };
 
@@ -120,7 +120,7 @@ export const text = (value: unknown): string | undefined => {
 	return trimmed.length > MAX_TEXT ? trimmed.slice(0, MAX_TEXT) : trimmed;
 };
 
-export const httpUrl = (value: unknown): string | undefined => {
+const httpUrl = (value: unknown): string | undefined => {
 	const raw = text(value);
 
 	if (!raw) return undefined;
@@ -134,7 +134,7 @@ export const httpUrl = (value: unknown): string | undefined => {
 	}
 };
 
-export const instant = (value: unknown): number | undefined => {
+const instant = (value: unknown): number | undefined => {
 	const raw = text(value);
 
 	if (!raw) return undefined;

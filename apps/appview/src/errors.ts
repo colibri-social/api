@@ -14,20 +14,8 @@ export class ColibriError extends Error {
 	}
 }
 
-export const authRequired = (message: string) => {
-	return new ColibriError("AuthRequired", message, 401);
-};
-
-export const forbidden = (permission: string) => {
-	return new ColibriError("Forbidden", `this action requires ${permission}`, 403);
-};
-
 export const notFound = (code: string, message: string) => {
 	return new ColibriError(code, message, 404);
-};
-
-export const invalidRequest = (message: string) => {
-	return new ColibriError("InvalidRequest", message, 400);
 };
 
 export const toXrpcError = (error: unknown): Error => {

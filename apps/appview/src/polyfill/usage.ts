@@ -1,7 +1,7 @@
 import type { Database } from "@colibri-social/appview-db";
 import { and, count, countDistinct, eq, ne, sql, sum } from "drizzle-orm";
 
-export const POLYFILL_USAGE_TTL_MS = 5 * 60 * 1000;
+const POLYFILL_USAGE_TTL_MS = 5 * 60 * 1000;
 
 export type PolyfillUsage = {
 	users: { mode: string; count: number }[];

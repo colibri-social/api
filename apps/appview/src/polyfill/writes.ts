@@ -93,7 +93,7 @@ export type PolyfillWrite =
 	| { kind: "update"; collection: string; rkey: string; value: Record<string, unknown> }
 	| { kind: "delete"; collection: string; rkey: string };
 
-export type WriteResult = { uri: string; cid: string } | Record<string, never>;
+type WriteResult = { uri: string; cid: string } | Record<string, never>;
 
 export type ApplyWritesOutput = { rev: string; results: WriteResult[] };
 
@@ -183,7 +183,7 @@ const tables = (deps: PolyfillDeps) => {
 	return { db: deps.database.primary, tables: deps.database.tables };
 };
 
-export const adoptIfUnsupported = async (deps: PolyfillDeps, did: string): Promise<boolean> => {
+const adoptIfUnsupported = async (deps: PolyfillDeps, did: string): Promise<boolean> => {
 	const pds = await deps.pdsOf(did);
 
 	if (!pds) return false;

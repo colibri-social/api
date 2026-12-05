@@ -3,7 +3,7 @@ import { formatPostgresUrl, parsePostgresUrl } from "@colibri-social/appview-db"
 import type { Config } from "../config.js";
 import type { NodeRow } from "./registry.js";
 
-export const DEFAULT_RTC_WORKERS = 4;
+const DEFAULT_RTC_WORKERS = 4;
 
 export type ProvisionTarget = {
 	node: string;
@@ -24,7 +24,7 @@ export type MainAddress = {
 	standbyHosts?: string[];
 };
 
-export const hostOf = (url: string): string => {
+const hostOf = (url: string): string => {
 	return new URL(url).hostname;
 };
 

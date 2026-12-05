@@ -328,7 +328,7 @@ export const notificationEvent = (
 	};
 };
 
-export const applicationEvent = (
+const applicationEvent = (
 	event: "create" | "approve" | "dismiss" | "undismiss",
 	community: string,
 	subject: string,
@@ -341,7 +341,7 @@ export const applicationEvent = (
 	};
 };
 
-export const invitationEvent = (
+const invitationEvent = (
 	event: "create" | "delete",
 	community: string,
 	code: string,
@@ -354,7 +354,7 @@ export const invitationEvent = (
 	};
 };
 
-export const bridgeUpdateEvent = (
+const bridgeUpdateEvent = (
 	event: "rooms" | "backfill",
 	community: string,
 	registration: string,

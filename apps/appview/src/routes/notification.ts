@@ -88,7 +88,7 @@ export const handleGetUnseen = async (
 	};
 };
 
-export const handleUpdateSeen = async (ctx: AppContext, callerDid: string, seenAt: string) => {
+const handleUpdateSeen = async (ctx: AppContext, callerDid: string, seenAt: string) => {
 	const unread = await markSeen(notificationDeps(ctx), callerDid, seenAt);
 
 	ctx.announce.toUser(callerDid, seenEvent(unread, { seenAt }));
@@ -132,7 +132,7 @@ export const handleUpdateSeenForMessage = async (
 	return { unread };
 };
 
-export const handleRegisterPush = async (
+const handleRegisterPush = async (
 	ctx: AppContext,
 	callerDid: string,
 	input: {
@@ -223,7 +223,7 @@ export const handleRegisterPush = async (
 	throw new InvalidRequestError(`unknown push provider '${input.provider}'`, "InvalidRequest");
 };
 
-export const handleUnregisterPush = async (
+const handleUnregisterPush = async (
 	ctx: AppContext,
 	callerDid: string,
 	input: { provider: string; endpoint?: string; token?: string },
