@@ -1712,6 +1712,7 @@ describe("personal spaces", () => {
 				inboxPresentation: "modal",
 				soundVolume: 40,
 				soundVolumes: { ping: 25, video: 60 },
+				quietLargeSpaces: false,
 				experiments: ["light-mode-v1"],
 				dismissedLegacyCommunities: ["did:plc:legacyxxxxxxxxxxxxxxxxxxx"],
 			}),
@@ -1730,6 +1731,7 @@ describe("personal spaces", () => {
 			inboxPresentation: "modal",
 			soundVolume: 40,
 			soundVolumes: { ping: 25, video: 60 },
+			quietLargeSpaces: false,
 			experiments: ["light-mode-v1"],
 			dismissedLegacyCommunities: ["did:plc:legacyxxxxxxxxxxxxxxxxxxx"],
 		});

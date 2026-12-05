@@ -76,6 +76,7 @@ export const toStoredClientPreferences = (value: ClientPreferencesIn): ClientPre
 				video: value.soundVolumes.video,
 			}),
 		warnOnExternalLinks: value.warnOnExternalLinks,
+		quietLargeSpaces: value.quietLargeSpaces,
 		blueskyClient: value.blueskyClient,
 		customBlueskyClientBase: value.customBlueskyClientBase,
 		developerMode: value.developerMode,

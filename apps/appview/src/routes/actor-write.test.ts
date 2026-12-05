@@ -245,6 +245,18 @@ describe("putSettings client state", () => {
 		asPreferencesOutput(result);
 	});
 
+	it("stores the large Space notification toggle and returns it", async () => {
+		const result = await handlePutSettings(ctx, CALLER, {
+			clientPreferences: { quietLargeSpaces: false },
+		});
+
+		expect(result.preferences.clientPreferences).toEqual({
+			quietLargeSpaces: false,
+		});
+
+		asPreferencesOutput(result);
+	});
+
 	it("stores the volume of each sound group and returns it", async () => {
 		const result = await handlePutSettings(ctx, CALLER, {
 			clientPreferences: { soundVolume: 70, soundVolumes: { ping: 20, mic: 0 } },

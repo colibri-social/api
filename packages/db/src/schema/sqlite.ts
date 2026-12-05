@@ -122,6 +122,7 @@ export type ClientPreferences = {
 	soundVolume?: number;
 	soundVolumes?: StoredSoundVolumes;
 	warnOnExternalLinks?: boolean;
+	quietLargeSpaces?: boolean;
 	blueskyClient?: string;
 	customBlueskyClientBase?: string;
 	developerMode?: boolean;
