@@ -13,7 +13,7 @@ import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
 import { CommunityViews } from "../views/community.js";
 import { handleCreateCategory, handleUpdateCategory } from "./category.js";
-import { handleTransferOwnership } from "./community-write.js";
+import { handleTransferOwnership } from "./community-membership.js";
 
 const COMMUNITY = "did:plc:community";
 const OWNER = "did:plc:owner";

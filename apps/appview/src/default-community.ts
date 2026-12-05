@@ -3,7 +3,7 @@ import { Membership } from "@colibri-social/community";
 import { MissingPdsError } from "@colibri-social/identity";
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "./context.js";
-import { joinCommunityAndAnnounce } from "./routes/community-write.js";
+import { joinCommunityAndAnnounce } from "./routes/community-membership.js";
 import { ActorViews } from "./views/actor.js";
 
 export type DefaultCommunity = {

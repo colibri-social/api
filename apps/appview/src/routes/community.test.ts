@@ -17,7 +17,7 @@ import { CommunityViews } from "../views/community.js";
 import type { ServerFrame } from "../ws/events.js";
 import { handleListCommunities } from "./actor.js";
 import { handleGetCommunity, handleGetInvitation, handleListChannels } from "./community.js";
-import { handleCreateInvitation, handleDeleteInvitation } from "./community-write.js";
+import { handleCreateInvitation, handleDeleteInvitation } from "./community-invitation.js";
 
 const NOW = "2026-08-23T00:00:00.000Z";
 

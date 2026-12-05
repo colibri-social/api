@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, matchesGlob } from "node:path";
 import ts from "typescript-api";
 
@@ -53,7 +53,8 @@ const listFiles = () => {
 	return output
 		.split("\n")
 		.filter((file) => /\.(ts|tsx|js|mjs)$/.test(file))
-		.filter((file) => isIncluded(file, patterns));
+		.filter((file) => isIncluded(file, patterns))
+		.filter((file) => existsSync(join(root, file)));
 };
 
 const formatWithBiome = () => {

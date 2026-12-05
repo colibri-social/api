@@ -7,11 +7,8 @@ import { silentAnnouncer } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
 import { CommunityViews } from "../views/community.js";
-import {
-	handleDeleteCommunityImage,
-	handlePutCommunityImage,
-	handleUpdateCommunity,
-} from "./community-write.js";
+import { handleDeleteCommunityImage, handlePutCommunityImage } from "./community-image.js";
+import { handleUpdateCommunity } from "./community-write.js";
 
 const NOW = "2026-08-23T00:00:00.000Z";
 const COMMUNITY = "did:plc:communityxxxxxxxxxxxxxxxxxxx";

@@ -2,50 +2,15 @@ import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db"
 import { COLLECTIONS, communitySpaces, PERMISSIONS } from "@colibri-social/lexicons";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	DEFAULT_ROLE_PERMISSIONS,
-	ensureDefaultRole,
-	healOwnerPermissions,
-	lowestRolePosition,
-} from "./heal.js";
+	COMMUNITY,
+	seedMember as seedMemberIn,
+	seedRole as seedRoleIn,
+} from "../test/heal-fixtures.js";
+import { DEFAULT_ROLE_PERMISSIONS, ensureDefaultRole, lowestRolePosition } from "./heal.js";
 import { CommunityLoader, offeredDefaultsKey } from "./loader.js";
 import type { CommunityWriter, RecordWrite } from "./writes.js";
 
-const COMMUNITY = "did:plc:communityxxxxxxxxxxxxxxxxxxx";
-
 let database: TestDatabase;
-
-const stubWriter = (writes: RecordWrite[]) => {
-	return {
-		spaces: (community: string) => communitySpaces(community),
-		currentRecord: async () => null,
-		put: async (_community: string, write: RecordWrite) => {
-			writes.push(write);
-
-			return { uri: `at://${COMMUNITY}/${write.collection}/${write.rkey}`, rkey: write.rkey ?? "" };
-		},
-	} as unknown as CommunityWriter;
-};
-
-const seedRole = async (rkey: string, permissions: string[], isProtected: boolean) => {
-	await database.db.insert(database.tables.roles).values({
-		community: COMMUNITY,
-		rkey,
-		name: isProtected ? "Owner" : "Role",
-		permissions,
-		position: isProtected ? 1000 : 1,
-		protected: isProtected,
-	});
-};
-
-const heal = (writes: RecordWrite[]) => {
-	return healOwnerPermissions(
-		{
-			loader: new CommunityLoader({ db: database.db, tables: database.tables }),
-			writer: stubWriter(writes),
-		},
-		COMMUNITY,
-	);
-};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -55,53 +20,20 @@ afterEach(async () => {
 	await database.close();
 });
 
-describe("healOwnerPermissions", () => {
-	it("writes the full permission set onto a protected role that is missing some", async () => {
-		await seedRole("3lkowner", ["community.manage"], true);
+const seedRole = (rkey: string, permissions: string[], isProtected: boolean) => {
+	return seedRoleIn(database, rkey, permissions, isProtected);
+};
 
-		const writes: RecordWrite[] = [];
-		const healed = await heal(writes);
-
-		expect(healed).toEqual(["3lkowner"]);
-		expect(writes).toHaveLength(1);
-
-		const write = writes[0];
-
-		if (!write) throw new Error("expected a role write");
-
-		expect(write.collection).toBe(COLLECTIONS.role);
-		expect(write.rkey).toBe("3lkowner");
-		expect(write.record.permissions).toEqual([...PERMISSIONS]);
-		expect(write.record.protected).toBe(true);
+const seedOffered = (keys: string[]) => {
+	return database.db.insert(database.tables.serviceState).values({
+		key: offeredDefaultsKey(COMMUNITY),
+		value: JSON.stringify(keys),
+		updatedAt: "2026-11-01T00:00:00.000Z",
 	});
-
-	it("leaves a protected role that already holds everything alone", async () => {
-		await seedRole("3lkowner", [...PERMISSIONS], true);
-
-		const writes: RecordWrite[] = [];
-
-		expect(await heal(writes)).toEqual([]);
-		expect(writes).toEqual([]);
-	});
-
-	it("never touches an unprotected role", async () => {
-		await seedRole("3lkmod", ["member.kick"], false);
-
-		const writes: RecordWrite[] = [];
-
-		expect(await heal(writes)).toEqual([]);
-		expect(writes).toEqual([]);
-	});
-});
+};
 
 const seedMember = (did: string, roles: string[], nickname: string | null = null) => {
-	return database.db.insert(database.tables.members).values({
-		community: COMMUNITY,
-		did,
-		roles,
-		joinedAt: "2026-10-01T00:00:00.000Z",
-		nickname,
-	});
+	return seedMemberIn(database, did, roles, nickname);
 };
 
 const ensure = (
@@ -205,8 +137,24 @@ describe("ensureDefaultRole", () => {
 		expect(writes).toEqual([]);
 	});
 
+	it("keeps an admin's edits on a default role that has no offered record", async () => {
+		await seedDefaultRole([]);
+		await seedMember("did:plc:member", ["3lkmembers"]);
+
+		const writes: RecordWrite[] = [];
+
+		expect(await ensure(writes)).toBeNull();
+		expect(writes).toEqual([]);
+
+		const loader = new CommunityLoader({ db: database.db, tables: database.tables });
+
+		expect(await loader.offeredDefaults(COMMUNITY)).toEqual([...DEFAULT_ROLE_PERMISSIONS]);
+		expect(await loader.baseline(COMMUNITY)).toEqual([]);
+	});
+
 	it("adds the voice permissions to a default role that predates them", async () => {
 		await seedDefaultRole(["thread.create"]);
+		await seedOffered(["thread.create"]);
 		await seedMember("did:plc:member", ["3lkmembers"]);
 
 		const writes: RecordWrite[] = [];
@@ -264,6 +212,7 @@ describe("ensureDefaultRole", () => {
 
 	it("leaves out a permission the role already holds when it backfills", async () => {
 		await seedDefaultRole(["thread.create", "voice.speak"]);
+		await seedOffered(["thread.create"]);
 
 		const writes: RecordWrite[] = [];
 		const backfill = await ensure(writes);
@@ -286,6 +235,7 @@ describe("ensureDefaultRole", () => {
 
 	it("backfills the voice permissions once, so an admin can take them away again", async () => {
 		await seedDefaultRole(["thread.create"]);
+		await seedOffered(["thread.create"]);
 
 		await ensure([]);
 
@@ -304,11 +254,7 @@ describe("ensureDefaultRole", () => {
 
 		await seedDefaultRole(earlier.filter((key) => key !== "voice.camera"));
 
-		await database.db.insert(database.tables.serviceState).values({
-			key: offeredDefaultsKey(COMMUNITY),
-			value: JSON.stringify(earlier),
-			updatedAt: "2026-11-01T00:00:00.000Z",
-		});
+		await seedOffered(earlier);
 
 		const writes: RecordWrite[] = [];
 		const backfill = await ensure(writes);
@@ -323,6 +269,7 @@ describe("ensureDefaultRole", () => {
 
 	it("never re-adds thread.create to a default role an admin took it from", async () => {
 		await seedDefaultRole(["voice.speak"]);
+		await seedOffered(["thread.create"]);
 
 		const writes: RecordWrite[] = [];
 		const backfill = await ensure(writes);
@@ -343,6 +290,7 @@ describe("ensureDefaultRole", () => {
 
 	it("tries the backfill again on the next run when the role write fails", async () => {
 		await seedDefaultRole(["thread.create"]);
+		await seedOffered(["thread.create"]);
 
 		await expect(ensure([], (write) => write.rkey === "3lkmembers")).rejects.toThrow(
 			"write refused",

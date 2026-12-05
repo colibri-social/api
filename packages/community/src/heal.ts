@@ -80,9 +80,10 @@ export const DEFAULT_ROLE_PERMISSIONS: readonly string[] = [
 	"voice.chat",
 ];
 
-const FIRST_DEFAULT_ROLE_PERMISSIONS: readonly string[] = ["thread.create"];
-
-const saveOfferedDefaults = async (deps: DefaultRoleDeps, community: string): Promise<void> => {
+export const recordOfferedDefaults = async (
+	deps: Pick<DefaultRoleDeps, "db" | "tables">,
+	community: string,
+): Promise<void> => {
 	const row = {
 		key: offeredDefaultsKey(community),
 		value: JSON.stringify(DEFAULT_ROLE_PERMISSIONS),
@@ -134,7 +135,7 @@ const provideDefaultRole = async (
 	deps: DefaultRoleDeps,
 	community: string,
 	space: string,
-	offered: readonly string[],
+	offered: readonly string[] | null,
 ): Promise<ProvidedDefaultRole> => {
 	const roles = await deps.loader.roles(community);
 	const existing = roles.find((role) => role.isDefault);
@@ -163,8 +164,10 @@ const provideDefaultRole = async (
 		? current.permissions.filter((key): key is string => typeof key === "string")
 		: existing.permissions;
 
+	const known = offered ?? DEFAULT_ROLE_PERMISSIONS;
+
 	const granted = DEFAULT_ROLE_PERMISSIONS.filter(
-		(permission) => !offered.includes(permission) && !held.includes(permission),
+		(permission) => !known.includes(permission) && !held.includes(permission),
 	);
 
 	if (!claimsVisibility(current) && granted.length === 0) {
@@ -205,11 +208,11 @@ export const ensureDefaultRole = async (
 		deps,
 		community,
 		space,
-		offered ?? FIRST_DEFAULT_ROLE_PERMISSIONS,
+		offered,
 	);
 
 	if (!sameKeys(offered, DEFAULT_ROLE_PERMISSIONS)) {
-		await saveOfferedDefaults(deps, community);
+		await recordOfferedDefaults(deps, community);
 	}
 
 	const members = await deps.db

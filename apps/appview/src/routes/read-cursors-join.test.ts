@@ -14,7 +14,7 @@ import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
 import { ChannelViews } from "../views/channel.js";
 import type { ServerFrame } from "../ws/events.js";
-import { handleJoinCommunity } from "./community-write.js";
+import { handleJoinCommunity } from "./community-membership.js";
 import { handleApproveApplication } from "./moderation.js";
 
 vi.mock("../push-delivery.js", () => ({

@@ -1,5 +1,9 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
-import { CommunityLoader, ProvisioningRefused } from "@colibri-social/community";
+import {
+	CommunityLoader,
+	DEFAULT_ROLE_PERMISSIONS,
+	ProvisioningRefused,
+} from "@colibri-social/community";
 import { communitySpaces } from "@colibri-social/lexicons";
 import { XrpcError } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +11,7 @@ import { silentAnnouncer } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
 import { CommunityViews } from "../views/community.js";
-import { handleAdoptCommunity } from "./community-write.js";
+import { handleAdoptCommunity } from "./community-provision.js";
 
 const NOW = "2026-08-23T00:00:00.000Z";
 const APPVIEW = "did:web:appview.test";
@@ -103,6 +107,13 @@ describe("community.adopt", () => {
 		expect(result.community.did).toBe(BYO);
 		expect(result.community.handle).toBe("byo.example");
 		expect(result.community.managingApp).toBe(APPVIEW);
+	});
+
+	it("records the offered defaults, so members get no baseline past the default role", async () => {
+		await call();
+
+		expect(await ctx.loader.offeredDefaults(BYO)).toEqual([...DEFAULT_ROLE_PERMISSIONS]);
+		expect(await ctx.loader.baseline(BYO)).toEqual([]);
 	});
 
 	it("refuses a DID that is already a community here, without touching the PDS", async () => {
