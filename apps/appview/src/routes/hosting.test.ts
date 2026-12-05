@@ -5,10 +5,12 @@ import {
 	type HandOverResult,
 } from "@colibri-social/community";
 import { IdentityResolutionError, MissingKemKeyError } from "@colibri-social/identity";
+import { communitySpaces } from "@colibri-social/lexicons";
 import { XrpcError } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "../context.js";
+import type { ServerFrame } from "../ws/events.js";
 import {
 	appReturnLink,
 	finishSignIn,
@@ -459,6 +461,52 @@ describe("finishing a sign-in", () => {
 		await finishSignIn(ctx, signInAs(STRANGER, "alex.example.com", request));
 
 		expect(revoked).toEqual([]);
+	});
+
+	it("sends an adopted Space to the creator's other connections", async () => {
+		const sent: Array<{ did: string; frame: ServerFrame }> = [];
+
+		ctx = {
+			...ctx,
+			config: { PUBLIC_URL: "https://appview.test", APPVIEW_DID: "did:web:appview.test" },
+			announce: {
+				toUser: (did: string, frame: ServerFrame) => {
+					sent.push({ did, frame });
+				},
+			},
+			provisioner: {
+				adoptAuthorized: async (_host: unknown, request: { did: string }) => ({
+					did: request.did,
+					handle: "nightowls.example.com",
+					spaces: communitySpaces(request.did),
+					ownerRole: "3lkowner000000",
+					memberRole: "3lkmembers0000",
+					channels: { text: "at://text", voice: "at://voice" },
+				}),
+			},
+		} as unknown as AppContext;
+
+		const { request } = await handleAuthorizeHost(ctx, OWNER, {
+			identifier: "nightowls.example.com",
+			intent: "adopt",
+			name: "Night Owls",
+		});
+
+		await expect(
+			finishSignIn(ctx, signInAs(BYO, "nightowls.example.com", request)),
+		).resolves.toEqual({ id: request, failure: undefined });
+
+		expect(sent).toMatchObject([
+			{
+				did: OWNER,
+				frame: {
+					$type: "social.colibri.beta.sync.defs#communityEvent",
+					event: "create",
+					community: BYO,
+					view: { did: BYO, name: "Night Owls", viewer: { isMember: true } },
+				},
+			},
+		]);
 	});
 
 	it("reconnects a community through the new sign-in", async () => {

@@ -481,13 +481,13 @@ const memberEvent = /*#__PURE__*/ l.typedObject<MemberEvent>($nsid, "memberEvent
 
 export { memberEvent };
 
-/** A community's profile or settings changed. */
+/** A community was created, or its profile or settings changed. Creation goes to the creator only. */
 type CommunityEvent = { $type?: "social.colibri.beta.sync.defs#communityEvent";
 
   /**
    * What happened.
    */
-  "event":"update" | "delete" | l.UnknownString;
+  "event":"create" | "update" | "delete" | l.UnknownString;
 
   /**
    * The community.
@@ -501,8 +501,8 @@ type CommunityEvent = { $type?: "social.colibri.beta.sync.defs#communityEvent";
 
 export type { CommunityEvent };
 
-/** A community's profile or settings changed. */
-const communityEvent = /*#__PURE__*/ l.typedObject<CommunityEvent>($nsid, "communityEvent", /*#__PURE__*/ l.object({"event":/*#__PURE__*/ l.string<{"knownValues":["update","delete"]}>(),"community":/*#__PURE__*/ l.string({"format":"did"}),"view":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<CommunityDefs.CommunityView>((() => CommunityDefs.communityView) as any))}));
+/** A community was created, or its profile or settings changed. Creation goes to the creator only. */
+const communityEvent = /*#__PURE__*/ l.typedObject<CommunityEvent>($nsid, "communityEvent", /*#__PURE__*/ l.object({"event":/*#__PURE__*/ l.string<{"knownValues":["create","update","delete"]}>(),"community":/*#__PURE__*/ l.string({"format":"did"}),"view":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<CommunityDefs.CommunityView>((() => CommunityDefs.communityView) as any))}));
 
 export { communityEvent };
 

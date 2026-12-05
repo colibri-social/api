@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import type { EventBus } from "./bus.js";
 import type { ClusterOrder, OrderResult } from "./cluster/orders.js";
 import type { AppContext } from "./context.js";
+import type { CommunityView } from "./views/community.js";
 import type { ThreadRow, ThreadViews } from "./views/thread.js";
 import type { VoiceCommand } from "./voice-calls.js";
 import type { ServerFrame } from "./ws/events.js";
@@ -234,6 +235,15 @@ export const communityEvent = (event: "update" | "delete", community: string): S
 		$type: "social.colibri.beta.sync.defs#communityEvent",
 		event,
 		community,
+	};
+};
+
+export const communityCreatedEvent = (view: CommunityView): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#communityEvent",
+		event: "create",
+		community: view.did,
+		view,
 	};
 };
 

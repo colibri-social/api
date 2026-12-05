@@ -5,6 +5,7 @@ import {
 	CommunityCredentialError,
 	communitySpaceUris,
 	isAdmin,
+	type ProvisionedCommunity,
 	ProvisioningRefused,
 } from "@colibri-social/community";
 import { MissingKemKeyError } from "@colibri-social/identity";
@@ -16,7 +17,10 @@ import type { AppContext } from "../context.js";
 import { backfillDefaultRole } from "../heal.js";
 import { HOST_OAUTH_PATHS, type HostSignIn } from "../host-oauth.js";
 import { route } from "../route.js";
+import { ActorViews } from "../views/actor.js";
+import { CommunityViews } from "../views/community.js";
 import { asyncHandler } from "./async-handler.js";
+import { announceCommunityCreated } from "./community-provision.js";
 import type { RouteDeps } from "./types.js";
 
 type HostingView = social.colibri.beta.community.getHosting.HostingView;
@@ -275,16 +279,20 @@ const finishAdopt = async (
 
 	if (await ctx.loader.community(did)) return { failure: "alreadyHosts" };
 
+	const input = {
+		name: row.input?.name ?? signIn.host.session.handle,
+		description: row.input?.description,
+		requiresApprovalToJoin: row.input?.requiresApprovalToJoin,
+	};
+
+	let provisioned: ProvisionedCommunity;
+
 	try {
-		await ctx.provisioner.adoptAuthorized(signIn.host, {
+		provisioned = await ctx.provisioner.adoptAuthorized(signIn.host, {
 			did,
-			name: row.input?.name ?? signIn.host.session.handle,
-			description: row.input?.description,
-			requiresApprovalToJoin: row.input?.requiresApprovalToJoin,
+			...input,
 			creator: row.actor,
 		});
-
-		return { result: did };
 	} catch (error) {
 		if (error instanceof ProvisioningRefused && error.reason === "alreadyASpaceCommunity") {
 			return { failure: "alreadyHosts" };
@@ -298,6 +306,18 @@ const finishAdopt = async (
 
 		return { failure: "failed" };
 	}
+
+	await announceCommunityCreated(
+		ctx,
+		new CommunityViews(ctx, new ActorViews(ctx)),
+		row.actor,
+		provisioned,
+		input,
+	).catch((error: unknown) =>
+		ctx.log.warn({ community: did, err: error }, "hostSignIn.announceFailed"),
+	);
+
+	return { result: did };
 };
 
 const finishReconnect = async (

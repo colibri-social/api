@@ -7,11 +7,12 @@ import {
 import { communitySpaces } from "@colibri-social/lexicons";
 import { XrpcError } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { silentAnnouncer } from "../announce.js";
+import { type Announcer, silentAnnouncer } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
 import { CommunityViews } from "../views/community.js";
-import { handleAdoptCommunity } from "./community-provision.js";
+import type { ServerFrame } from "../ws/events.js";
+import { handleAdoptCommunity, handleCreateCommunity } from "./community-provision.js";
 
 const NOW = "2026-08-23T00:00:00.000Z";
 const APPVIEW = "did:web:appview.test";
@@ -25,6 +26,7 @@ let adoptions: Array<{ did: string; pdsEndpoint: string; creator: string }>;
 let forgotten: string[];
 let hostFor: (did: string) => Promise<string>;
 let adopt: (request: { did: string; pdsEndpoint: string; creator: string }) => Promise<unknown>;
+let toUser: Array<{ did: string; frame: ServerFrame }>;
 
 const input = {
 	did: BYO,
@@ -52,6 +54,7 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 	adoptions = [];
 	forgotten = [];
+	toUser = [];
 	hostFor = async () => THEIRS;
 
 	adopt = async (request) => {
@@ -62,8 +65,15 @@ beforeEach(async () => {
 
 	const loader = new CommunityLoader({ db: database.db, tables: database.tables });
 
+	const announce: Announcer = {
+		...silentAnnouncer,
+		toUser: (did, frame) => {
+			toUser.push({ did, frame });
+		},
+	};
+
 	ctx = {
-		announce: silentAnnouncer,
+		announce,
 		config: { PUBLIC_URL: "https://appview.test", APPVIEW_DID: APPVIEW },
 		database,
 		loader,
@@ -75,6 +85,7 @@ beforeEach(async () => {
 		},
 		provisioner: {
 			adopt: (request: { did: string; pdsEndpoint: string; creator: string }) => adopt(request),
+			create: async () => provisioned(BYO),
 		},
 		identity: {
 			resolveDid: async () => {
@@ -107,6 +118,45 @@ describe("community.adopt", () => {
 		expect(result.community.did).toBe(BYO);
 		expect(result.community.handle).toBe("byo.example");
 		expect(result.community.managingApp).toBe(APPVIEW);
+	});
+
+	it("sends the new Space to the creator's other connections", async () => {
+		const result = await call();
+
+		expect(toUser).toEqual([
+			{
+				did: CALLER,
+				frame: {
+					$type: "social.colibri.beta.sync.defs#communityEvent",
+					event: "create",
+					community: BYO,
+					view: result.community,
+				},
+			},
+		]);
+
+		expect(result.community.viewer.isMember).toBe(true);
+	});
+
+	it("sends a Space created on Colibri to the creator's other connections", async () => {
+		const result = await handleCreateCommunity(
+			ctx,
+			new CommunityViews(ctx, new ActorViews(ctx)),
+			CALLER,
+			{ name: "Fresh" },
+		);
+
+		expect(toUser).toEqual([
+			{
+				did: CALLER,
+				frame: {
+					$type: "social.colibri.beta.sync.defs#communityEvent",
+					event: "create",
+					community: BYO,
+					view: result.community,
+				},
+			},
+		]);
 	});
 
 	it("records the offered defaults, so members get no baseline past the default role", async () => {
@@ -183,5 +233,6 @@ describe("community.adopt", () => {
 
 		await expect(call()).rejects.toMatchObject({ customErrorName: "UpstreamFailure" });
 		expect(forgotten).toEqual([BYO]);
+		expect(toUser).toEqual([]);
 	});
 });

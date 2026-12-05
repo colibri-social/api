@@ -11,21 +11,23 @@ import {
 import { PERMISSIONS } from "@colibri-social/lexicons";
 import { XrpcError } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
-import { communityProgressEvent } from "../announce.js";
+import { communityCreatedEvent, communityProgressEvent } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { backfillDefaultRole } from "../heal.js";
 import type { CommunityView, CommunityViews } from "../views/community.js";
+
+type ProvisionedInput = {
+	name: string;
+	description?: string;
+	requiresApprovalToJoin?: boolean;
+	overrideUserNameColors?: boolean;
+};
 
 const provisionedView = async (
 	communities: CommunityViews,
 	callerDid: string,
 	provisioned: ProvisionedCommunity,
-	input: {
-		name: string;
-		description?: string;
-		requiresApprovalToJoin?: boolean;
-		overrideUserNameColors?: boolean;
-	},
+	input: ProvisionedInput,
 	managingApp: string,
 ): Promise<{ community: CommunityView }> => {
 	const now = new Date().toISOString();
@@ -90,6 +92,26 @@ const provisionedView = async (
 	};
 
 	return { community: await communities.community(row, authz, 1) };
+};
+
+export const announceCommunityCreated = async (
+	ctx: AppContext,
+	communities: CommunityViews,
+	creator: string,
+	provisioned: ProvisionedCommunity,
+	input: ProvisionedInput,
+): Promise<{ community: CommunityView }> => {
+	const body = await provisionedView(
+		communities,
+		creator,
+		provisioned,
+		input,
+		ctx.config.APPVIEW_DID,
+	);
+
+	ctx.announce.toUser(creator, communityCreatedEvent(body.community));
+
+	return body;
 };
 
 const isTransportFailure = (error: unknown): error is Error => {
@@ -166,7 +188,7 @@ export const handleCreateCommunity = async (
 
 	await recordOfferedDefaults(ctx.database, provisioned.did);
 
-	return await provisionedView(communities, callerDid, provisioned, input, ctx.config.APPVIEW_DID);
+	return await announceCommunityCreated(ctx, communities, callerDid, provisioned, input);
 };
 
 export const handleAdoptCommunity = async (
@@ -236,7 +258,7 @@ export const handleAdoptCommunity = async (
 
 	await recordOfferedDefaults(ctx.database, provisioned.did);
 
-	return await provisionedView(communities, callerDid, provisioned, input, ctx.config.APPVIEW_DID);
+	return await announceCommunityCreated(ctx, communities, callerDid, provisioned, input);
 };
 
 export const handleRegisterCredentials = async (
