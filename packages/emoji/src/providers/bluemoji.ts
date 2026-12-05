@@ -19,11 +19,19 @@ type FormatKey = "png_128" | "webp_128" | "gif_128" | "apng_128" | "lottie";
 
 const FORMATS: readonly { key: FormatKey; format: EmojiFormat }[] = [
 	{ key: "webp_128", format: "webp" },
-	{ key: "png_128", format: "png" },
 	{ key: "apng_128", format: "apng" },
 	{ key: "gif_128", format: "gif" },
+	{ key: "png_128", format: "png" },
 	{ key: "lottie", format: "lottie" },
 ];
+
+const MAY_ANIMATE: ReadonlySet<EmojiFormat> = new Set(["webp", "apng", "gif"]);
+
+const ORIGINAL_FORMATS: Readonly<Record<string, EmojiFormat>> = {
+	"image/webp": "webp",
+	"image/apng": "apng",
+	"image/gif": "gif",
+};
 
 const ANIMATED: ReadonlySet<EmojiFormat> = new Set(["apng", "gif", "lottie"]);
 
@@ -71,23 +79,37 @@ const bareName = (name: string) => {
 	return name.replace(/^:+/, "").replace(/:+$/, "");
 };
 
+const originalImages = (original: unknown, images: readonly EmojiImage[]): EmojiImage[] => {
+	if (images.length === 0) {
+		const fallback = blobImage(original, "other");
+
+		return fallback ? [fallback] : [];
+	}
+
+	if (!isObject(original) || typeof original.mimeType !== "string") return [];
+
+	const format = ORIGINAL_FORMATS[original.mimeType];
+
+	if (!format || images.some((image) => MAY_ANIMATE.has(image.format))) return [];
+
+	const image = blobImage(original, format);
+
+	return image ? [image] : [];
+};
+
 const parseItem = (value: unknown): ParsedEmoji | null => {
 	if (!isObject(value) || !isObject(value.formats)) return null;
 	if (typeof value.name !== "string" || typeof value.createdAt !== "string") return null;
 
 	const formats = value.formats;
 
-	const images = FORMATS.flatMap(({ key, format }) => {
+	const sized = FORMATS.flatMap(({ key, format }) => {
 		const image = blobImage(formats[key], format, format === "lottie" ? undefined : 128);
 
 		return image ? [image] : [];
 	});
 
-	if (images.length === 0) {
-		const original = blobImage(formats.original, "other");
-
-		if (original) images.push(original);
-	}
+	const images = [...originalImages(formats.original, sized), ...sized];
 
 	if (images.length === 0) return null;
 

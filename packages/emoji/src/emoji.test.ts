@@ -93,6 +93,63 @@ describe("bluemoji", () => {
 		]);
 	});
 
+	const formatsOf = (formats: Record<string, unknown>) => {
+		const parsed = bluemojiProvider.parseItem({
+			name: ":party:",
+			createdAt: "2026-10-18T00:00:00.000Z",
+			formats,
+		});
+
+		return parsed?.images.map((entry) => `${entry.format}:${entry.cid}`);
+	};
+
+	const blob = (cid: string, mimeType: string) => {
+		return { ...image, ref: { $link: cid }, mimeType };
+	};
+
+	it("puts an animated original ahead of a static PNG rendition", () => {
+		expect(
+			formatsOf({
+				original: blob("original", "image/webp"),
+				png_128: blob("png", "image/png"),
+			}),
+		).toEqual(["webp:original", "png:png"]);
+
+		expect(
+			formatsOf({
+				original: blob("original", "image/gif"),
+				png_128: blob("png", "image/png"),
+			}),
+		).toEqual(["gif:original", "png:png"]);
+	});
+
+	it("leaves the original out when an animated rendition exists", () => {
+		expect(
+			formatsOf({
+				original: blob("original", "image/webp"),
+				webp_128: blob("webp", "image/webp"),
+				png_128: blob("png", "image/png"),
+			}),
+		).toEqual(["webp:webp", "png:png"]);
+
+		expect(
+			formatsOf({
+				original: blob("original", "image/gif"),
+				gif_128: blob("gif", "image/gif"),
+				png_128: blob("png", "image/png"),
+			}),
+		).toEqual(["gif:gif", "png:png"]);
+	});
+
+	it("leaves a PNG original out", () => {
+		expect(
+			formatsOf({
+				original: blob("original", "image/png"),
+				png_128: blob("png", "image/png"),
+			}),
+		).toEqual(["png:png"]);
+	});
+
 	it("rejects records without an image", () => {
 		expect(
 			bluemojiProvider.parseItem({ name: ":x:", createdAt: "2026-10-18", formats: {} }),
