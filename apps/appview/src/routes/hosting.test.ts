@@ -11,14 +11,10 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "../context.js";
 import type { ServerFrame } from "../ws/events.js";
-import {
-	appReturnLink,
-	finishSignIn,
-	handleAuthorizeHost,
-	handleGetHostAuthorization,
-	handleGetHosting,
-	handleHandOverHost,
-} from "./hosting.js";
+import { handleHandOverHost } from "./hand-over.js";
+import { finishSignIn } from "./host-sign-in.js";
+import { handleAuthorizeHost, handleGetHostAuthorization, handleGetHosting } from "./hosting.js";
+import { appReturnLink } from "./hosting-access.js";
 
 const OURS = "https://pds.ours.test";
 const COMMUNITY = "did:plc:communityxxxxxxxxxxxxxxxxxxx";
@@ -37,6 +33,8 @@ let storedOAuth: Array<{ community: string; connectedBy: string; pdsEndpoint: st
 let known: Set<string>;
 let withoutKem: Set<string>;
 let unresolvable: Set<string>;
+let movedAt: string | null;
+let hostChecks: number;
 
 const storedInput = async (request: string) => {
 	const table = database.tables.hostAuthorizations;
@@ -114,6 +112,15 @@ const build = (options: { oauth?: boolean } = {}) => {
 				storedOAuth.push(credentials);
 			},
 			handOver: () => handOver(),
+			hostChanged: async () => {
+				hostChecks += 1;
+
+				if (!record || !movedAt) return false;
+
+				record = { ...record, handOver: null, needsReauthAt: movedAt };
+
+				return true;
+			},
 		},
 	} as unknown as AppContext;
 };
@@ -127,6 +134,8 @@ beforeEach(async () => {
 	known = new Set();
 	withoutKem = new Set();
 	unresolvable = new Set();
+	movedAt = null;
+	hostChecks = 0;
 	communities = new Set([COMMUNITY]);
 
 	handOver = async () => ({
@@ -333,6 +342,48 @@ describe("getHosting", () => {
 			needsSignIn: false,
 			handOverExpiresAt: "2026-10-23T11:00:00.000Z",
 		});
+	});
+
+	it("asks for a sign-in once a handed-over Space has moved", async () => {
+		record = {
+			community: COMMUNITY,
+			pdsEndpoint: OURS,
+			identifier: "night-owls.ours.test",
+			source: "provisioned",
+			connectedBy: null,
+			needsReauthAt: null,
+			handOver: { handedOverBy: OWNER, expiresAt: "2026-10-23T11:00:00.000Z" },
+			createdAt: "2026-10-01T00:00:00.000Z",
+		};
+
+		movedAt = "2026-10-23T10:20:00.000Z";
+
+		const { hosting } = await handleGetHosting(ctx, OWNER, COMMUNITY);
+
+		expect(hostChecks).toBe(1);
+		expect(hosting.handOverExpiresAt).toBeUndefined();
+
+		expect(hosting).toMatchObject({
+			needsSignIn: true,
+			needsSignInSince: "2026-10-23T10:20:00.000Z",
+		});
+	});
+
+	it("doesn't look up the identity without a hand-over", async () => {
+		record = {
+			community: COMMUNITY,
+			pdsEndpoint: OURS,
+			identifier: "night-owls.ours.test",
+			source: "provisioned",
+			connectedBy: null,
+			needsReauthAt: null,
+			handOver: null,
+			createdAt: "2026-10-01T00:00:00.000Z",
+		};
+
+		await handleGetHosting(ctx, OWNER, COMMUNITY);
+
+		expect(hostChecks).toBe(0);
 	});
 
 	it("describes a community on its owner's account that needs a sign-in", async () => {

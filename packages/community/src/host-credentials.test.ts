@@ -1,12 +1,8 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import type { HostSession, PdsAdmin, PdsClient } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-	CommunityCredentialError,
-	CommunityCredentials,
-	type CommunityHost,
-	HostAuthorizationLost,
-} from "./credentials.js";
+import { CommunityCredentialError, HostAuthorizationLost } from "./credential-errors.js";
+import { CommunityCredentials, type CommunityHost } from "./credentials.js";
 import { SecretBox } from "./crypto.js";
 
 const OURS = "https://pds.ours.test";
@@ -269,5 +265,26 @@ describe("hand-overs", () => {
 
 		expect(record?.handOver).toBeNull();
 		expect(record?.needsReauthAt).toBe(clock.toISOString());
+	});
+
+	it("ends the hand-over as soon as the identity points at the new server", async () => {
+		const credentials = await build();
+
+		await storeProvisioned(credentials);
+		await credentials.handOver(COMMUNITY, { email: "lou@example.com", handedOverBy: OWNER });
+
+		current.set(COMMUNITY, ELSEWHERE);
+		clock = new Date("2026-10-23T10:20:00.000Z");
+
+		await expect(credentials.hostChanged(COMMUNITY)).resolves.toBe(true);
+
+		const record = await credentials.describe(COMMUNITY);
+
+		expect(record?.handOver).toBeNull();
+		expect(record?.needsReauthAt).toBe(clock.toISOString());
+
+		clock = new Date("2026-10-23T11:00:00.000Z");
+
+		await expect(credentials.expireHandOvers()).resolves.toEqual({ reset: [], moved: [] });
 	});
 });

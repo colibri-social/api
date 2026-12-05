@@ -1,7 +1,8 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import type { PdsAdmin, PdsClient, PdsSession } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CommunityCredentialError, CommunityCredentials } from "./credentials.js";
+import { CommunityCredentialError } from "./credential-errors.js";
+import { CommunityCredentials } from "./credentials.js";
 import { SecretBox } from "./crypto.js";
 
 const OURS = "https://pds.ours.test";
