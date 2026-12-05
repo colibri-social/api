@@ -502,6 +502,10 @@
 					"knownValues": ["popover", "modal"],
 					"description": "How the inbox opens on desktop. popover anchors it to the inbox button, modal opens it in a large dialog."
 				},
+				"errorReports": {
+					"type": "boolean",
+					"description": "Whether the client sends crash and error reports. Absent means it does."
+				},
 				"developerMode": {
 					"type": "boolean",
 					"description": "Whether the client shows identifiers and links to inspect records."

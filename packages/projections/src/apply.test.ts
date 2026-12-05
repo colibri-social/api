@@ -1706,6 +1706,7 @@ describe("personal spaces", () => {
 					doubleTapEnabled: true,
 				},
 				theme: "light",
+				errorReports: false,
 				developerMode: true,
 				recordExplorer: "atprotoAt",
 				hideModeratedMessages: true,
@@ -1725,6 +1726,7 @@ describe("personal spaces", () => {
 		expect(row?.clientPreferences).toEqual({
 			controls: { swipeLeftAction: "reply", doubleTapEnabled: true },
 			theme: "light",
+			errorReports: false,
 			developerMode: true,
 			recordExplorer: "atprotoAt",
 			hideModeratedMessages: true,

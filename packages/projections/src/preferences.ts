@@ -79,6 +79,7 @@ export const toStoredClientPreferences = (value: ClientPreferencesIn): ClientPre
 		quietLargeSpaces: value.quietLargeSpaces,
 		blueskyClient: value.blueskyClient,
 		customBlueskyClientBase: value.customBlueskyClientBase,
+		errorReports: value.errorReports,
 		developerMode: value.developerMode,
 		recordExplorer: value.recordExplorer,
 		hideModeratedMessages: value.hideModeratedMessages,

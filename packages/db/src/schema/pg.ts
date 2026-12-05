@@ -131,6 +131,7 @@ export type ClientPreferences = {
 	quietLargeSpaces?: boolean;
 	blueskyClient?: string;
 	customBlueskyClientBase?: string;
+	errorReports?: boolean;
 	developerMode?: boolean;
 	recordExplorer?: string;
 	hideModeratedMessages?: boolean;
