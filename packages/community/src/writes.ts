@@ -42,8 +42,28 @@ type Connection = Awaited<ReturnType<CommunityCredentials["connect"]>>;
 
 export class CommunityWriter {
 	private readonly pausedUntil = new Map<string, number>();
+	private readonly recordTurns = new Map<string, Promise<unknown>>();
 
 	constructor(private readonly deps: WriteDeps) {}
+
+	async withRecord<T>(
+		community: string,
+		record: { space: string; collection: string; rkey: string },
+		work: () => Promise<T>,
+	): Promise<T> {
+		const key = `${community} ${record.space} ${record.collection} ${record.rkey}`;
+		const previous = this.recordTurns.get(key) ?? Promise.resolve();
+		const turn = previous.catch(() => undefined).then(work);
+		const settled = turn.catch(() => undefined);
+
+		this.recordTurns.set(key, settled);
+
+		try {
+			return await turn;
+		} finally {
+			if (this.recordTurns.get(key) === settled) this.recordTurns.delete(key);
+		}
+	}
 
 	private now(): number {
 		return this.deps.now?.() ?? Date.now();

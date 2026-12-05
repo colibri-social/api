@@ -116,6 +116,9 @@ beforeEach(async () => {
 			},
 		},
 		writer: {
+			withRecord: (_community: string, _record: unknown, work: () => Promise<unknown>) => {
+				return work();
+			},
 			currentRecord: async () => {
 				const [row] = await database.db
 					.select({ value: database.tables.records.value })
@@ -372,6 +375,90 @@ describe("community images, projected through the real writer", () => {
 
 		await handleDeleteCommunityImage(ctx, OWNER, { community: COMMUNITY, kind: "banner" });
 		expect((await communityRow())?.bannerCid).toBeNull();
+	});
+});
+
+describe("concurrent image writes", () => {
+	const cids = [UPLOADED_CID, "bafkreibx77wq7gftkz3ewpoh2pklap6ykmnwdl4soup4khlfjoybdswd2q"];
+
+	beforeEach(() => {
+		let uploaded = 0;
+
+		const pds = {
+			uploadBlob: async (_session: unknown, bytes: Uint8Array, mimeType: string) => {
+				const cid = cids[uploaded % cids.length];
+
+				uploaded += 1;
+
+				return {
+					blob: {
+						$type: "blob" as const,
+						ref: { $link: cid },
+						mimeType,
+						size: bytes.byteLength,
+					},
+				};
+			},
+			putRecord: async (_session: unknown, write: { record: Record<string, unknown> }) => {
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				writes.push({ record: write.record });
+
+				return { uri: "at://x", cid: `bafyreirecord${writes.length}` };
+			},
+		};
+
+		ctx = {
+			...ctx,
+			writer: new CommunityWriter({
+				credentials: {
+					connect: async () => ({ pds, session: {} }),
+				} as never,
+				mirror: {
+					db: database.db,
+					tables: database.tables,
+					projections: {
+						db: database.db,
+						tables: database.tables,
+						now: () => NOW,
+					},
+				},
+			}),
+		} as AppContext;
+	});
+
+	it("keeps both images when the picture and banner are saved at the same time", async () => {
+		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
+		await Promise.all([
+			handlePutCommunityImage(ctx, OWNER, { community: COMMUNITY, kind: "picture" }, PNG),
+			handlePutCommunityImage(ctx, OWNER, { community: COMMUNITY, kind: "banner" }, PNG),
+		]);
+
+		const record = writes.at(-1)?.record;
+		const row = await communityRow();
+
+		expect(record?.picture).toBeDefined();
+		expect(record?.banner).toBeDefined();
+		expect(new Set([row?.pictureCid, row?.bannerCid])).toEqual(new Set(cids));
+	});
+
+	it("keeps a new image when a rename is saved at the same time", async () => {
+		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
+		const communities = new CommunityViews(ctx, new ActorViews(ctx));
+
+		await Promise.all([
+			handlePutCommunityImage(ctx, OWNER, { community: COMMUNITY, kind: "banner" }, PNG),
+			handleUpdateCommunity(ctx, communities, OWNER, {
+				community: COMMUNITY,
+				name: "Renamed",
+			}),
+		]);
+
+		const record = writes.filter((w) => w.record.$type === COLLECTIONS.community).at(-1)?.record;
+
+		expect(record?.name).toBe("Renamed");
+		expect(record?.banner).toBeDefined();
 	});
 });
 

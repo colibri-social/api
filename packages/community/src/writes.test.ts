@@ -110,3 +110,62 @@ describe("CommunityWriter.putMany", () => {
 		expect(pds.applyWrites).not.toHaveBeenCalled();
 	});
 });
+
+describe("CommunityWriter.withRecord", () => {
+	const PROFILE = {
+		space: "at:space/did:plc:communityxxxxxxxxxxxxxxxxxxx/social.colibri.beta.community/self",
+		collection: "social.colibri.beta.community",
+		rkey: "self",
+	};
+
+	const writer = () => {
+		return writerFor({}, { now: 0 });
+	};
+
+	it("runs work on the same record one at a time, in order", async () => {
+		const subject = writer();
+		const events: string[] = [];
+
+		const step = (name: string, ms: number) => {
+			return subject.withRecord(COMMUNITY, PROFILE, async () => {
+				events.push(`${name} start`);
+				await new Promise((resolve) => setTimeout(resolve, ms));
+				events.push(`${name} end`);
+			});
+		};
+
+		await Promise.all([step("a", 20), step("b", 1)]);
+
+		expect(events).toEqual(["a start", "a end", "b start", "b end"]);
+	});
+
+	it("keeps going after a failed turn", async () => {
+		const subject = writer();
+
+		const failing = subject.withRecord(COMMUNITY, PROFILE, async () => {
+			throw new Error("upstream failed");
+		});
+
+		const next = subject.withRecord(COMMUNITY, PROFILE, async () => "written");
+
+		await expect(failing).rejects.toThrow("upstream failed");
+		await expect(next).resolves.toBe("written");
+	});
+
+	it("runs work on different communities side by side", async () => {
+		const subject = writer();
+		const events: string[] = [];
+
+		const step = (community: string, ms: number) => {
+			return subject.withRecord(community, PROFILE, async () => {
+				events.push(`${community} start`);
+				await new Promise((resolve) => setTimeout(resolve, ms));
+				events.push(`${community} end`);
+			});
+		};
+
+		await Promise.all([step(COMMUNITY, 20), step(OTHER, 1)]);
+
+		expect(events.slice(0, 2)).toEqual([`${COMMUNITY} start`, `${OTHER} start`]);
+	});
+});

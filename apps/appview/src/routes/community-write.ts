@@ -81,26 +81,32 @@ export const handleUpdateCommunity = async (
 		.where(eq(ctx.database.tables.categories.community, input.community))
 		.orderBy(asc(ctx.database.tables.categories.position));
 
-	const existing = await ctx.writer.currentRecord(
-		input.community,
-		spaces.profile,
-		COLLECTIONS.community,
-		SELF,
-	);
+	const profile = {
+		space: spaces.profile,
+		collection: COLLECTIONS.community,
+		rkey: SELF,
+	};
 
 	try {
-		await ctx.writer.put(input.community, {
-			space: spaces.profile,
-			collection: COLLECTIONS.community,
-			rkey: SELF,
-			record: {
-				...(existing ?? {}),
-				$type: COLLECTIONS.community,
-				name: nextName,
-				managingApp: row.managingApp ?? ctx.config.APPVIEW_DID,
-				...(nextDescription ? { description: nextDescription } : {}),
-				...(row.migratedFrom ? { migratedFrom: row.migratedFrom } : {}),
-			},
+		await ctx.writer.withRecord(input.community, profile, async () => {
+			const existing = await ctx.writer.currentRecord(
+				input.community,
+				profile.space,
+				profile.collection,
+				profile.rkey,
+			);
+
+			await ctx.writer.put(input.community, {
+				...profile,
+				record: {
+					...(existing ?? {}),
+					$type: COLLECTIONS.community,
+					name: nextName,
+					managingApp: row.managingApp ?? ctx.config.APPVIEW_DID,
+					...(nextDescription ? { description: nextDescription } : {}),
+					...(row.migratedFrom ? { migratedFrom: row.migratedFrom } : {}),
+				},
+			});
 		});
 
 		await writeCommunitySettings(ctx, ctx.writer, input.community, {

@@ -14,6 +14,13 @@ import { credentialsUnavailable } from "./failures.js";
 
 export type CommunityImageKind = "picture" | "banner";
 
+type ImageBlob = {
+	$type: "blob";
+	ref: { $link: string };
+	mimeType: string;
+	size: number;
+};
+
 const IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
 const MAX_IMAGE_BYTES: Record<CommunityImageKind, number> = {
@@ -106,18 +113,13 @@ const staleImageKind = (
 	return null;
 };
 
-const writeCommunityImage = async (
+const writeImageRecord = async (
 	ctx: AppContext,
-	callerDid: string,
 	community: string,
+	row: Awaited<ReturnType<typeof requireCommunity>>,
 	kind: CommunityImageKind,
-	blob: { $type: "blob"; ref: { $link: string }; mimeType: string; size: number } | null,
-): Promise<{ community: CommunityView }> => {
-	const row = await requireCommunity(ctx, community);
-	const authz = await ctx.loader.authz(community, callerDid);
-
-	if (!has(authz, "community.manage")) throw forbidden("community.manage");
-
+	blob: ImageBlob | null,
+): Promise<void> => {
 	const spaces = communitySpaces(community);
 
 	const existing = await ctx.writer.currentRecord(
@@ -163,6 +165,36 @@ const writeCommunityImage = async (
 
 		throw error;
 	}
+};
+
+const writeCommunityImage = async (
+	ctx: AppContext,
+	callerDid: string,
+	community: string,
+	kind: CommunityImageKind,
+	blob: ImageBlob | null,
+): Promise<{ community: CommunityView }> => {
+	await requireCommunity(ctx, community);
+
+	const authz = await ctx.loader.authz(community, callerDid);
+
+	if (!has(authz, "community.manage")) throw forbidden("community.manage");
+
+	const spaces = communitySpaces(community);
+
+	const target = {
+		space: spaces.profile,
+		collection: COLLECTIONS.community,
+		rkey: SELF,
+	};
+
+	const row = await ctx.writer.withRecord(community, target, async () => {
+		const current = await requireCommunity(ctx, community);
+
+		await writeImageRecord(ctx, community, current, kind, blob);
+
+		return current;
+	});
 
 	ctx.announce.toCommunity(community, communityEvent("update", community));
 
