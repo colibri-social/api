@@ -262,6 +262,11 @@ export const completeMigration = async (
 	try {
 		fetched = await deps.fetchRepo(space.uri, author);
 	} catch (cause) {
+		deps.log?.warn(
+			{ code: "VerificationFailed", space: space.uri, author, err: cause },
+			"polyfill.verificationFailed",
+		);
+
 		await setRepoMode(tables, space.uri, author, "migrating", "polyfill", updatedAt);
 
 		throw verificationFailed(
@@ -305,10 +310,16 @@ export const completeMigration = async (
 	}
 
 	const held = await heldRecords(tables, space.uri, author);
+	const missing = differingUris(space.uri, author, held, fetched.records);
+
+	deps.log?.warn(
+		{ code: "MigrationMismatch", space: space.uri, author, missing: missing.length },
+		"polyfill.mismatch",
+	);
 
 	await setRepoMode(tables, space.uri, author, "migrating", "polyfill", updatedAt);
 
-	return { mode: "polyfill", missing: differingUris(space.uri, author, held, fetched.records) };
+	return { mode: "polyfill", missing };
 };
 
 export type FallbackDeps = {

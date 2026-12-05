@@ -88,6 +88,7 @@ const polyfillDepsFor = (ctx: AppContext): PolyfillDeps => {
 			);
 		},
 		markReferenced: (author, cids) => markReferenced(blobIndex, author, cids),
+		log: ctx.log,
 	};
 };
 

@@ -11,6 +11,7 @@ import {
 import type { FetchedRepo, RepoChange } from "@colibri-social/space-sync";
 import { and, eq } from "drizzle-orm";
 import { ColibriError, notFound } from "../errors.js";
+import type { Logger } from "../logger.js";
 import type { SpacesSupport } from "./detect.js";
 import { type HostMode, parseHostMode } from "./host-mode.js";
 
@@ -23,6 +24,7 @@ export type PolyfillDeps = {
 	publish: (change: RepoChange) => void;
 	fetchRepo: (space: string, author: string) => Promise<FetchedRepo>;
 	markReferenced?: (author: string, cids: string[]) => Promise<void>;
+	log?: Pick<Logger, "warn">;
 	now?: () => Date;
 };
 
