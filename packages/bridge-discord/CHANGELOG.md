@@ -1,5 +1,18 @@
 # @colibri-social/bridge-discord
 
+## 0.5.2
+
+### Patch Changes
+
+- c5b30eb: Bridged messages from an author whose avatar is larger than 1 MB now post and import without the avatar. The Discord connector requests animated avatars as static images, so they stay under the limit. An oversized avatar used to fail every message from that author and stop a history import at the same batch on every retry
+- Updated dependencies [f855444]
+- Updated dependencies [3799b4e]
+- Updated dependencies [c5b30eb]
+- Updated dependencies [ca427b5]
+- Updated dependencies [53a327c]
+- Updated dependencies [e001020]
+  - @colibri-social/bridge-core@0.6.5
+
 ## 0.5.1
 
 ### Patch Changes

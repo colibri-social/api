@@ -1,5 +1,16 @@
 # @colibri-social/community
 
+## 2.21.13
+
+### Patch Changes
+
+- 89a8ba9: Turning off "View channels" on a Space's default role now hides every channel from members who have no other way in. Spaces created or adopted since the last AppView restart gave every member read and post access regardless of the default role, and a restart re-granted the default permissions an admin had removed.
+- ca427b5: History imports that wait for another import in the same Space now show as queued, and finished imports no longer wait in line. Progress of imports that admins replaced or unlinked is cleared, so it no longer counts as stalled. Bridges import up to 5 messages per second per Space with bursts of 250, configurable with `BRIDGE_IMPORT_RATE` and `BRIDGE_IMPORT_BURST`.
+- Updated dependencies [ca427b5]
+  - @colibri-social/appview-db@0.29.4
+  - @colibri-social/lexicons@2.50.2
+  - @colibri-social/projections@1.19.5
+
 ## 2.21.12
 
 ### Patch Changes

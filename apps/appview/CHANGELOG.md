@@ -1,5 +1,28 @@
 # @colibri-social/appview
 
+## 2.49.5
+
+### Patch Changes
+
+- 89a8ba9: Turning off "View channels" on a Space's default role now hides every channel from members who have no other way in. Spaces created or adopted since the last AppView restart gave every member read and post access regardless of the default role, and a restart re-granted the default permissions an admin had removed.
+- bb1811b: A voice node that shuts down hands its calls to another voice node and sends callers there, so their calls keep running
+- 3718a0c: Add `deploy/traefik/pds-edge.yml`, a Traefik route on the main node that serves `api.colibri.social` from the local AppView and falls back to the failover node, so a PDS on the same host that maps `api.colibri.social` to the node's public IP skips the Cloudflare round trip on every message send
+- bf4be6c: Checks that an account publishes an `#atproto_kem` key before it hosts a Space, and logs which space method a PDS is missing when it can't host one
+- 011bab4: A Space hosted on its owner's own account keeps running after the owner signs in to it again, so the AppView no longer asks for another sign-in a minute later
+- 831f4d7: Fix voice participants who stayed in a call after their connection closed while the join was still running, so a quick join and hang up no longer leaves them listed in the channel
+- c5b30eb: The AppView logs `bridge.import.rejected` with the error code, message and calling bridge whenever it rejects a `bridge.importMessages` or `bridge.reportBackfill` call, apart from rate limits, so failed history imports from self-hosted bridges show up in the AppView logs
+- 592abd1: Only members of a Space can see who is in its voice channels. Profiles, member lists of other Spaces and presence updates no longer reveal someone's call.
+- ca427b5: History imports that wait for another import in the same Space now show as queued, and finished imports no longer wait in line. Progress of imports that admins replaced or unlinked is cleared, so it no longer counts as stalled. Bridges import up to 5 messages per second per Space with bursts of 250, configurable with `BRIDGE_IMPORT_RATE` and `BRIDGE_IMPORT_BURST`.
+- Updated dependencies [89a8ba9]
+- Updated dependencies [4f0704c]
+- Updated dependencies [ca427b5]
+  - @colibri-social/community@2.21.13
+  - @colibri-social/emoji@0.2.1
+  - @colibri-social/appview-db@0.29.4
+  - @colibri-social/lexicons@2.50.2
+  - @colibri-social/projections@1.19.5
+  - @colibri-social/notifications@1.13.12
+
 ## 2.49.4
 
 ### Patch Changes

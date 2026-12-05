@@ -1,5 +1,14 @@
 # @colibri-social/projections
 
+## 1.19.5
+
+### Patch Changes
+
+- ca427b5: History imports that wait for another import in the same Space now show as queued, and finished imports no longer wait in line. Progress of imports that admins replaced or unlinked is cleared, so it no longer counts as stalled. Bridges import up to 5 messages per second per Space with bursts of 250, configurable with `BRIDGE_IMPORT_RATE` and `BRIDGE_IMPORT_BURST`.
+- Updated dependencies [ca427b5]
+  - @colibri-social/appview-db@0.29.4
+  - @colibri-social/lexicons@2.50.2
+
 ## 1.19.4
 
 ### Patch Changes
