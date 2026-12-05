@@ -60,6 +60,7 @@ export const toStoredClientPreferences = (value: ClientPreferencesIn): ClientPre
 				doubleTapEnabled: value.controls.doubleTapEnabled,
 				doubleTapAction: value.controls.doubleTapAction,
 				doubleTapReactionEmoji: value.controls.doubleTapReactionEmoji,
+				doubleTapReactionCustomEmoji: value.controls.doubleTapReactionCustomEmoji,
 			}),
 		theme: value.theme,
 		messagePreviews: value.messagePreviews,

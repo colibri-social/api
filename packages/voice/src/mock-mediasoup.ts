@@ -1,11 +1,5 @@
 import { EventEmitter } from "node:events";
-import type {
-	ConsumerType,
-	MediaKind,
-	Router,
-	RtpCapabilities,
-	Worker,
-} from "mediasoup/types";
+import type { ConsumerType, MediaKind, Router, RtpCapabilities, Worker } from "mediasoup/types";
 import { vi } from "vitest";
 
 let nextId = 0;

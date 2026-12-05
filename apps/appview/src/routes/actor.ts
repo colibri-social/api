@@ -1,6 +1,13 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
 import type { ClientPreferences } from "@colibri-social/appview-db";
-import { asDatetime, asDid, asSpaceRef, decodeMuteSubject, social } from "@colibri-social/lexicons";
+import {
+	asAtUri,
+	asDatetime,
+	asDid,
+	asSpaceRef,
+	decodeMuteSubject,
+	social,
+} from "@colibri-social/lexicons";
 import { DEFAULT_NOTIFICATION_LEVEL } from "@colibri-social/projections";
 import { and, asc, count, eq, inArray, ne, or } from "drizzle-orm";
 import type { AppContext } from "../context.js";
@@ -134,13 +141,27 @@ const handleGetPreferences = async (
 	};
 };
 
-const clientPreferencesView = (
-	stored: ClientPreferences | undefined,
-): social.colibri.beta.actor.defs.ClientPreferences => {
-	const { dismissedLegacyCommunities, ...rest } = stored ?? {};
+const controlsView = (
+	stored: NonNullable<ClientPreferences["controls"]>,
+): social.colibri.beta.actor.defs.Controls => {
+	const { doubleTapReactionCustomEmoji, ...rest } = stored;
 
 	return {
 		...rest,
+		...(doubleTapReactionCustomEmoji
+			? { doubleTapReactionCustomEmoji: asAtUri(doubleTapReactionCustomEmoji) }
+			: {}),
+	};
+};
+
+const clientPreferencesView = (
+	stored: ClientPreferences | undefined,
+): social.colibri.beta.actor.defs.ClientPreferences => {
+	const { dismissedLegacyCommunities, controls, ...rest } = stored ?? {};
+
+	return {
+		...rest,
+		...(controls ? { controls: controlsView(controls) } : {}),
 		...(dismissedLegacyCommunities
 			? { dismissedLegacyCommunities: dismissedLegacyCommunities.map(asDid) }
 			: {}),

@@ -20,6 +20,7 @@ const SPACES = communitySpaces(COMMUNITY);
 const TEXT_CHANNEL = channelSpace(COMMUNITY, "social.colibri.beta.channel.text", "3lkchannel1");
 const THREAD = threadSpace(COMMUNITY, "3lkthread1");
 const NOW = "2026-08-23T00:00:00.000Z";
+const EMOJI_URI = `at://${MEMBER}/social.colibri.beta.emoji/3lkemoji1`;
 const PICTURE_CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiibsojllbf5xhqzy6a";
 
 const jsonBlob = (cid: string, mimeType = "image/png") => {
@@ -1704,6 +1705,7 @@ describe("personal spaces", () => {
 					$type: "social.colibri.beta.actor.defs#controls",
 					swipeLeftAction: "reply",
 					doubleTapEnabled: true,
+					doubleTapReactionCustomEmoji: EMOJI_URI,
 				},
 				theme: "light",
 				errorReports: false,
@@ -1724,7 +1726,11 @@ describe("personal spaces", () => {
 		expect(row?.notificationLevel).toBe("nothing");
 
 		expect(row?.clientPreferences).toEqual({
-			controls: { swipeLeftAction: "reply", doubleTapEnabled: true },
+			controls: {
+				swipeLeftAction: "reply",
+				doubleTapEnabled: true,
+				doubleTapReactionCustomEmoji: EMOJI_URI,
+			},
 			theme: "light",
 			errorReports: false,
 			developerMode: true,

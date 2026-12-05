@@ -97,6 +97,7 @@ export type StoredControls = {
 	doubleTapEnabled?: boolean;
 	doubleTapAction?: string;
 	doubleTapReactionEmoji?: string;
+	doubleTapReactionCustomEmoji?: string;
 };
 
 export type StoredVoiceView = {

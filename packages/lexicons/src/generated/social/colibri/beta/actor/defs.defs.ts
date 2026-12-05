@@ -600,12 +600,17 @@ type Controls = { $type?: "social.colibri.beta.actor.defs#controls";
   /**
    * The emoji a double tap reacts with.
    */
-  "doubleTapReactionEmoji"?:string };
+  "doubleTapReactionEmoji"?:string;
+
+  /**
+   * The custom emoji a double tap reacts with. A client falls back to doubleTapReactionEmoji where the custom emoji can't be used.
+   */
+  "doubleTapReactionCustomEmoji"?:l.AtUriString };
 
 export type { Controls };
 
 /** Touch gestures in a channel. */
-const controls = /*#__PURE__*/ l.typedObject<Controls>($nsid, "controls", /*#__PURE__*/ l.object({"swipeLeftAction":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["members","reply"]}>()),"doubleTapEnabled":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"doubleTapAction":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["react","editOrReply"]}>()),"doubleTapReactionEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":64,"maxGraphemes":1}))}));
+const controls = /*#__PURE__*/ l.typedObject<Controls>($nsid, "controls", /*#__PURE__*/ l.object({"swipeLeftAction":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["members","reply"]}>()),"doubleTapEnabled":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"doubleTapAction":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["react","editOrReply"]}>()),"doubleTapReactionEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":64,"maxGraphemes":1})),"doubleTapReactionCustomEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"at-uri"}))}));
 
 export { controls };
 

@@ -570,6 +570,11 @@
 					"maxLength": 64,
 					"maxGraphemes": 1,
 					"description": "The emoji a double tap reacts with."
+				},
+				"doubleTapReactionCustomEmoji": {
+					"type": "string",
+					"format": "at-uri",
+					"description": "The custom emoji a double tap reacts with. A client falls back to doubleTapReactionEmoji where the custom emoji can't be used."
 				}
 			}
 		},
