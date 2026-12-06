@@ -1,5 +1,13 @@
 # @colibri-social/bridge-core
 
+## 0.6.6
+
+### Patch Changes
+
+- ed7cf53: Bridged messages get their avatars back after the Space's host deleted the avatar file, stop replacing avatars for a registration once it's removed, park a member's host when it rejects the space credential with a bare `authentication required`.
+- Updated dependencies [ed7cf53]
+  - @colibri-social/lexicons@2.51.1
+
 ## 0.6.5
 
 ### Patch Changes
