@@ -9,7 +9,7 @@ import {
 	SPACE_TYPES,
 } from "@colibri-social/lexicons";
 import { applyChange, type ProjectionDeps, type SpaceChange } from "@colibri-social/projections";
-import { nextTid, spaceRecordUri } from "@colibri-social/space";
+import { nextTid, SpaceCredentialError, spaceRecordUri } from "@colibri-social/space";
 import type { FetchedRepo, RepoChange } from "@colibri-social/space-sync";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -501,6 +501,29 @@ describe("migration", () => {
 
 		expect((await loadRepo(tables(), CHANNEL, MEMBER))?.mode).toBe("polyfill");
 		expect(await beginMigration(deps(), MEMBER)).toEqual({ spaces: [CHANNEL] });
+	});
+
+	it("settles a repo whose space was deleted and drops the space", async () => {
+		const dropped: string[] = [];
+
+		const gone: PolyfillDeps = {
+			...deps(),
+			fetchRepo: async (space) => {
+				throw new SpaceCredentialError(space, "spaceDeleted", `${space} has been deleted`);
+			},
+			dropSpace: (space) => dropped.push(space),
+		};
+
+		await beginMigration(gone, MEMBER);
+
+		expect(await completeMigration(gone, MEMBER, { space: CHANNEL })).toEqual({
+			mode: "native",
+		});
+
+		expect(dropped).toEqual([CHANNEL]);
+		expect((await loadRepo(tables(), CHANNEL, MEMBER))?.mode).toBe("native");
+		expect((await getPolyfillStatus(gone, MEMBER)).mode).toBe("native");
+		expect(await beginMigration(gone, MEMBER)).toEqual({ spaces: [] });
 	});
 
 	it("refuses to complete a repo that hasn't started moving", async () => {

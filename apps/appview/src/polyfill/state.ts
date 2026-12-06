@@ -23,6 +23,7 @@ export type PolyfillDeps = {
 	pdsOf: (did: string) => Promise<string | null>;
 	publish: (change: RepoChange) => void;
 	fetchRepo: (space: string, author: string) => Promise<FetchedRepo>;
+	dropSpace?: (space: string) => void;
 	markReferenced?: (author: string, cids: string[]) => Promise<void>;
 	log?: Pick<Logger, "warn">;
 	now?: () => Date;

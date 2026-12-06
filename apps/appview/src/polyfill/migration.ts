@@ -1,5 +1,5 @@
 import type { Database, Queryable, Schema } from "@colibri-social/appview-db";
-import { spaceRecordUri } from "@colibri-social/space";
+import { SpaceCredentialError, spaceRecordUri } from "@colibri-social/space";
 import type { FetchedRepo } from "@colibri-social/space-sync";
 import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { ColibriError } from "../errors.js";
@@ -50,6 +50,10 @@ const migrationNotStarted = () => {
 
 const verificationFailed = (message: string) => {
 	return new ColibriError("VerificationFailed", message);
+};
+
+const isSpaceDeleted = (error: unknown) => {
+	return error instanceof SpaceCredentialError && error.reason === "spaceDeleted";
 };
 
 const tablesOf = (deps: { database: Pick<Database, "primary" | "tables"> }): Tables => {
@@ -242,6 +246,24 @@ const seedCursor = async (
 		.onConflictDoUpdate({ target: [tables.spaceRepos.space, tables.spaceRepos.author], set: row });
 };
 
+const settleDeletedSpace = async (
+	deps: PolyfillDeps,
+	space: string,
+	author: string,
+	updatedAt: string,
+): Promise<CompleteOutcome> => {
+	await setRepoMode(tablesOf(deps), space, author, "migrating", "native", updatedAt, {
+		setHash: null,
+	});
+
+	deps.log?.warn({ code: "SpaceDeleted", space, author }, "polyfill.spaceDeleted");
+	deps.dropSpace?.(space);
+
+	await settleActor(deps, author);
+
+	return { mode: "native" };
+};
+
 export const completeMigration = async (
 	deps: PolyfillDeps,
 	author: string,
@@ -262,6 +284,8 @@ export const completeMigration = async (
 	try {
 		fetched = await deps.fetchRepo(space.uri, author);
 	} catch (cause) {
+		if (isSpaceDeleted(cause)) return settleDeletedSpace(deps, space.uri, author, updatedAt);
+
 		deps.log?.warn(
 			{ code: "VerificationFailed", space: space.uri, author, err: cause },
 			"polyfill.verificationFailed",

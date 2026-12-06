@@ -87,6 +87,7 @@ const polyfillDepsFor = (ctx: AppContext): PolyfillDeps => {
 				author,
 			);
 		},
+		dropSpace: (space) => ctx.sync.notifySpaceDeleted(space),
 		markReferenced: (author, cids) => markReferenced(blobIndex, author, cids),
 		log: ctx.log,
 	};
