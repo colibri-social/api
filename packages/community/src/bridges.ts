@@ -176,6 +176,15 @@ export type ImportedMessageInput = {
 	createdAt: string;
 };
 
+export type BridgedWrite = {
+	rkey: string;
+	avatarDropped?: true;
+};
+
+export type BridgedImportResult = BridgedWrite & {
+	remoteMessage: string;
+};
+
 export type BridgedImportInput = RegistrationKey & {
 	channel: string;
 	messages: ImportedMessageInput[];
@@ -934,37 +943,36 @@ export class Bridges {
 		community: string,
 		space: string,
 		batch: SpaceRecordWrite[],
-	): Promise<string[]> {
+	): Promise<BridgedWrite[]> {
 		try {
 			const written = await this.deps.writer.putMany(community, space, batch);
 
-			return written.map((write) => write.rkey);
+			return written.map((write) => ({ rkey: write.rkey }));
 		} catch (error) {
 			if (!refusedBatch(error)) throw error;
 		}
 
-		const rkeys: string[] = [];
+		const results: BridgedWrite[] = [];
 
 		for (const write of batch) {
-			const { rkey } = await this.putBridged(community, {
-				space,
-				collection: write.collection,
-				rkey: write.rkey,
-				record: write.record,
-			});
-
-			rkeys.push(rkey);
+			results.push(
+				await this.putBridged(community, {
+					space,
+					collection: write.collection,
+					rkey: write.rkey,
+					record: write.record,
+				}),
+			);
 		}
 
-		return rkeys;
+		return results;
 	}
 
-	private async putBridged(
-		community: string,
-		write: RecordWrite,
-	): Promise<{ uri: string; rkey: string }> {
+	private async putBridged(community: string, write: RecordWrite): Promise<BridgedWrite> {
 		try {
-			return await this.deps.writer.put(community, write);
+			const { rkey } = await this.deps.writer.put(community, write);
+
+			return { rkey };
 		} catch (error) {
 			const bridged = write.record.bridged as { avatar?: BlobRef } | undefined;
 
@@ -972,14 +980,16 @@ export class Bridges {
 
 			const { avatar, ...withoutAvatar } = bridged;
 
-			return this.deps.writer.put(community, {
+			const { rkey } = await this.deps.writer.put(community, {
 				...write,
 				record: { ...write.record, bridged: withoutAvatar },
 			});
+
+			return { rkey, avatarDropped: true };
 		}
 	}
 
-	async postMessage(bridge: string, input: BridgedMessageInput): Promise<{ rkey: string }> {
+	async postMessage(bridge: string, input: BridgedMessageInput): Promise<BridgedWrite> {
 		const registration = await this.linked(bridge, input, input.channel);
 		const now = this.now().toISOString();
 		const createdAt = input.createdAt && input.createdAt < now ? input.createdAt : now;
@@ -998,21 +1008,16 @@ export class Bridges {
 		if (input.attachments?.length) record.attachments = input.attachments;
 		if (input.forward) record.forward = input.forward;
 
-		return this.queues.run(input.community, async () => {
-			const { rkey } = await this.putBridged(input.community, {
+		return this.queues.run(input.community, () => {
+			return this.putBridged(input.community, {
 				space: input.channel,
 				collection: COLLECTIONS.message,
 				record,
 			});
-
-			return { rkey };
 		});
 	}
 
-	async importMessages(
-		bridge: string,
-		input: BridgedImportInput,
-	): Promise<{ remoteMessage: string; rkey: string }[]> {
+	async importMessages(bridge: string, input: BridgedImportInput): Promise<BridgedImportResult[]> {
 		const registration = await this.held(bridge, input, "import");
 
 		if (!registration.enabled) {
@@ -1086,7 +1091,7 @@ export class Bridges {
 		});
 
 		return this.queues.run(input.community, async () => {
-			const results: { remoteMessage: string; rkey: string }[] = [];
+			const results: BridgedImportResult[] = [];
 
 			for (let start = 0; start < writes.length; start += IMPORT_BATCH_SIZE) {
 				const batch = writes.slice(start, start + IMPORT_BATCH_SIZE);
@@ -1095,7 +1100,8 @@ export class Bridges {
 				for (const [index, write] of batch.entries()) {
 					results.push({
 						remoteMessage: write.remoteMessage,
-						rkey: written[index] ?? write.rkey,
+						rkey: write.rkey,
+						...written[index],
 					});
 				}
 			}

@@ -722,7 +722,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
 
-			const { rkey } = await translated(() =>
+			const written = await translated(() =>
 				ctx.bridges.postMessage(caller.credentials.did, {
 					...key(body),
 					channel: body.channel,
@@ -738,9 +738,9 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 				}),
 			);
 
-			await announceMessage(body.channel, body.community, rkey);
+			await announceMessage(body.channel, body.community, written.rkey);
 
-			return { encoding: "application/json" as const, body: { rkey } };
+			return { encoding: "application/json" as const, body: written };
 		},
 	});
 

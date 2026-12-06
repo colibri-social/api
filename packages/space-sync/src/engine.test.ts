@@ -1727,6 +1727,15 @@ describe("hosts that stop answering correctly", () => {
 			new XrpcError(401, "AuthRequired", "bad space ref", "com.atproto.space.getRepo"),
 		],
 		[
+			"a host that rejects the space credential",
+			new XrpcError(
+				401,
+				"AuthenticationRequired",
+				"authentication required",
+				"com.atproto.space.getRepo",
+			),
+		],
+		[
 			"a host whose name no longer resolves",
 			new TypeError("fetch failed", {
 				cause: Object.assign(new Error("getaddrinfo ENOTFOUND pds.test"), {

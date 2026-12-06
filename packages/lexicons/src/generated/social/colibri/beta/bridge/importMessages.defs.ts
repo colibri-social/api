@@ -105,11 +105,16 @@ type ImportResult = { $type?: "social.colibri.beta.bridge.importMessages#importR
   /**
    * Record key of the record the community wrote.
    */
-  "rkey":l.RecordKeyString };
+  "rkey":l.RecordKeyString;
+
+  /**
+   * True when the author's avatar wasn't on the community's host, so the record was written without it. Upload the avatar again before using it.
+   */
+  "avatarDropped"?:boolean };
 
 export type { ImportResult };
 
 /** Where an imported message was written. */
-const importResult = /*#__PURE__*/ l.typedObject<ImportResult>($nsid, "importResult", /*#__PURE__*/ l.object({"remoteMessage":/*#__PURE__*/ l.string({"maxLength":256}),"rkey":/*#__PURE__*/ l.string({"format":"record-key"})}));
+const importResult = /*#__PURE__*/ l.typedObject<ImportResult>($nsid, "importResult", /*#__PURE__*/ l.object({"remoteMessage":/*#__PURE__*/ l.string({"maxLength":256}),"rkey":/*#__PURE__*/ l.string({"format":"record-key"}),"avatarDropped":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean())}));
 
 export { importResult };

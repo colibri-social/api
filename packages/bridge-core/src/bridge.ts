@@ -1397,7 +1397,7 @@ export class Bridge {
 
 		const avatar = await this.avatarFor(ref, event.author);
 
-		const { rkey } = await this.retrying(
+		const { rkey, avatarDropped } = await this.retrying(
 			() =>
 				this.options.client.postMessage({
 					...ref,
@@ -1417,6 +1417,8 @@ export class Bridge {
 				}),
 			this.emitRetries,
 		);
+
+		if (avatarDropped) await this.forgetAvatar(ref, event.author.id);
 
 		return { rkey, dropped };
 	}
@@ -1794,6 +1796,12 @@ export class Bridge {
 		return registrationKey(owner.community, owner.registration);
 	}
 
+	private holds(key: string): boolean {
+		return this.registrations.some((entry) => {
+			return registrationKey(entry.community, entry.id) === key;
+		});
+	}
+
 	private async inbound(parent: Portal, event: InboundEvent): Promise<void> {
 		switch (event.type) {
 			case "threadCreate":
@@ -1906,10 +1914,19 @@ export class Bridge {
 		}
 	}
 
+	private async forgetAvatar(owner: RegistrationRef, remoteId: string): Promise<void> {
+		const registration = this.mappingRegistration(owner);
+
+		await this.store.removeAvatar(registration, remoteId);
+		this.log.debug({ registration, remoteId }, "bridge.avatar.dropped");
+	}
+
 	private replaceAvatar(owner: RegistrationRef, remoteId: string, avatar?: BlobRef): void {
 		const registration = this.mappingRegistration(owner);
 
 		void this.queues.run(`${registration} avatars`, async () => {
+			if (!this.holds(registration)) return;
+
 			try {
 				const updated = await this.options.client.replaceAvatar({
 					...this.ref(owner),
@@ -1919,6 +1936,12 @@ export class Bridge {
 
 				this.log.debug({ registration, remoteId, updated }, "bridge.avatar.replaced");
 			} catch (error) {
+				if (error instanceof ColibriRequestError && error.error === "RegistrationNotFound") {
+					this.log.debug({ registration, remoteId }, "bridge.avatar.registrationGone");
+
+					return;
+				}
+
 				if (error instanceof ColibriRequestError && error.error === "BlobNotFound") {
 					await this.store.removeAvatar(registration, remoteId);
 				}
@@ -2204,13 +2227,15 @@ export class Bridge {
 
 		if (!message) return;
 
-		const { rkey } = await this.options.client.postMessage({
+		const { rkey, avatarDropped } = await this.options.client.postMessage({
 			...this.ref(portal),
 			channel: portal.channel,
 			...message,
 			remoteMessage: event.id,
 			...(event.createdAt ? { createdAt: event.createdAt } : {}),
 		});
+
+		if (avatarDropped) await this.forgetAvatar(portal, message.author.id);
 
 		await this.mapMessage(portal, event.id, rkey);
 	}
@@ -2580,7 +2605,13 @@ export class Bridge {
 					}),
 				);
 
+				const authors = new Map(messages.map((message) => [message.remoteMessage, message.author]));
+
 				for (const result of results) {
+					const author = authors.get(result.remoteMessage);
+
+					if (result.avatarDropped && author) await this.forgetAvatar(portal, author.id);
+
 					await this.mapMessage(portal, result.remoteMessage, result.rkey);
 				}
 

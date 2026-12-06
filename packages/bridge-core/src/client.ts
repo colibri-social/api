@@ -77,6 +77,15 @@ export type ImportedMessageInput = {
 	createdAt: string;
 };
 
+export type BridgedWrite = {
+	rkey: string;
+	avatarDropped?: boolean;
+};
+
+export type ImportResult = BridgedWrite & {
+	remoteMessage: string;
+};
+
 export type ImportMessagesInput = RegistrationRef & {
 	channel: string;
 	messages: ImportedMessageInput[];
@@ -437,7 +446,7 @@ export class ColibriClient {
 		return blob;
 	}
 
-	postMessage(input: PostMessageInput): Promise<{ rkey: string }> {
+	postMessage(input: PostMessageInput): Promise<BridgedWrite> {
 		return this.procedure("social.colibri.beta.bridge.postMessage", fitMessage(input));
 	}
 
@@ -479,15 +488,14 @@ export class ColibriClient {
 		await this.procedure("social.colibri.beta.bridge.hideMessage", input);
 	}
 
-	async importMessages(
-		input: ImportMessagesInput,
-	): Promise<{ remoteMessage: string; rkey: string }[]> {
-		const { results } = await this.procedure<{
-			results: { remoteMessage: string; rkey: string }[];
-		}>("social.colibri.beta.bridge.importMessages", {
-			...input,
-			messages: input.messages.map(fitMessage),
-		});
+	async importMessages(input: ImportMessagesInput): Promise<ImportResult[]> {
+		const { results } = await this.procedure<{ results: ImportResult[] }>(
+			"social.colibri.beta.bridge.importMessages",
+			{
+				...input,
+				messages: input.messages.map(fitMessage),
+			},
+		);
 
 		return results;
 	}

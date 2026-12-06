@@ -66,6 +66,14 @@ export const hostIncompatibility = (error: unknown): string | null => {
 			return "badSpaceRef";
 		}
 
+		if (
+			error.status === 401 &&
+			error.code === "AuthenticationRequired" &&
+			error.message === "authentication required"
+		) {
+			return "credentialRejected";
+		}
+
 		return null;
 	}
 

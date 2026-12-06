@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Bridge, registrationKey } from "./bridge.js";
 import {
+	type BridgedWrite,
 	type ColibriClient,
 	ColibriRequestError,
 	type EditMessageInput,
@@ -153,9 +154,11 @@ const fakeClient = (registrations: () => RegistrationView[]) => {
 		getConfiguration: vi.fn(async () => registrations()),
 		putRemoteRooms: vi.fn(async () => {}),
 		createPairing: vi.fn(async () => ({ code: "ABCD2345", expiresAt: "2026-09-24T00:10:00Z" })),
-		postMessage: vi.fn(async (_input: PostMessageInput) => ({
-			rkey: `3lkposted${String(++rkeys).padStart(4, "a")}`,
-		})),
+		postMessage: vi.fn(
+			async (_input: PostMessageInput): Promise<BridgedWrite> => ({
+				rkey: `3lkposted${String(++rkeys).padStart(4, "a")}`,
+			}),
+		),
 		editMessage: vi.fn(async (_input: EditMessageInput) => {}),
 		deleteMessage: vi.fn(async () => {}),
 		addReaction: vi.fn(async () => ({ rkey: `3lkreact${String(++rkeys).padStart(5, "a")}` })),
@@ -830,6 +833,42 @@ describe("avatars", () => {
 			registration: REGISTRATION,
 			remoteId: "alice-1",
 		});
+	});
+
+	it("uploads the avatar again after the AppView dropped it", async () => {
+		client.postMessage.mockResolvedValueOnce({ rkey: "3lkposteddrop", avatarDropped: true });
+
+		withAvatar("m1", "https://cdn.test/a.png");
+		await bridge.idle();
+		withAvatar("m2", "https://cdn.test/a.png");
+		await bridge.idle();
+
+		expect(client.uploadBlob).toHaveBeenCalledTimes(2);
+	});
+
+	it("drops queued avatar swaps once the registration is gone", async () => {
+		withAvatar("m1", "https://cdn.test/a.png");
+		await bridge.idle();
+
+		let release = () => {};
+
+		client.replaceAvatar.mockImplementationOnce(() => {
+			return new Promise<number>((resolve) => {
+				release = () => resolve(0);
+			});
+		});
+
+		withAvatar("m2", "https://cdn.test/b.png");
+		await vi.waitFor(() => expect(client.replaceAvatar).toHaveBeenCalledTimes(1));
+		withAvatar("m3", "https://cdn.test/c.png");
+		await vi.waitFor(() => expect(client.postMessage).toHaveBeenCalledTimes(3));
+
+		current = [];
+		await bridge.refresh();
+		release();
+		await bridge.idle();
+
+		expect(client.replaceAvatar).toHaveBeenCalledTimes(1);
 	});
 
 	it("removes the avatar from earlier records when the author drops it", async () => {

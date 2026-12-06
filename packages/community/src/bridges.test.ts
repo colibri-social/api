@@ -1336,7 +1336,7 @@ describe("avatar replacement", () => {
 
 		missingBlobs.add(OLD_CID);
 
-		await bridges.postMessage(BRIDGE, {
+		const written = await bridges.postMessage(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
 			author: { ...ALICE, avatar: blob(OLD_CID) },
@@ -1344,6 +1344,8 @@ describe("avatar replacement", () => {
 		});
 
 		const [row] = await messages();
+
+		expect(written.avatarDropped).toBe(true);
 
 		expect(row?.text).toBe("alice");
 		expect(row?.bridged).not.toHaveProperty("avatar");
@@ -1559,7 +1561,7 @@ describe("history import", () => {
 
 		pdsCalls.length = 0;
 
-		await bridges.importMessages(BRIDGE, {
+		const results = await bridges.importMessages(BRIDGE, {
 			...keyOf(registration),
 			channel: GENERAL,
 			messages: [
@@ -1589,6 +1591,11 @@ describe("history import", () => {
 		expect(rows.find((row) => row.bridged?.remoteMessage === "old-1")?.bridged).not.toHaveProperty(
 			"avatar",
 		);
+
+		expect(results.map((result) => [result.remoteMessage, result.avatarDropped])).toEqual([
+			["old-1", true],
+			["old-2", undefined],
+		]);
 	});
 
 	it("refuses an import no admin asked for", async () => {

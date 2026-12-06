@@ -23,7 +23,7 @@ export const $input = /*#__PURE__*/ l.jsonPayload({"community":/*#__PURE__*/ l.s
 export type $Input<B = l.BinaryData> = l.InferPayload<typeof $input, B>;
 export type $InputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $input, B>;
 
-export const $output = /*#__PURE__*/ l.jsonPayload({"rkey":/*#__PURE__*/ l.string({"format":"record-key"})});
+export const $output = /*#__PURE__*/ l.jsonPayload({"rkey":/*#__PURE__*/ l.string({"format":"record-key"}),"avatarDropped":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean())});
 
 export type $Output<B = l.BinaryData> = l.InferPayload<typeof $output, B>;
 export type $OutputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $output, B>;
