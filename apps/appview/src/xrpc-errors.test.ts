@@ -25,6 +25,10 @@ const serve = async () => {
 		next(new Error("database went away"));
 	});
 
+	app.get("/xrpc/test.clientAborted", (_req, _res, next) => {
+		next(Object.assign(new Error("aborted"), { code: "ECONNRESET" }));
+	});
+
 	app.get("/xrpc/test.upstreamLimited", (_req, _res, next) => {
 		next(new XrpcError(429, "RateLimitExceeded", "Rate Limit Exceeded", "putRecord", 42));
 	});
@@ -86,6 +90,15 @@ describe("respondWithError", () => {
 			expect.objectContaining({ status: 500, reason: "database went away" }),
 			"route.unhandled",
 		);
+	});
+
+	it("doesn't log a request the client hung up on", async () => {
+		const { log, request } = await serve();
+
+		const response = await request("/xrpc/test.clientAborted");
+
+		expect(response.status).toBe(500);
+		expect(log.error).not.toHaveBeenCalled();
 	});
 
 	it("answers an upstream rate limit as 429 with its retry hint", async () => {

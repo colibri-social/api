@@ -11,7 +11,14 @@ import { type PdsClient, XrpcError } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { silentAnnouncer } from "../announce.js";
 import type { AppContext } from "../context.js";
-import { backfillEmoji, type EmojiClientFor, forgetAbsentEmoji, loadCatalog } from "../emoji.js";
+import {
+	backfillEmoji,
+	type EmojiClientFor,
+	forgetAbsentEmoji,
+	forgetEmojiRefreshes,
+	loadCatalog,
+	refreshEmoji,
+} from "../emoji.js";
 import {
 	handleCreatePack,
 	handleDeleteEmoji,
@@ -166,6 +173,7 @@ const badgerRecord = {
 
 beforeEach(async () => {
 	forgetAbsentEmoji();
+	forgetEmojiRefreshes();
 	database = await openTestDatabase();
 	puts = [];
 	removals = [];
@@ -734,5 +742,40 @@ describe("catalog refresh", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 
 		expect(logged).toEqual([expect.objectContaining({ owner: COMMUNITY })]);
+	});
+
+	it("waits out a cooldown before retrying a failed refresh", async () => {
+		const logged: unknown[] = [];
+		let resolves = 0;
+
+		ctx = {
+			...ctx,
+			log: { error: (detail: unknown) => logged.push(detail) },
+			identity: {
+				resolveDid: async () => {
+					resolves += 1;
+
+					throw new Error("pds unreachable");
+				},
+			},
+		} as unknown as AppContext;
+
+		await Promise.all([
+			handleGetCatalog(ctx, COMMUNITY, registry),
+			handleGetCatalog(ctx, COMMUNITY, registry),
+		]);
+
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		await handleGetCatalog(ctx, COMMUNITY, registry);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(resolves).toBe(1);
+		expect(logged).toHaveLength(1);
+
+		const later = Date.now() + 16 * 60 * 1000;
+
+		await expect(refreshEmoji(ctx, COMMUNITY, registry, later)).rejects.toThrow("pds unreachable");
+
+		expect(resolves).toBe(2);
 	});
 });

@@ -20,6 +20,7 @@ const BACKFILL_PAGE = 100;
 const BACKFILL_PAGES_MAX = 20;
 const ABSENT_TTL_MS = 60_000;
 const BACKFILL_STALE_MS = 60 * 60 * 1000;
+const REFRESH_RETRY_MS = 15 * 60 * 1000;
 
 export const emojiUri = (owner: string, collection: string, rkey: string) => {
 	return `at://${owner}/${collection}/${rkey}`;
@@ -243,6 +244,36 @@ export const backfillEmoji = async (
 		.insert(ctx.database.tables.emojiBackfills)
 		.values(row)
 		.onConflictDoUpdate({ target: ctx.database.tables.emojiBackfills.owner, set: row });
+};
+
+const refreshRetryAt = new Map<string, number>();
+const refreshing = new Set<string>();
+
+export const forgetEmojiRefreshes = () => {
+	refreshRetryAt.clear();
+	refreshing.clear();
+};
+
+export const refreshEmoji = async (
+	ctx: AppContext,
+	owner: string,
+	registry: EmojiRegistry = emojiRegistry,
+	now: number = Date.now(),
+): Promise<void> => {
+	if (refreshing.has(owner) || (refreshRetryAt.get(owner) ?? 0) > now) return;
+
+	refreshing.add(owner);
+
+	try {
+		await backfillEmoji(ctx, owner, registry);
+		refreshRetryAt.delete(owner);
+	} catch (error) {
+		refreshRetryAt.set(owner, now + REFRESH_RETRY_MS);
+
+		throw error;
+	} finally {
+		refreshing.delete(owner);
+	}
 };
 
 export const pdsClientFor = async (ctx: AppContext, did: string): Promise<PdsClient> => {

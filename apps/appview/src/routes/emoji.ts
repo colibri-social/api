@@ -17,7 +17,6 @@ import { and, eq } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import {
 	applyEmojiChange,
-	backfillEmoji,
 	type CatalogView,
 	type EmojiClientFor,
 	emojiUri,
@@ -28,6 +27,7 @@ import {
 	loadEmojis,
 	parseEmojiUri,
 	pdsClientFor,
+	refreshEmoji,
 } from "../emoji.js";
 import {
 	announceEmoji,
@@ -290,7 +290,7 @@ export const handleGetCatalog = async (
 	await tracked(ctx, owner, registry);
 
 	if (await isEmojiBackfillStale(ctx, owner)) {
-		fireAndForget(ctx.log, "emoji.refreshFailed", () => backfillEmoji(ctx, owner, registry), {
+		fireAndForget(ctx.log, "emoji.refreshFailed", () => refreshEmoji(ctx, owner, registry), {
 			owner,
 		});
 	}

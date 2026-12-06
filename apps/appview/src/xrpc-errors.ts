@@ -2,7 +2,7 @@ import { InvalidRequestError, ResponseType, XRPCError } from "@atproto/xrpc-serv
 import { XrpcError } from "@colibri-social/space";
 import type { ErrorRequestHandler } from "express";
 import type { Logger } from "./logger.js";
-import { reportFailure } from "./sentry.js";
+import { isClientAbort, reportFailure } from "./sentry.js";
 
 const UPSTREAM_RATE_LIMITED =
 	"This Space's host is handling too many requests. Try again in a few minutes.";
@@ -55,7 +55,7 @@ export const respondWithError = (log: Pick<Logger, "error" | "warn">): ErrorRequ
 
 		if (upstreamTimeout && error instanceof XrpcError) {
 			log.warn({ method: error.method }, "route.upstreamTimeout");
-		} else if (xrpcError.statusCode >= 500) {
+		} else if (xrpcError.statusCode >= 500 && !isClientAbort(error)) {
 			reportFailure(error, { stage: "route", status: xrpcError.statusCode });
 
 			log.error(
