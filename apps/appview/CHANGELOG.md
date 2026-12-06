@@ -1,5 +1,13 @@
 # @colibri-social/appview
 
+## 2.49.8
+
+### Patch Changes
+
+- 869498f: Emoji catalogs whose owner's host is unreachable retry the refresh after 15 minutes, and requests the client hangs up on no longer log as server errors.
+- Updated dependencies [8a0dadf]
+  - @colibri-social/community@2.21.16
+
 ## 2.49.7
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @colibri-social/community
 
+## 2.21.16
+
+### Patch Changes
+
+- 8a0dadf: Trying again after a Space setup on your own account failed partway no longer fails because some of the Space was already created.
+
 ## 2.21.15
 
 ### Patch Changes
