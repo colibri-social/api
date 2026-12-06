@@ -1,6 +1,6 @@
 {
 	"name": "@colibri-social/community",
-	"version": "2.21.13",
+	"version": "2.21.14",
 	"description": "Community provisioning, credential custody, the role and permission model, access checks and moderation",
 	"type": "module",
 	"private": true,

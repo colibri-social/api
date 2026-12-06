@@ -1,5 +1,15 @@
 # @colibri-social/community
 
+## 2.21.14
+
+### Patch Changes
+
+- ed7cf53: Bridged messages get their avatars back after the Space's host deleted the avatar file, stop replacing avatars for a registration once it's removed, park a member's host when it rejects the space credential with a bare `authentication required`.
+- 0e4427a: `social.colibri.beta.bridge.replaceAvatar` now only reads the messages of the remote user whose avatar changed, and writes up to 50 of them per channel in one `applyWrites` call. Messages from the same Space no longer wait behind the rewrite.
+- Updated dependencies [ed7cf53]
+  - @colibri-social/lexicons@2.51.1
+  - @colibri-social/projections@1.19.6
+
 ## 2.21.13
 
 ### Patch Changes
