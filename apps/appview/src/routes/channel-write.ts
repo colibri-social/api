@@ -223,11 +223,18 @@ export const handleCreateChannel = async (
 
 		const host = await ctx.credentials.connect(community);
 
-		const space = await ctx.provisioner.createChannel(host, community, {
-			type: input.type,
-			name: input.name,
-			description: input.description,
-			permissionOverrides,
+		const space = await ctx.provisioner.createChannelSpace(host, community, input.type);
+
+		await writer.put(community, {
+			space,
+			collection: COLLECTIONS.channel,
+			rkey: "self",
+			record: {
+				$type: COLLECTIONS.channel,
+				name: input.name,
+				...(input.description ? { description: input.description } : {}),
+				permissionOverrides,
+			},
 		});
 
 		const skey = space.split("/").pop() as string;

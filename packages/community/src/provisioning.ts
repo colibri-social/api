@@ -494,16 +494,7 @@ export class CommunityProvisioner {
 			permissionOverrides?: PermissionOverride[];
 		},
 	): Promise<string> {
-		const skey = nextTid();
-		const space = channelSpace(community, channel.type as never, skey);
-
-		await host.pds.createSpace(host.session, {
-			spaceType: channel.type,
-			skey,
-			policy: managedspacePolicy(this.deps.appviewService),
-		});
-
-		await this.deps.spaces.register({ uri: space, community, host: host.pds.service });
+		const space = await this.createChannelSpace(host, community, channel.type);
 
 		await host.pds.putRecord(host.session, {
 			space,
@@ -516,6 +507,21 @@ export class CommunityProvisioner {
 				permissionOverrides: channel.permissionOverrides ?? [],
 			},
 		});
+
+		return space;
+	}
+
+	async createChannelSpace(host: CommunityHost, community: string, type: string): Promise<string> {
+		const skey = nextTid();
+		const space = channelSpace(community, type as never, skey);
+
+		await host.pds.createSpace(host.session, {
+			spaceType: type,
+			skey,
+			policy: managedspacePolicy(this.deps.appviewService),
+		});
+
+		await this.deps.spaces.register({ uri: space, community, host: host.pds.service });
 
 		return space;
 	}

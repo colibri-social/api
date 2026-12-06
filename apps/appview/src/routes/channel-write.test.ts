@@ -472,10 +472,26 @@ describe("creating a channel", () => {
 			.where(eq(database.tables.roles.rkey, "admin"));
 
 		(ctx as unknown as { provisioner: object }).provisioner = {
-			createChannel: async () => {
+			createChannelSpace: async () => {
 				return channelSpace(COMMUNITY, SPACE_TYPES.channelText, NEW_SKEY);
 			},
 		};
+	});
+
+	it("writes the channel record through the mirroring writer", async () => {
+		await create();
+
+		const write = writes.find((entry) => entry.collection === COLLECTIONS.channel);
+
+		expect(write).toMatchObject({
+			space: channelSpace(COMMUNITY, SPACE_TYPES.channelText, NEW_SKEY),
+			rkey: "self",
+			record: {
+				$type: COLLECTIONS.channel,
+				name: "new",
+				permissionOverrides: [],
+			},
+		});
 	});
 
 	it("appends the channel to the given category", async () => {
@@ -585,7 +601,7 @@ describe("channels outside any category", () => {
 			.where(eq(database.tables.roles.rkey, "admin"));
 
 		(ctx as unknown as { provisioner: object }).provisioner = {
-			createChannel: async () => {
+			createChannelSpace: async () => {
 				return channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannelnew00");
 			},
 		};
