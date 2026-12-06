@@ -112,6 +112,15 @@ const isHandleUnavailable = (error: unknown): boolean => {
 	return error instanceof XrpcError && error.code === "HandleNotAvailable";
 };
 
+const isSpaceAlreadyCreated = (error: unknown): boolean => {
+	return (
+		error instanceof XrpcError &&
+		error.status >= 400 &&
+		error.status < 500 &&
+		/exists/i.test(`${error.code} ${error.message}`)
+	);
+};
+
 export class CommunityProvisioner {
 	private readonly now: () => Date;
 
@@ -314,11 +323,15 @@ export class CommunityProvisioner {
 		report("creatingSpaces", completed, community);
 
 		for (const spaceType of COMMUNITY_SPACE_TYPES) {
-			await host.pds.createSpace(host.session, {
-				spaceType,
-				skey: SELF,
-				...this.policiesFor(spaceType, discoverable),
-			});
+			await host.pds
+				.createSpace(host.session, {
+					spaceType,
+					skey: SELF,
+					...this.policiesFor(spaceType, discoverable),
+				})
+				.catch((error: unknown) => {
+					if (!isSpaceAlreadyCreated(error)) throw error;
+				});
 
 			await this.deps.spaces.register({
 				uri: spaceUri(community, spaceType, SELF),

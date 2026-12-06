@@ -36,6 +36,7 @@ let createdSpaces: Array<{
 let stored: StoredCredentials[];
 let forgotten: string[];
 let existingSpaces: string[];
+let unlistedSpaces: string[];
 let listFilters: Array<{ spaceDid: string; spaceType: string }>;
 let deletedSpaces: string[];
 let sessionDid: string;
@@ -58,6 +59,17 @@ const fakeClient = (service: string): PdsClient => {
 			_session: PdsSession,
 			params: { spaceType: string; skey: string; policy: unknown },
 		) => {
+			const space = `at:space/${COMMUNITY}/${params.spaceType}/${params.skey}`;
+
+			if (unlistedSpaces.includes(space)) {
+				throw new XrpcError(
+					400,
+					"InvalidRequest",
+					`${space} exists`,
+					"com.atproto.space.createSpace",
+				);
+			}
+
 			createdSpaces.push({ service, ...params });
 
 			return { uri: `at://${COMMUNITY}/${params.spaceType}/${params.skey}` };
@@ -185,6 +197,7 @@ beforeEach(() => {
 	stored = [];
 	forgotten = [];
 	existingSpaces = [];
+	unlistedSpaces = [];
 	listFilters = [];
 	deletedSpaces = [];
 	sessionDid = COMMUNITY;
@@ -389,6 +402,15 @@ describe("adopting an existing account", () => {
 		await expect(adopt()).rejects.toMatchObject({ reason: "alreadyASpaceCommunity" });
 		expect(stored).toEqual([]);
 		expect(createdSpaces).toEqual([]);
+	});
+
+	it("resumes an adoption that left community spaces its PDS does not list", async () => {
+		unlistedSpaces = [communitySpaces(COMMUNITY).profile];
+
+		const provisioned = await adopt();
+
+		expect(provisioned.spaces).toEqual(communitySpaces(COMMUNITY));
+		expect(registered.map((space) => space.uri)).toContain(communitySpaces(COMMUNITY).profile);
 	});
 
 	it("checks for existing spaces one community space type at a time", async () => {
