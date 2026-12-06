@@ -28,6 +28,8 @@ import { createLogger } from "./logger.js";
 import { observe, startMetrics } from "./metrics.js";
 import { migrationJobs } from "./migrations.js";
 import { NotificationPruner } from "./notification-prune.js";
+import { createPdsSoftware } from "./pds-software.js";
+import { createPdsStats } from "./pds-stats.js";
 import { connectPipeline } from "./pipeline.js";
 import { PolyfillBlobSweeper } from "./polyfill/blobs.js";
 import { createPolyfillUsage } from "./polyfill/usage.js";
@@ -257,6 +259,17 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 			})),
 		];
 	});
+
+	const pdsStats = createPdsStats(ctx.database, {
+		lookup: createPdsSoftware().lookup,
+	});
+
+	observe("pdsAccounts", () =>
+		pdsStats.read().map((row) => ({
+			value: row.count,
+			attributes: { software: row.software, operator: row.operator },
+		})),
+	);
 
 	const bridgeStats = createBridgeStats(ctx.database);
 

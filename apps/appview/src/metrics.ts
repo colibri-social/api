@@ -33,6 +33,7 @@ export type GaugeName =
 	| "polyfillBlobs"
 	| "polyfillBytes"
 	| "users"
+	| "pdsAccounts"
 	| "busQueue"
 	| "busListenerAge"
 	| "bridgeRegistrations"
@@ -131,6 +132,10 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 	users: {
 		name: "colibri_users",
 		description: "Accounts that have opened the client on this AppView, by window",
+	},
+	pdsAccounts: {
+		name: "colibri_pds_accounts",
+		description: "Users active in the last 30 days, by PDS software and operator domain",
 	},
 	busQueue: {
 		name: "colibri_bus_queue",
