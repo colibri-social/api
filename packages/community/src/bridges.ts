@@ -22,7 +22,7 @@ import {
 	trySpaceRecordUri,
 	XrpcError,
 } from "@colibri-social/space";
-import { and, asc, desc, eq, gt, isNull, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, notInArray, sql } from "drizzle-orm";
 import {
 	type CategoryScope,
 	effectivePermissions,
@@ -639,26 +639,27 @@ export class Bridges {
 			return input.avatar ? { ...rest, avatar: input.avatar } : rest;
 		};
 
-		const rewrite = (space: string, collection: string, rkey: string) => {
+		const rewrite = (space: string, collection: string, rkeys: string[]) => {
 			return this.queues.run(input.community, async () => {
-				const current = await this.deps.writer.currentRecord(
-					input.community,
-					space,
-					collection,
-					rkey,
-				);
+				const writes: SpaceRecordWrite[] = [];
 
-				const bridged = current ? replaced(current.bridged) : null;
-
-				if (!current || !bridged) return false;
-
-				try {
-					await this.deps.writer.put(input.community, {
+				for (const rkey of rkeys) {
+					const current = await this.deps.writer.currentRecord(
+						input.community,
 						space,
 						collection,
 						rkey,
-						record: { ...current, bridged },
-					});
+					);
+
+					const bridged = current ? replaced(current.bridged) : null;
+
+					if (current && bridged) {
+						writes.push({ collection, rkey, record: { ...current, bridged } });
+					}
+				}
+
+				try {
+					return await this.replaceBatch(input.community, space, writes);
 				} catch (error) {
 					if (input.avatar && isMissing(error, input.avatar)) {
 						throw new BridgeError(
@@ -669,36 +670,37 @@ export class Bridges {
 
 					throw error;
 				}
-
-				return true;
 			});
 		};
 
-		const messages: { space: string; rkey: string }[] = [];
-
 		const messageRows = await db
-			.select({
-				space: tables.messages.space,
-				rkey: tables.messages.rkey,
-				bridged: tables.messages.bridged,
-			})
+			.select({ space: tables.messages.space, rkey: tables.messages.rkey })
 			.from(tables.messages)
 			.where(
 				and(
 					eq(tables.messages.community, input.community),
 					eq(tables.messages.author, input.community),
+					eq(sql`${tables.messages.bridged} ->> 'registration'`, registration.id),
+					eq(sql`${tables.messages.bridged} ->> 'remoteId'`, input.remoteId),
 				),
 			);
 
-		for (const row of messageRows) {
-			if (!attributedHere(row.bridged)) continue;
+		const rkeysBySpace = new Map<string, string[]>();
 
-			if (await rewrite(row.space, COLLECTIONS.message, row.rkey)) {
-				messages.push({ space: row.space, rkey: row.rkey });
-			}
+		for (const row of messageRows) {
+			rkeysBySpace.set(row.space, [...(rkeysBySpace.get(row.space) ?? []), row.rkey]);
 		}
 
-		const threads: string[] = [];
+		const messages: { space: string; rkey: string }[] = [];
+
+		for (const [space, rkeys] of rkeysBySpace) {
+			for (let start = 0; start < rkeys.length; start += IMPORT_BATCH_SIZE) {
+				const batch = rkeys.slice(start, start + IMPORT_BATCH_SIZE);
+				const written = await rewrite(space, COLLECTIONS.message, batch);
+
+				for (const rkey of written) messages.push({ space, rkey });
+			}
+		}
 
 		const threadRows = await db
 			.select({ space: tables.threads.space })
@@ -710,8 +712,21 @@ export class Bridges {
 				),
 			);
 
-		for (const row of threadRows) {
-			if (await rewrite(row.space, COLLECTIONS.thread, SELF)) threads.push(row.space);
+		const threadRecords = await this.deps.writer.currentRecordsIn(
+			input.community,
+			threadRows.map((row) => row.space),
+			COLLECTIONS.thread,
+			SELF,
+		);
+
+		const threads: string[] = [];
+
+		for (const [space, record] of threadRecords) {
+			if (!attributedHere(record.bridged)) continue;
+
+			const written = await rewrite(space, COLLECTIONS.thread, [SELF]);
+
+			if (written.length > 0) threads.push(space);
 		}
 
 		return { messages, threads };
@@ -893,6 +908,26 @@ export class Bridges {
 		}
 
 		return this.deps.writer.uploadBlob(key.community, bytes, mimeType);
+	}
+
+	private async replaceBatch(
+		community: string,
+		space: string,
+		writes: SpaceRecordWrite[],
+	): Promise<string[]> {
+		if (writes.length === 0) return [];
+
+		try {
+			const written = await this.deps.writer.putMany(community, space, writes);
+
+			return written.map((write) => write.rkey);
+		} catch (error) {
+			if (!refusedBatch(error)) throw error;
+		}
+
+		for (const write of writes) await this.deps.writer.put(community, { space, ...write });
+
+		return writes.map((write) => write.rkey);
 	}
 
 	private async importBatch(

@@ -146,6 +146,34 @@ export class CommunityWriter {
 		return row?.value ?? null;
 	}
 
+	async currentRecordsIn(
+		community: string,
+		spaces: string[],
+		collection: string,
+		rkey: string,
+	): Promise<Map<string, Record<string, unknown>>> {
+		const mirror = this.deps.mirror;
+
+		if (!mirror || spaces.length === 0) return new Map();
+
+		const rows = await mirror.db
+			.select({
+				space: mirror.tables.records.space,
+				value: mirror.tables.records.value,
+			})
+			.from(mirror.tables.records)
+			.where(
+				and(
+					inArray(mirror.tables.records.space, spaces),
+					eq(mirror.tables.records.author, community),
+					eq(mirror.tables.records.collection, collection),
+					eq(mirror.tables.records.rkey, rkey),
+				),
+			);
+
+		return new Map(rows.map((row) => [row.space, row.value]));
+	}
+
 	async put(community: string, write: RecordWrite): Promise<{ uri: string; rkey: string }> {
 		const rkey = write.rkey ?? nextTid();
 

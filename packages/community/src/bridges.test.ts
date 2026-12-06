@@ -1243,6 +1243,57 @@ describe("avatar replacement", () => {
 		expect(threadRecord?.bridged).toMatchObject({ avatar: { ref: { $link: NEW_CID } } });
 	});
 
+	it("rewrites one batch per channel and leaves other registrations alone", async () => {
+		const registration = await bridges.update(keyOf(await paired()), {
+			links: [
+				{ channel: GENERAL, remoteRoom: "room-1", remoteName: "general" },
+				{ channel: RANDOM, remoteRoom: "room-2", remoteName: "random" },
+			],
+		});
+
+		const { code } = await bridges.createPairing(BRIDGE, {
+			...REMOTE,
+			remoteSpace: "server-2",
+		});
+
+		const other = await bridges.update(keyOf(await bridges.redeemPairing(COMMUNITY, ADMIN, code)), {
+			links: [{ channel: GENERAL, remoteRoom: "room-3", remoteName: "general" }],
+		});
+
+		for (const channel of [GENERAL, GENERAL, RANDOM]) {
+			await bridges.postMessage(BRIDGE, {
+				...keyOf(registration),
+				channel,
+				author: { ...ALICE, avatar: blob(OLD_CID) },
+				text: "alice",
+			});
+		}
+
+		await bridges.postMessage(BRIDGE, {
+			...keyOf(other),
+			channel: GENERAL,
+			author: { ...ALICE, avatar: blob(OLD_CID) },
+			text: "elsewhere",
+		});
+
+		pdsCalls.length = 0;
+
+		const replaced = await bridges.replaceAvatar(BRIDGE, {
+			...keyOf(registration),
+			remoteId: "alice-1",
+			avatar: blob(NEW_CID),
+		});
+
+		expect(replaced.messages).toHaveLength(3);
+		expect(pdsCalls).toEqual(["applyWrites", "applyWrites"]);
+
+		const rows = await messages();
+
+		expect(rows.find((row) => row.text === "elsewhere")?.bridged?.avatar).toMatchObject({
+			ref: { $link: OLD_CID },
+		});
+	});
+
 	it("removes the avatar when none is given and skips records already up to date", async () => {
 		const registration = await linked();
 

@@ -602,15 +602,16 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 				}),
 			);
 
-			for (const message of replaced.messages) {
-				await announceMessage(message.space, body.community, message.rkey);
-			}
+			await Promise.all([
+				...replaced.messages.map((message) => {
+					return announceMessage(message.space, body.community, message.rkey);
+				}),
+				...replaced.threads.map(async (space) => {
+					const row = await threads.row(space);
 
-			for (const space of replaced.threads) {
-				const row = await threads.row(space);
-
-				if (row) await announceThread(ctx, row, "update");
-			}
+					if (row) await announceThread(ctx, row, "update");
+				}),
+			]);
 
 			return {
 				encoding: "application/json" as const,
