@@ -1,5 +1,14 @@
 # @colibri-social/appview
 
+## 2.49.7
+
+### Patch Changes
+
+- e5741bb: Moving an account's data to its own provider no longer stalls on channels from deleted Spaces. The AppView marks those channels as moved, drops the deleted Space, and the move finishes.
+- 26ae16d: `social.colibri.beta.channel.create` now indexes the new channel before it responds, so opening the channel right away no longer fails with `ChannelNotFound` while space sync catches up.
+- Updated dependencies [26ae16d]
+  - @colibri-social/community@2.21.15
+
 ## 2.49.6
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @colibri-social/community
 
+## 2.21.15
+
+### Patch Changes
+
+- 26ae16d: `social.colibri.beta.channel.create` now indexes the new channel before it responds, so opening the channel right away no longer fails with `ChannelNotFound` while space sync catches up.
+
 ## 2.21.14
 
 ### Patch Changes
