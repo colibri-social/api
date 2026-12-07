@@ -414,6 +414,13 @@
 			"when": 1796491864708,
 			"tag": "0058_mature_scarecrow",
 			"breakpoints": true
+		},
+		{
+			"idx": 59,
+			"version": "7",
+			"when": 1796630288881,
+			"tag": "0059_silent_mystique",
+			"breakpoints": true
 		}
 	]
 }

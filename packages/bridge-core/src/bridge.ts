@@ -54,6 +54,7 @@ import {
 	type RemoteAuthor,
 	type RemoteLocation,
 	type RemoteThread,
+	type RoomAccess,
 } from "./connector.js";
 import { EventStream, type EventStreamOptions, frameKind, type ServerFrame } from "./events.js";
 import { colibriChannelLink } from "./links.js";
@@ -240,7 +241,27 @@ const remoteLocationKey = (remoteSpace: string, remoteRoom: string): string => {
 	return `${remoteSpace} ${remoteRoom}`;
 };
 
+const withoutFailure = ({ failure: _failure, ...progress }: BackfillProgress) => {
+	return progress;
+};
+
 class BackfillStopped extends Error {}
+
+class BackfillDenied extends Error {
+	readonly access: RoomAccess;
+
+	constructor(access: RoomAccess) {
+		super(`the bridge can't read the room: ${access}`);
+		this.access = access;
+	}
+}
+
+const backfillFailureCode = (error: unknown): string => {
+	if (error instanceof BackfillDenied) return error.access;
+	if (error instanceof ColibriRequestError) return error.error;
+
+	return "Unknown";
+};
 
 class SerialQueues {
 	private readonly tails = new Map<string, Promise<void>>();
@@ -716,6 +737,7 @@ export class Bridge {
 				name: room.name,
 				...(room.kind ? { kind: room.kind } : {}),
 				...(room.parent ? { parent: room.parent } : {}),
+				...(room.access ? { access: room.access } : {}),
 			})),
 		);
 	}
@@ -2399,7 +2421,7 @@ export class Bridge {
 			...(request.since ? { since: request.since } : {}),
 			until: request.requestedAt,
 			progress: stored
-				? { ...stored, state: "running" }
+				? { ...withoutFailure(stored), state: "running" }
 				: {
 						state: "running",
 						from: request.since ?? request.requestedAt,
@@ -2411,6 +2433,10 @@ export class Bridge {
 		};
 
 		try {
+			const denied = await connector.historyAccess?.(this.location(parent));
+
+			if (denied) throw new BackfillDenied(denied);
+
 			if (!stored) {
 				if (!request.since) {
 					job.progress.from = await this.retrying(() =>
@@ -2429,10 +2455,13 @@ export class Bridge {
 			if (error instanceof BackfillStopped || this.stopped) return;
 
 			job.progress.state = "failed";
+
+			if (error instanceof BackfillDenied) job.progress.failure = error.access;
+
 			this.scheduleBackfillRetry(key);
 
 			this.metrics.count("backfillFailures", {
-				code: error instanceof ColibriRequestError ? error.error : "Unknown",
+				code: backfillFailureCode(error),
 			});
 
 			this.log.warn(
@@ -2646,6 +2675,7 @@ export class Bridge {
 				from: progress.from,
 				until: progress.until,
 				...(progress.reached ? { reached: progress.reached } : {}),
+				...(progress.failure ? { failure: progress.failure } : {}),
 			})
 			.catch((error) => this.log.debug({ error: String(error) }, "bridge.backfill.reportFailed"));
 	}

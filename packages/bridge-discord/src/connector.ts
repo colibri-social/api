@@ -19,6 +19,7 @@ import type {
 	ReactingConnector,
 	RemoteLocation,
 	RemoteRoomInfo,
+	RoomAccess,
 	ThreadingConnector,
 } from "@colibri-social/bridge-core";
 import {
@@ -73,6 +74,19 @@ type RelayChannel = TextChannel | NewsChannel | VoiceChannel;
 function isDiscordError(error: unknown, code: RESTJSONErrorCodes): boolean {
 	return error instanceof DiscordAPIError && error.code === code;
 }
+
+const accessOf = (channel: RelayChannel): RoomAccess | undefined => {
+	const me = channel.guild.members.me;
+
+	if (!me) return undefined;
+
+	const permissions = channel.permissionsFor(me);
+
+	if (!permissions.has(PermissionFlagsBits.ViewChannel)) return "noAccess";
+	if (!permissions.has(PermissionFlagsBits.ReadMessageHistory)) return "noHistory";
+
+	return undefined;
+};
 
 const RELAYED_CHANNEL_KINDS = {
 	[ChannelType.GuildText]: "text",
@@ -208,6 +222,8 @@ export class DiscordConnector
 		this.client.on(Events.ChannelDelete, (channel) => {
 			if ("guildId" in channel && channel.guildId) this.roomsChanged(channel.guildId);
 		});
+
+		this.client.on(Events.GuildRoleUpdate, (_, role) => this.roomsChanged(role.guild.id));
 
 		this.client.on(Events.ThreadCreate, (thread, newlyCreated) => {
 			if (newlyCreated) void this.onThreadCreate(thread);
@@ -659,6 +675,16 @@ export class DiscordConnector
 		return (await this.relayChannel(room.remoteRoom)).createdAt.toISOString();
 	}
 
+	async historyAccess(room: RemoteLocation): Promise<RoomAccess | undefined> {
+		try {
+			return accessOf(await this.relayChannel(room.remoteRoom));
+		} catch (error) {
+			if (isDiscordError(error, RESTJSONErrorCodes.MissingAccess)) return "noAccess";
+
+			throw error;
+		}
+	}
+
 	private async onMessageUpdate(message: Message | PartialMessage): Promise<void> {
 		const full = message.partial ? await message.fetch().catch(() => null) : message;
 
@@ -810,12 +836,17 @@ export class DiscordConnector
 		return [...guild.channels.cache.values()]
 			.filter(isRelayChannel)
 			.sort((a, b) => a.rawPosition - b.rawPosition)
-			.map((channel) => ({
-				id: channel.id,
-				name: channel.name,
-				kind: RELAYED_CHANNEL_KINDS[channel.type],
-				...(channel.parent ? { parent: channel.parent.name } : {}),
-			}));
+			.map((channel) => {
+				const access = accessOf(channel);
+
+				return {
+					id: channel.id,
+					name: channel.name,
+					kind: RELAYED_CHANNEL_KINDS[channel.type],
+					...(channel.parent ? { parent: channel.parent.name } : {}),
+					...(access ? { access } : {}),
+				};
+			});
 	}
 
 	async sendMessage(message: OutboundMessage): Promise<string> {

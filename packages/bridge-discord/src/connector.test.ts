@@ -1,4 +1,11 @@
-import { ChannelType, type Client, Collection } from "discord.js";
+import {
+	ChannelType,
+	type Client,
+	Collection,
+	DiscordAPIError,
+	PermissionFlagsBits,
+	RESTJSONErrorCodes,
+} from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { DiscordConnector } from "./connector.js";
 
@@ -6,13 +13,24 @@ const room = { remoteSpace: "guild", remoteRoom: "voice" };
 const voice = { id: room.remoteRoom, type: ChannelType.GuildVoice, name: "Lounge", rawPosition: 0 };
 const until = "2026-01-02T00:00:00.000Z";
 
-function connectorFor(...channels: { id: string }[]) {
-	const cache = new Map(channels.map((channel) => [channel.id, channel]));
+function grants(...flags: bigint[]) {
+	return () => ({ has: (flag: bigint) => flags.includes(flag) });
+}
+
+const everything = grants(PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory);
+
+function connectorFor(...channels: { id: string; permissionsFor?: unknown }[]) {
+	const cache = new Map<string, unknown>();
+	const guild = { channels: { cache }, members: { me: { id: "bot" } } };
+
+	for (const channel of channels) {
+		cache.set(channel.id, { permissionsFor: everything, ...channel, guild });
+	}
 
 	const client = {
 		user: { id: "bot" },
 		channels: { fetch: async (id: string) => cache.get(id) },
-		guilds: { cache: new Map([[room.remoteSpace, { channels: { cache } }]]) },
+		guilds: { cache: new Map([[room.remoteSpace, guild]]) },
 	};
 
 	return new DiscordConnector({ client: client as unknown as Client, token: "unused" });
@@ -139,4 +157,62 @@ describe("Discord voice channel chat", () => {
 			expect(fetch).not.toHaveBeenCalled();
 		},
 	);
+});
+
+describe("Discord room access", () => {
+	const text = { id: "text", type: ChannelType.GuildText, name: "general", rawPosition: 0 };
+
+	it("marks rooms the bot can't see or can't read the history of", async () => {
+		const hidden = { ...text, id: "hidden", name: "staff", permissionsFor: grants() };
+
+		const recent = {
+			...text,
+			id: "recent",
+			name: "news",
+			rawPosition: 1,
+			permissionsFor: grants(PermissionFlagsBits.ViewChannel),
+		};
+
+		const connector = connectorFor(text, hidden, recent);
+
+		await expect(connector.listRooms(room.remoteSpace)).resolves.toEqual([
+			{ id: text.id, name: text.name, kind: "text" },
+			{ id: hidden.id, name: hidden.name, kind: "text", access: "noAccess" },
+			{ id: recent.id, name: recent.name, kind: "text", access: "noHistory" },
+		]);
+	});
+
+	it("reports missing history access before an import starts", async () => {
+		const connector = connectorFor({
+			...text,
+			permissionsFor: grants(PermissionFlagsBits.ViewChannel),
+		});
+
+		await expect(connector.historyAccess({ ...room, remoteRoom: text.id })).resolves.toBe(
+			"noHistory",
+		);
+	});
+
+	it("treats a Missing Access error from Discord as no access", async () => {
+		const connector = connectorFor();
+
+		const refused = new DiscordAPIError(
+			{ code: RESTJSONErrorCodes.MissingAccess, message: "Missing Access" },
+			RESTJSONErrorCodes.MissingAccess,
+			403,
+			"GET",
+			"/channels/text",
+			{},
+		);
+
+		const client = (connector as unknown as { client: Client }).client;
+
+		client.channels.fetch = (async () => {
+			throw refused;
+		}) as unknown as Client["channels"]["fetch"];
+
+		await expect(connector.historyAccess({ ...room, remoteRoom: text.id })).resolves.toBe(
+			"noAccess",
+		);
+	});
 });

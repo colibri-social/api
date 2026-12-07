@@ -39,6 +39,8 @@ import type {
 	OutboundThreadChange,
 	OutboundThreadRef,
 	ReactingConnector,
+	RemoteRoomInfo,
+	RoomAccess,
 	ThreadingConnector,
 } from "./connector.js";
 import type { EventStreamOptions, ServerFrame } from "./events.js";
@@ -108,7 +110,7 @@ class FakeConnector implements ReactingConnector, ThreadingConnector, Moderating
 		this.context = context;
 	}
 	async stop() {}
-	async listRooms() {
+	async listRooms(): Promise<RemoteRoomInfo[]> {
 		return [{ id: ROOM, name: "general" }];
 	}
 	async sendMessage(message: OutboundMessage) {
@@ -263,6 +265,20 @@ describe("configuration", () => {
 		expect(client.putRemoteRooms).toHaveBeenCalledWith(
 			{ community: COMMUNITY, registration: REGISTRATION },
 			[{ id: ROOM, name: "general" }],
+		);
+	});
+
+	it("reports which rooms the bridge lacks permissions in", async () => {
+		vi.spyOn(connector, "listRooms").mockResolvedValue([
+			{ id: ROOM, name: "general", access: "noHistory" },
+		]);
+
+		connector.context?.emit({ type: "roomsChanged", remoteSpace: GUILD });
+		await bridge.idle();
+
+		expect(client.putRemoteRooms).toHaveBeenLastCalledWith(
+			{ community: COMMUNITY, registration: REGISTRATION },
+			[{ id: ROOM, name: "general", access: "noHistory" }],
 		);
 	});
 
@@ -2525,6 +2541,14 @@ describe("history import", () => {
 		}
 	}
 
+	class DeniedHistoryFake extends HistoryFake {
+		access: RoomAccess | undefined = "noAccess";
+
+		async historyAccess() {
+			return this.access;
+		}
+	}
+
 	let history_: HistoryFake;
 	let store: BridgeStore;
 
@@ -3018,5 +3042,39 @@ describe("history import", () => {
 		await run();
 
 		expect(lastReport()).toMatchObject({ state: "failed", imported: 0 });
+	});
+
+	it("reports why an import failed when the bridge can't read the room", async () => {
+		const denied = new DeniedHistoryFake();
+
+		denied.rooms = [history("m1", at(2))];
+		denied.access = "noHistory";
+
+		await run(denied);
+
+		expect(importing.importMessages).not.toHaveBeenCalled();
+		expect(lastReport()).toMatchObject({ state: "failed", failure: "noHistory" });
+	});
+
+	it("drops the failure reason once the bridge can read the room again", async () => {
+		const denied = new DeniedHistoryFake();
+
+		denied.rooms = [history("m1", at(2))];
+
+		await store.putBackfill(`${COMMUNITY} ${REGISTRATION} ${CHANNEL} ${REQUESTED}`, {
+			state: "failed",
+			from: SINCE,
+			until: REQUESTED,
+			threadsDone: [],
+			imported: 0,
+			failure: "noAccess",
+		});
+
+		denied.access = undefined;
+
+		await run(denied);
+
+		expect(lastReport()).toMatchObject({ state: "done", imported: 1 });
+		expect(lastReport()).not.toHaveProperty("failure");
 	});
 });

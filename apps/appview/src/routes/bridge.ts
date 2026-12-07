@@ -58,8 +58,14 @@ const BACKFILL_STATES: readonly BackfillReportInput["state"][] = [
 	"failed",
 ];
 
+const ROOM_ACCESS: readonly NonNullable<RemoteRoomInput["access"]>[] = ["noAccess", "noHistory"];
+
 const backfillState = (state: string): BackfillReportInput["state"] => {
 	return BACKFILL_STATES.find((known) => known === state) ?? "running";
+};
+
+const roomAccess = (access: string | undefined): RemoteRoomInput["access"] => {
+	return ROOM_ACCESS.find((known) => known === access);
 };
 
 const BRIDGE_ERROR_NAMES: Record<BridgeError["failure"], string> = {
@@ -137,6 +143,7 @@ const backfillView = (row: BridgeBackfill) => {
 		from: asDatetime(row.from),
 		until: asDatetime(row.until),
 		reached: asDatetimeOrUndefined(row.reached ?? undefined),
+		...(row.failure ? { failure: row.failure } : {}),
 		updatedAt: asDatetime(row.updatedAt),
 	};
 };
@@ -217,6 +224,7 @@ const remoteRoomView = (row: BridgeRemoteRoom): RemoteRoom => {
 		name: row.name,
 		...(row.kind ? { kind: row.kind } : {}),
 		...(row.parent ? { parent: row.parent } : {}),
+		...(row.access ? { access: row.access } : {}),
 	};
 };
 
@@ -692,7 +700,13 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 	route(server, social.colibri.beta.bridge.putRemoteRooms, {
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
-			await handlePutRemoteRooms(ctx, caller.credentials.did, key(input.body), input.body.rooms);
+			const rooms = input.body.rooms.map(({ access, ...room }) => {
+				const known = roomAccess(access);
+
+				return known ? { ...room, access: known } : room;
+			});
+
+			await handlePutRemoteRooms(ctx, caller.credentials.did, key(input.body), rooms);
 
 			return { encoding: "application/json" as const, body: {} };
 		},
@@ -779,6 +793,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		auth: auth.service,
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
+			const failure = roomAccess(body.failure);
 
 			await handleReportBackfill(ctx, caller.credentials.did, {
 				...key(body),
@@ -789,6 +804,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 				from: body.from,
 				until: body.until,
 				...(body.reached ? { reached: body.reached } : {}),
+				...(failure ? { failure } : {}),
 			});
 
 			return { encoding: "application/json" as const, body: {} };

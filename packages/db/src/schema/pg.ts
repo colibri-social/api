@@ -75,6 +75,9 @@ export type BridgeLink = {
 };
 
 export type BridgeBackfillState = "queued" | "running" | "done" | "failed";
+
+export type BridgeRoomAccess = "noAccess" | "noHistory";
+
 export type ReactionEmojiRef = { uri: string; cid?: string };
 
 export type BridgedAttribution = {
@@ -1184,6 +1187,7 @@ export const bridgeRemoteRooms = pgTable(
 		name: text("name").notNull(),
 		kind: text("kind"),
 		parent: text("parent"),
+		access: text("access").$type<BridgeRoomAccess>(),
 		position: integer("position").notNull(),
 		updatedAt: timestamp("updated_at").notNull(),
 	},
@@ -1202,6 +1206,7 @@ export const bridgeBackfills = pgTable(
 		from: timestamp("from").notNull(),
 		until: timestamp("until").notNull(),
 		reached: timestamp("reached"),
+		failure: text("failure").$type<BridgeRoomAccess>(),
 		updatedAt: timestamp("updated_at").notNull(),
 	},
 	(t) => [primaryKey({ columns: [t.community, t.registration, t.channel] })],

@@ -3,6 +3,7 @@ import type {
 	BridgeBackfillState,
 	BridgedAttribution,
 	BridgeLink,
+	BridgeRoomAccess,
 	Queryable,
 	Schema,
 } from "@colibri-social/appview-db";
@@ -103,6 +104,7 @@ export type RemoteRoomInput = {
 	name: string;
 	kind?: string;
 	parent?: string;
+	access?: BridgeRoomAccess;
 };
 
 export type RegistrationKey = {
@@ -198,6 +200,7 @@ export type BackfillReportInput = RegistrationKey & {
 	from: string;
 	until: string;
 	reached?: string;
+	failure?: BridgeRoomAccess;
 };
 
 export type BridgedEditInput = RegistrationKey & {
@@ -870,6 +873,7 @@ export class Bridges {
 					name: room.name,
 					kind: room.kind ?? null,
 					parent: room.parent ?? null,
+					access: room.access ?? null,
 					position,
 					updatedAt,
 				};
@@ -1137,6 +1141,7 @@ export class Bridges {
 			from: input.from,
 			until: input.until,
 			reached: input.reached ?? null,
+			failure: input.failure ?? null,
 			updatedAt: this.now().toISOString(),
 		};
 

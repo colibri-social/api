@@ -1,10 +1,13 @@
 import type { ChannelView } from "./client.js";
 
+export type RoomAccess = "noAccess" | "noHistory";
+
 export type RemoteRoomInfo = {
 	id: string;
 	name: string;
 	kind?: "text" | "voice" | "announcement" | "forum" | "other";
 	parent?: string;
+	access?: RoomAccess;
 };
 
 export type RemoteAuthor = {
@@ -416,6 +419,7 @@ export interface HistoryConnector extends RelayConnector {
 	fetchHistory(request: HistoryRequest): Promise<HistoryMessage[]>;
 	listThreads(room: RemoteLocation & { since?: string; until: string }): Promise<HistoryThread[]>;
 	roomCreatedAt(room: RemoteLocation): Promise<string>;
+	historyAccess?(room: RemoteLocation): Promise<RoomAccess | undefined>;
 }
 
 const hasMethods = (connector: Connector, ...names: string[]) => {

@@ -384,6 +384,24 @@ describe("links", () => {
 		]);
 	});
 
+	it("keeps which remote rooms the bridge lacks permissions in", async () => {
+		const registration = await paired();
+
+		await bridges.putRemoteRooms(BRIDGE, keyOf(registration), [
+			{ id: "room-1", name: "general", access: "noAccess" },
+		]);
+
+		await bridges.putRemoteRooms(BRIDGE, keyOf(registration), [
+			{ id: "room-1", name: "general" },
+			{ id: "room-2", name: "news", access: "noHistory" },
+		]);
+
+		expect(await bridges.remoteRooms(keyOf(registration))).toMatchObject([
+			{ remoteRoom: "room-1", access: null },
+			{ remoteRoom: "room-2", access: "noHistory" },
+		]);
+	});
+
 	it("clears the remote rooms when a bridge reports none", async () => {
 		const registration = await paired();
 
@@ -1770,6 +1788,35 @@ describe("history import", () => {
 		});
 
 		expect(await bridges.backfills(again)).toEqual([]);
+	});
+
+	it("keeps why an import failed until the bridge reports again", async () => {
+		const registration = await requested(SINCE);
+
+		const report = {
+			...keyOf(registration),
+			channel: GENERAL,
+			requestedAt: clock.toISOString(),
+			state: "failed" as const,
+			imported: 0,
+			from: SINCE,
+			until: clock.toISOString(),
+			failure: "noAccess" as const,
+		};
+
+		await bridges.reportBackfill(BRIDGE, report);
+
+		expect(await bridges.backfills(registration)).toEqual([
+			expect.objectContaining({ state: "failed", failure: "noAccess" }),
+		]);
+
+		const { failure: _failure, ...running } = report;
+
+		await bridges.reportBackfill(BRIDGE, { ...running, state: "running" });
+
+		expect(await bridges.backfills(registration)).toEqual([
+			expect.objectContaining({ state: "running", failure: null }),
+		]);
 	});
 
 	describe("stored progress", () => {

@@ -169,6 +169,11 @@ type BackfillStatus = { $type?: "social.colibri.beta.bridge.defs#backfillStatus"
   "reached"?:l.DatetimeString;
 
   /**
+   * Why a failed import stopped, when the bridge knows. noAccess: the bridge can't see the room. noHistory: it can't read the room's earlier messages.
+   */
+  "failure"?:"noAccess" | "noHistory" | l.UnknownString;
+
+  /**
    * When the bridge last reported.
    */
   "updatedAt":l.DatetimeString };
@@ -176,7 +181,7 @@ type BackfillStatus = { $type?: "social.colibri.beta.bridge.defs#backfillStatus"
 export type { BackfillStatus };
 
 /** Progress of a history import, as the bridge last reported it. */
-const backfillStatus = /*#__PURE__*/ l.typedObject<BackfillStatus>($nsid, "backfillStatus", /*#__PURE__*/ l.object({"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"requestedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"state":/*#__PURE__*/ l.string<{"knownValues":["queued","running","done","failed"]}>(),"imported":/*#__PURE__*/ l.integer({"minimum":0}),"from":/*#__PURE__*/ l.string({"format":"datetime"}),"until":/*#__PURE__*/ l.string({"format":"datetime"}),"reached":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"updatedAt":/*#__PURE__*/ l.string({"format":"datetime"})}));
+const backfillStatus = /*#__PURE__*/ l.typedObject<BackfillStatus>($nsid, "backfillStatus", /*#__PURE__*/ l.object({"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"requestedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"state":/*#__PURE__*/ l.string<{"knownValues":["queued","running","done","failed"]}>(),"imported":/*#__PURE__*/ l.integer({"minimum":0}),"from":/*#__PURE__*/ l.string({"format":"datetime"}),"until":/*#__PURE__*/ l.string({"format":"datetime"}),"reached":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"failure":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["noAccess","noHistory"]}>()),"updatedAt":/*#__PURE__*/ l.string({"format":"datetime"})}));
 
 export { backfillStatus };
 
@@ -201,12 +206,17 @@ type RemoteRoom = { $type?: "social.colibri.beta.bridge.defs#remoteRoom";
   /**
    * Name of the group or category the room sits in, if any.
    */
-  "parent"?:string };
+  "parent"?:string;
+
+  /**
+   * Set when the bridge lacks permissions in the room. noAccess: it can't see the room. noHistory: it can see the room but can't read its earlier messages.
+   */
+  "access"?:"noAccess" | "noHistory" | l.UnknownString };
 
 export type { RemoteRoom };
 
 /** A room a bridge can see on the other service, offered to admins when linking channels. */
-const remoteRoom = /*#__PURE__*/ l.typedObject<RemoteRoom>($nsid, "remoteRoom", /*#__PURE__*/ l.object({"id":/*#__PURE__*/ l.string({"maxLength":256}),"name":/*#__PURE__*/ l.string({"maxLength":128}),"kind":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["text","voice","announcement","forum","other"]}>()),"parent":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":128}))}));
+const remoteRoom = /*#__PURE__*/ l.typedObject<RemoteRoom>($nsid, "remoteRoom", /*#__PURE__*/ l.object({"id":/*#__PURE__*/ l.string({"maxLength":256}),"name":/*#__PURE__*/ l.string({"maxLength":128}),"kind":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["text","voice","announcement","forum","other"]}>()),"parent":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":128})),"access":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["noAccess","noHistory"]}>())}));
 
 export { remoteRoom };
 
