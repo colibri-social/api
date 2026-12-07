@@ -52,7 +52,7 @@ describe("mediaCodecs", () => {
 
 		expect(video.slice(2, 4).map((codec) => codec.parameters?.["profile-level-id"])).toEqual([
 			"42e028",
-			"640028",
+			"640c28",
 		]);
 
 		for (const codec of video) {

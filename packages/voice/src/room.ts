@@ -243,7 +243,7 @@ export function mediaCodecs(): RouterRtpCodecCapability[] {
 			clockRate: 90000,
 			parameters: {
 				"packetization-mode": 1,
-				"profile-level-id": "640028",
+				"profile-level-id": "640c28",
 				"level-asymmetry-allowed": 1,
 			},
 			rtcpFeedback: VIDEO_RTCP_FEEDBACK,
