@@ -1,5 +1,6 @@
 import type { WebRtcServer } from "mediasoup/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEMAND_FALL_DELAY_MS } from "./demand.js";
 import {
 	asRouter,
 	createFakeConsumer,
@@ -36,7 +37,7 @@ describe("mediaCodecs", () => {
 		expect(opus?.parameters).toMatchObject({ useinbandfec: 1, usedtx: 1 });
 	});
 
-	it("keeps VP8 as the default video codec and offers VP9 and H264 up to 1080p", () => {
+	it("keeps VP8 as the default video codec and offers VP9, AV1 and H264 up to 1080p", () => {
 		const video = mediaCodecs().filter((codec) => codec.kind === "video");
 
 		expect(video.map((codec) => codec.mimeType)).toEqual([
@@ -44,11 +45,12 @@ describe("mediaCodecs", () => {
 			"video/VP9",
 			"video/H264",
 			"video/H264",
+			"video/AV1",
 		]);
 
 		expect(video[1]?.parameters).toEqual({ "profile-id": 0 });
 
-		expect(video.slice(2).map((codec) => codec.parameters?.["profile-level-id"])).toEqual([
+		expect(video.slice(2, 4).map((codec) => codec.parameters?.["profile-level-id"])).toEqual([
 			"42e028",
 			"640028",
 		]);
@@ -1124,6 +1126,110 @@ async function consumeMedia(source: "camera" | "screen" = "camera") {
 		audioConsumer: audioConsumer as unknown as FakeConsumer,
 	};
 }
+
+describe("VoiceRoom producer demand", () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	async function shareLayers() {
+		const { room } = await createRoom();
+		const sendTransport = await room.createTransport("did:plc:sharer", "send");
+		const demands: number[] = [];
+
+		room.on("producer-demand", (event) => demands.push(event.maxSpatialLayer));
+
+		const video = await room.produce("did:plc:sharer", sendTransport.id, {
+			kind: "video",
+			rtpParameters: { encodings: [{}, {}] } as never,
+			source: "screen",
+		});
+
+		const recvTransport = await room.createTransport("did:plc:viewer", "recv");
+
+		const consumer = await room.consume("did:plc:viewer", recvTransport.id, {
+			producerId: video.id,
+			rtpCapabilities: {},
+		});
+
+		return { room, video, consumer, demands };
+	}
+
+	it("tells the sharer when nobody watches and when a viewer starts", async () => {
+		const { room, consumer, demands } = await shareLayers();
+
+		await vi.advanceTimersByTimeAsync(DEMAND_FALL_DELAY_MS);
+
+		expect(demands).toEqual([-1]);
+
+		await room.resumeConsumer("did:plc:viewer", consumer.id);
+
+		expect(demands).toEqual([-1, 1]);
+	});
+
+	it("follows the highest layer a viewer prefers", async () => {
+		const { room, consumer, demands } = await shareLayers();
+
+		await room.resumeConsumer("did:plc:viewer", consumer.id);
+
+		await room.setConsumerPreference("did:plc:viewer", consumer.id, {
+			spatialLayer: 0,
+			paused: false,
+		});
+
+		await vi.advanceTimersByTimeAsync(DEMAND_FALL_DELAY_MS);
+
+		expect(demands).toEqual([0]);
+
+		await room.setConsumerPreference("did:plc:viewer", consumer.id, {
+			spatialLayer: 0,
+			paused: true,
+		});
+
+		await vi.advanceTimersByTimeAsync(DEMAND_FALL_DELAY_MS);
+
+		expect(demands).toEqual([0, -1]);
+	});
+
+	it("samples the codec, demand and viewer layer of a video producer", async () => {
+		const { room } = await createRoom();
+		const sendTransport = await room.createTransport("did:plc:sharer", "send");
+
+		const video = await room.produce("did:plc:sharer", sendTransport.id, {
+			kind: "video",
+			rtpParameters: { codecs: [{ mimeType: "video/AV1" }], encodings: [{}, {}] } as never,
+			source: "screen",
+		});
+
+		const recvTransport = await room.createTransport("did:plc:viewer", "recv");
+
+		await room.consume("did:plc:viewer", recvTransport.id, {
+			producerId: video.id,
+			rtpCapabilities: {},
+		});
+
+		await vi.advanceTimersByTimeAsync(DEMAND_FALL_DELAY_MS);
+
+		expect(await room.videoStats()).toEqual({
+			producers: [{ source: "screen", codec: "av1", bitrate: 0, score: 10, demand: "none" }],
+			consumers: [{ source: "screen", layer: "paused" }],
+		});
+	});
+
+	it("drops the demand when the last viewer leaves", async () => {
+		const { room, consumer, demands } = await shareLayers();
+
+		await room.resumeConsumer("did:plc:viewer", consumer.id);
+		await room.leave("did:plc:viewer");
+		await vi.advanceTimersByTimeAsync(DEMAND_FALL_DELAY_MS);
+
+		expect(demands).toEqual([-1]);
+	});
+});
 
 describe("VoiceRoom consumer preferences", () => {
 	it("sets the preferred layers of a simulcast consumer", async () => {

@@ -375,6 +375,7 @@ describe("VoiceSfu stats", () => {
 					lossSent: 0,
 				},
 			],
+			video: { producers: [], consumers: [] },
 			workers: [{ worker: 0, cpuSeconds: 2 }],
 		});
 	});

@@ -352,6 +352,55 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 
 		return [...states].map(([state, value]) => ({ value, attributes: { ice: state } }));
 	});
+
+	const grouped = <T>(
+		samples: readonly T[],
+		labels: (sample: T) => Record<string, string>,
+		fold: (current: number | undefined, sample: T) => number,
+	) => {
+		const groups = new Map<string, { value: number; attributes: Record<string, string> }>();
+
+		for (const sample of samples) {
+			const attributes = labels(sample);
+			const key = JSON.stringify(attributes);
+
+			groups.set(key, { value: fold(groups.get(key)?.value, sample), attributes });
+		}
+
+		return [...groups.values()];
+	};
+
+	observe("sfuVideoProducers", async () =>
+		grouped(
+			(await sfuStats())?.video.producers ?? [],
+			({ source, codec, demand }) => ({ source, codec, demand }),
+			(count) => (count ?? 0) + 1,
+		),
+	);
+
+	observe("sfuVideoIngress", async () =>
+		grouped(
+			(await sfuStats())?.video.producers ?? [],
+			({ source, codec }) => ({ source, codec }),
+			(total, sample) => (total ?? 0) + sample.bitrate,
+		),
+	);
+
+	observe("sfuVideoScore", async () =>
+		grouped(
+			(await sfuStats())?.video.producers ?? [],
+			({ source }) => ({ source }),
+			(lowest, sample) => Math.min(lowest ?? 10, sample.score),
+		),
+	);
+
+	observe("sfuVideoConsumers", async () =>
+		grouped(
+			(await sfuStats())?.video.consumers ?? [],
+			({ source, layer }) => ({ source, layer }),
+			(count) => (count ?? 0) + 1,
+		),
+	);
 };
 
 const main = async (): Promise<void> => {

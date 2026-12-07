@@ -511,6 +511,26 @@ const codecUnsupported = /*#__PURE__*/ l.typedObject<CodecUnsupported>($nsid, "c
 
 export { codecUnsupported };
 
+/** Which spatial layers of this client's video producer viewers are watching. The client can stop encoding the layers above maxSpatialLayer, and stop encoding altogether at -1. Sent only to the client that owns the producer, each time the value changes. */
+type ProducerDemand = { $type?: "social.colibri.beta.voice.defs#producerDemand";
+
+  /**
+   * The video producer this applies to.
+   */
+  "producerId":string;
+
+  /**
+   * The highest spatial layer a viewer is watching, counted from 0. -1 when no viewer is watching.
+   */
+  "maxSpatialLayer":number };
+
+export type { ProducerDemand };
+
+/** Which spatial layers of this client's video producer viewers are watching. The client can stop encoding the layers above maxSpatialLayer, and stop encoding altogether at -1. Sent only to the client that owns the producer, each time the value changes. */
+const producerDemand = /*#__PURE__*/ l.typedObject<ProducerDemand>($nsid, "producerDemand", /*#__PURE__*/ l.object({"producerId":/*#__PURE__*/ l.string(),"maxSpatialLayer":/*#__PURE__*/ l.integer({"minimum":-1})}));
+
+export { producerDemand };
+
 /** The server removed this client from the voice channel. Sent only to the client it applies to. */
 type Disconnected = { $type?: "social.colibri.beta.voice.defs#disconnected";
 

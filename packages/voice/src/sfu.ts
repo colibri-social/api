@@ -19,6 +19,7 @@ import {
 	type ServerVoiceState,
 	type TransportDirection,
 	type TransportSample,
+	type VideoSamples,
 	type VoicePatch,
 	type VoiceRestriction,
 	VoiceRoom,
@@ -54,6 +55,9 @@ export type VoiceSfuEvents = {
 	];
 	"producer-removed": [{ channel: string; did: string; producerId: string; source: string }];
 	"codec-unsupported": [{ channel: string; did: string; producerId: string }];
+	"producer-demand": [
+		{ channel: string; did: string; producerId: string; maxSpatialLayer: number },
+	];
 	"speaking-changed": [{ channel: string; did: string; speaking: boolean }];
 	"voice-state-changed": [{ channel: string; did: string; origin: VoiceStateOrigin } & VoiceState];
 };
@@ -62,6 +66,7 @@ export type VoiceSfuStats = {
 	calls: number;
 	participants: number;
 	transports: TransportSample[];
+	video: VideoSamples;
 	workers: WorkerUsage[];
 };
 
@@ -312,11 +317,16 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 	async stats(): Promise<VoiceSfuStats> {
 		const rooms = [...this.rooms.values()];
 		const transports = (await Promise.all(rooms.map((room) => room.transportStats()))).flat();
+		const video = await Promise.all(rooms.map((room) => room.videoStats()));
 
 		return {
 			calls: rooms.length,
 			participants: rooms.reduce((total, room) => total + room.participantDids.length, 0),
 			transports,
+			video: {
+				producers: video.flatMap((sample) => sample.producers),
+				consumers: video.flatMap((sample) => sample.consumers),
+			},
 			workers: (await this.workerPool.usage?.().catch(() => [])) ?? [],
 		};
 	}
@@ -492,6 +502,7 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 		room.on("producer-added", (event) => this.emit("producer-added", { channel, ...event }));
 		room.on("producer-removed", (event) => this.emit("producer-removed", { channel, ...event }));
 		room.on("codec-unsupported", (event) => this.emit("codec-unsupported", { channel, ...event }));
+		room.on("producer-demand", (event) => this.emit("producer-demand", { channel, ...event }));
 		room.on("speaking-changed", (event) => this.emit("speaking-changed", { channel, ...event }));
 
 		room.on("voice-state-changed", (event) =>

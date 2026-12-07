@@ -6,7 +6,7 @@
 	],
 	"timezone": "browser",
 	"schemaVersion": 39,
-	"version": 1,
+	"version": 2,
 	"editable": false,
 	"refresh": "30s",
 	"time": {
@@ -361,6 +361,244 @@
 				}
 			},
 			"id": 8
+		},
+		{
+			"type": "timeseries",
+			"title": "Video producers by codec",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "colibri-prometheus"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 32,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "colibri-prometheus"
+					},
+					"expr": "sum by (source, codec) (colibri_sfu_video_producers{node=~\"$node\"})",
+					"legendFormat": "{{source}} {{codec}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom"
+				},
+				"tooltip": {
+					"mode": "multi"
+				}
+			},
+			"id": 9
+		},
+		{
+			"type": "timeseries",
+			"title": "Video ingress by codec",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "colibri-prometheus"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 32,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "colibri-prometheus"
+					},
+					"expr": "sum by (source, codec) (colibri_sfu_video_ingress_bits_per_second{node=~\"$node\"})",
+					"legendFormat": "{{source}} {{codec}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "bps"
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom"
+				},
+				"tooltip": {
+					"mode": "multi"
+				}
+			},
+			"id": 10
+		},
+		{
+			"type": "timeseries",
+			"title": "Ingress per video producer",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "colibri-prometheus"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 40,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "colibri-prometheus"
+					},
+					"expr": "sum by (source, codec) (colibri_sfu_video_ingress_bits_per_second{node=~\"$node\"}) / sum by (source, codec) (colibri_sfu_video_producers{node=~\"$node\"})",
+					"legendFormat": "{{source}} {{codec}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "bps"
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom"
+				},
+				"tooltip": {
+					"mode": "multi"
+				}
+			},
+			"id": 11
+		},
+		{
+			"type": "timeseries",
+			"title": "Producers by viewer demand",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "colibri-prometheus"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 40,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "colibri-prometheus"
+					},
+					"expr": "sum by (source, demand) (colibri_sfu_video_producers{node=~\"$node\"})",
+					"legendFormat": "{{source}} {{demand}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom"
+				},
+				"tooltip": {
+					"mode": "multi"
+				}
+			},
+			"id": 12
+		},
+		{
+			"type": "timeseries",
+			"title": "Video consumers by layer",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "colibri-prometheus"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 48,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "colibri-prometheus"
+					},
+					"expr": "sum by (source, layer) (colibri_sfu_video_consumers{node=~\"$node\"})",
+					"legendFormat": "{{source}} layer {{layer}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom"
+				},
+				"tooltip": {
+					"mode": "multi"
+				}
+			},
+			"id": 13
+		},
+		{
+			"type": "timeseries",
+			"title": "Lowest video producer score",
+			"datasource": {
+				"type": "prometheus",
+				"uid": "colibri-prometheus"
+			},
+			"gridPos": {
+				"x": 12,
+				"y": 48,
+				"w": 12,
+				"h": 8
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "colibri-prometheus"
+					},
+					"expr": "min by (node, source) (colibri_sfu_video_score{node=~\"$node\"})",
+					"legendFormat": "{{node}} {{source}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom"
+				},
+				"tooltip": {
+					"mode": "multi"
+				}
+			},
+			"id": 14
 		}
 	]
 }

@@ -1378,6 +1378,16 @@ export class VoiceServer {
 			}
 		});
 
+		voice.on("producer-demand", ({ channel, did, producerId, maxSpatialLayer }) => {
+			for (const connection of this.joined(channel, did)) {
+				this.send(connection, {
+					$type: "social.colibri.beta.voice.defs#producerDemand",
+					producerId,
+					maxSpatialLayer,
+				});
+			}
+		});
+
 		voice.on("speaking-changed", ({ channel, did, speaking }) => {
 			this.broadcast(channel, {
 				$type: "social.colibri.beta.voice.defs#speakingUpdate",

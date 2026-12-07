@@ -29,6 +29,10 @@ export type GaugeName =
 	| "sfuBitrate"
 	| "sfuPacketLoss"
 	| "sfuTransports"
+	| "sfuVideoProducers"
+	| "sfuVideoIngress"
+	| "sfuVideoScore"
+	| "sfuVideoConsumers"
 	| "polyfillUsers"
 	| "polyfillBlobs"
 	| "polyfillBytes"
@@ -116,6 +120,23 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 	sfuTransports: {
 		name: "colibri_sfu_transports",
 		description: "WebRTC transports, by ICE state",
+	},
+	sfuVideoProducers: {
+		name: "colibri_sfu_video_producers",
+		description:
+			"Video producers, by source, codec and how much of the stream viewers watch (none, partial, full)",
+	},
+	sfuVideoIngress: {
+		name: "colibri_sfu_video_ingress_bits_per_second",
+		description: "Video bitrate the SFU receives from producers, by source and codec",
+	},
+	sfuVideoScore: {
+		name: "colibri_sfu_video_score",
+		description: "Lowest mediasoup score (0 to 10) across video producers, by source",
+	},
+	sfuVideoConsumers: {
+		name: "colibri_sfu_video_consumers",
+		description: "Video consumers, by source and the spatial layer they receive (or paused)",
 	},
 	polyfillUsers: {
 		name: "colibri_polyfill_users",

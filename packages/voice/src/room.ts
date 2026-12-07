@@ -13,6 +13,7 @@ import type {
 	WebRtcTransport,
 	WebRtcTransportOptions,
 } from "mediasoup/types";
+import { type DemandState, DemandTracker, topSpatialLayer } from "./demand.js";
 import {
 	applySpeakingTick,
 	createSpeakingTracker,
@@ -102,6 +103,24 @@ export type TransportSample = {
 	lossSent: number;
 };
 
+export type VideoProducerSample = {
+	source: string;
+	codec: string;
+	bitrate: number;
+	score: number;
+	demand: DemandState;
+};
+
+export type VideoConsumerSample = {
+	source: string;
+	layer: string;
+};
+
+export type VideoSamples = {
+	producers: VideoProducerSample[];
+	consumers: VideoConsumerSample[];
+};
+
 export type ParticipantLeftReason = "superseded" | "channelGone";
 
 export type VoiceRoomEvents = {
@@ -112,6 +131,7 @@ export type VoiceRoomEvents = {
 	];
 	"producer-removed": [{ did: string; producerId: string; source: string }];
 	"codec-unsupported": [{ did: string; producerId: string }];
+	"producer-demand": [{ did: string; producerId: string; maxSpatialLayer: number }];
 	"speaking-changed": [{ did: string; speaking: boolean }];
 	"voice-state-changed": [{ did: string; origin: VoiceStateOrigin } & VoiceState];
 	"router-lost": [];
@@ -153,9 +173,10 @@ export const DEFAULT_PARTICIPANTS_PER_ROUTER = 20;
 type ParticipantRecord = {
 	slot: RouterSlot | null;
 	transports: Map<string, WebRtcTransport>;
-	producers: Map<string, { producer: Producer; source: string }>;
+	producers: Map<string, { producer: Producer; source: string; codec: string }>;
 	consumers: Map<string, Consumer>;
 	viewerPaused: Set<string>;
+	preferredLayers: Map<string, number>;
 	voice: ParticipantVoice;
 };
 
@@ -227,6 +248,13 @@ export function mediaCodecs(): RouterRtpCodecCapability[] {
 			},
 			rtcpFeedback: VIDEO_RTCP_FEEDBACK,
 		},
+		{
+			kind: "video",
+			mimeType: "video/AV1",
+			clockRate: 90000,
+			parameters: {},
+			rtcpFeedback: VIDEO_RTCP_FEEDBACK,
+		},
 	];
 }
 
@@ -278,6 +306,10 @@ function isDeafenable(kind: MediaKind): boolean {
 	return kind === "audio";
 }
 
+function codecName(rtpParameters: Pick<RtpParameters, "codecs">): string {
+	return rtpParameters.codecs?.[0]?.mimeType.split("/")[1]?.toLowerCase() ?? "unknown";
+}
+
 function hasLayers(consumer: Consumer): boolean {
 	return consumer.type === "simulcast" || consumer.type === "svc";
 }
@@ -297,6 +329,12 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 	private readonly participants = new Map<string, ParticipantRecord>();
 	private readonly producerIndex = new Map<string, { did: string; source: string }>();
 	private readonly codecUnsupportedReported = new Set<string>();
+
+	private readonly demand = new DemandTracker(
+		(producerId) => this.watchedLayer(producerId),
+		(producerId, maxSpatialLayer) => this.reportDemand(producerId, maxSpatialLayer),
+	);
+
 	private readonly speakingTracker: SpeakingTracker = createSpeakingTracker();
 	private readonly clientSpeaking = new Map<string, boolean>();
 	private readonly moderation: ModerationStore;
@@ -361,6 +399,40 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 
 	get participantDids(): string[] {
 		return [...this.participants.keys()];
+	}
+
+	async videoStats(): Promise<VideoSamples> {
+		const participants = [...this.participants.values()];
+
+		const entries = participants
+			.flatMap((participant) => [...participant.producers.values()])
+			.filter((entry) => entry.producer.kind === "video");
+
+		const producers = await Promise.all(
+			entries.map(async (entry) => {
+				const streams = await Promise.resolve()
+					.then(() => entry.producer.getStats())
+					.catch(() => []);
+
+				return {
+					source: entry.source,
+					codec: entry.codec,
+					bitrate: streams.reduce((total, stream) => total + (stream.bitrate ?? 0), 0),
+					score: Math.min(10, ...streams.map((stream) => stream.score ?? 0)),
+					demand: this.demand.stateOf(entry.producer.id),
+				};
+			}),
+		);
+
+		const consumers = participants
+			.flatMap((participant) => [...participant.consumers.values()])
+			.filter((consumer) => consumer.kind === "video")
+			.map((consumer) => ({
+				source: this.producerIndex.get(consumer.producerId)?.source ?? "unknown",
+				layer: consumer.paused ? "paused" : String(consumer.currentLayers?.spatialLayer ?? 0),
+			}));
+
+		return { producers, consumers };
 	}
 
 	async transportStats(): Promise<TransportSample[]> {
@@ -501,8 +573,17 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			throw new Error(`${did} left room ${this.channelRef} while its producer was being created`);
 		}
 
-		participant.producers.set(producer.id, { producer, source: options.source });
+		participant.producers.set(producer.id, {
+			producer,
+			source: options.source,
+			codec: codecName(options.rtpParameters),
+		});
+
 		this.producerIndex.set(producer.id, { did, source: options.source });
+
+		if (options.kind === "video") {
+			this.demand.track(producer.id, topSpatialLayer(options.rtpParameters));
+		}
 
 		producer.on("transportclose", () => {
 			this.forgetProducer(did, producer.id);
@@ -614,10 +695,14 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			});
 		}
 
+		participant.preferredLayers.set(consumerId, preference.spatialLayer);
+
 		if (preference.paused) {
 			participant.viewerPaused.add(consumerId);
 
 			if (!consumer.paused) await consumer.pause();
+
+			this.demand.refresh(consumer.producerId);
 
 			return;
 		}
@@ -625,6 +710,8 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		participant.viewerPaused.delete(consumerId);
 
 		if (consumer.paused) await this.resumeUnlessDeafened(participant, consumer);
+
+		this.demand.refresh(consumer.producerId);
 	}
 
 	private async resumeUnlessDeafened(
@@ -638,6 +725,8 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 		await consumer.resume();
 
 		if (consumer.kind === "video") {
+			this.demand.refresh(consumer.producerId);
+
 			await consumer.requestKeyFrame();
 		}
 	}
@@ -910,12 +999,20 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 	}
 
 	private releaseMedia(participant: ParticipantRecord): void {
+		const watched = new Set<string>();
+
 		for (const consumer of participant.consumers.values()) {
+			watched.add(consumer.producerId);
 			consumer.close();
 		}
 
 		participant.consumers.clear();
 		participant.viewerPaused.clear();
+		participant.preferredLayers.clear();
+
+		for (const producerId of watched) {
+			this.demand.refresh(producerId);
+		}
 
 		for (const { producer } of participant.producers.values()) {
 			producer.close();
@@ -926,6 +1023,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			}
 
 			this.codecUnsupportedReported.delete(producer.id);
+			this.demand.forget(producer.id);
 		}
 
 		participant.producers.clear();
@@ -966,6 +1064,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			await this.leave(did, "channelGone");
 		}
 
+		this.demand.close();
 		this.audioLevelObserver.close();
 
 		for (const slot of this.slots) {
@@ -986,6 +1085,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 				producers: new Map(),
 				consumers: new Map(),
 				viewerPaused: new Set(),
+				preferredLayers: new Map(),
 				voice: {
 					...SILENT,
 					serverMuted: enforced?.serverMuted ?? false,
@@ -1034,8 +1134,35 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 	}
 
 	private forgetConsumer(participant: ParticipantRecord, consumerId: string): void {
+		const producerId = participant.consumers.get(consumerId)?.producerId;
+
 		participant.consumers.delete(consumerId);
 		participant.viewerPaused.delete(consumerId);
+		participant.preferredLayers.delete(consumerId);
+
+		if (producerId) this.demand.refresh(producerId);
+	}
+
+	private watchedLayer(producerId: string): number | undefined {
+		let layer: number | undefined;
+
+		for (const participant of this.participants.values()) {
+			for (const consumer of participant.consumers.values()) {
+				if (consumer.producerId !== producerId || consumer.paused) continue;
+
+				const preferred = participant.preferredLayers.get(consumer.id) ?? Number.MAX_SAFE_INTEGER;
+
+				layer = Math.max(layer ?? 0, preferred);
+			}
+		}
+
+		return layer;
+	}
+
+	private reportDemand(producerId: string, maxSpatialLayer: number): void {
+		const owner = this.producerIndex.get(producerId);
+
+		if (owner) this.emit("producer-demand", { did: owner.did, producerId, maxSpatialLayer });
 	}
 
 	private isScreenVideoProducer(producerId: string): boolean {
@@ -1070,6 +1197,7 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 			}
 
 			this.codecUnsupportedReported.delete(producerId);
+			this.demand.forget(producerId);
 			this.emit("producer-removed", { did, producerId, source: entry.source });
 		}
 	}
