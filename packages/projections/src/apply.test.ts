@@ -1761,6 +1761,7 @@ describe("personal spaces", () => {
 				soundVolume: 40,
 				soundVolumes: { ping: 25, video: 60 },
 				quietLargeSpaces: false,
+				reduceMotion: "on",
 				experiments: ["light-mode-v1"],
 				dismissedLegacyCommunities: ["did:plc:legacyxxxxxxxxxxxxxxxxxxx"],
 			}),
@@ -1785,6 +1786,7 @@ describe("personal spaces", () => {
 			soundVolume: 40,
 			soundVolumes: { ping: 25, video: 60 },
 			quietLargeSpaces: false,
+			reduceMotion: "on",
 			experiments: ["light-mode-v1"],
 			dismissedLegacyCommunities: ["did:plc:legacyxxxxxxxxxxxxxxxxxxx"],
 		});

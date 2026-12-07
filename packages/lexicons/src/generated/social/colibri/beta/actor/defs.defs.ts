@@ -493,12 +493,17 @@ type ClientPreferences = { $type?: "social.colibri.beta.actor.defs#clientPrefere
   "linkEmbedsByDefault"?:boolean;
 
   /**
-   * Whether GIFs in chat play on their own. Absent means they do.
+   * Whether the app reduces motion. system follows the operating system. Absent means system.
+   */
+  "reduceMotion"?:"system" | "on" | "off" | l.UnknownString;
+
+  /**
+   * Whether animated images play on their own: GIFs, custom emoji, avatars, banners and role badges. Absent means they do.
    */
   "autoplayGifs"?:boolean;
 
   /**
-   * How many times a GIF in chat plays before it pauses. Absent means no limit.
+   * How many times an animated image plays before it pauses. Absent means no limit.
    */
   "gifLoopLimit"?:number;
 
@@ -575,7 +580,7 @@ type ClientPreferences = { $type?: "social.colibri.beta.actor.defs#clientPrefere
 export type { ClientPreferences };
 
 /** Client settings that follow the user across devices. Every field is optional and a client applies its own default for an absent one. */
-const clientPreferences = /*#__PURE__*/ l.typedObject<ClientPreferences>($nsid, "clientPreferences", /*#__PURE__*/ l.object({"controls":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Controls>((() => controls) as any)),"theme":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["system","dark","light"]}>()),"messagePreviews":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"linkEmbedsByDefault":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"autoplayGifs":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"gifLoopLimit":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.integer({"minimum":1,"maximum":5})),"soundVolume":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.integer({"minimum":0,"maximum":100})),"soundVolumes":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<SoundVolumes>((() => soundVolumes) as any)),"warnOnExternalLinks":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"quietLargeSpaces":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"blueskyClient":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"maxLength":64,"knownValues":["anisota","blacksky","bluesky","deer","mu","northsky","witchsky","custom"]}>({"maxLength":64})),"customBlueskyClientBase":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":253})),"inboxPresentation":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"maxLength":32,"knownValues":["popover","modal"]}>({"maxLength":32})),"errorReports":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"developerMode":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"recordExplorer":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"maxLength":32,"knownValues":["pdsls","atprotoAt"]}>({"maxLength":32})),"hideModeratedMessages":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"voiceView":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<VoiceView>((() => voiceView) as any)),"experiments":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"maxLength":64}), {"maxLength":64})),"dismissedLegacyCommunities":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), {"maxLength":256}))}));
+const clientPreferences = /*#__PURE__*/ l.typedObject<ClientPreferences>($nsid, "clientPreferences", /*#__PURE__*/ l.object({"controls":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Controls>((() => controls) as any)),"theme":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["system","dark","light"]}>()),"messagePreviews":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"linkEmbedsByDefault":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"reduceMotion":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["system","on","off"]}>()),"autoplayGifs":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"gifLoopLimit":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.integer({"minimum":1,"maximum":5})),"soundVolume":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.integer({"minimum":0,"maximum":100})),"soundVolumes":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<SoundVolumes>((() => soundVolumes) as any)),"warnOnExternalLinks":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"quietLargeSpaces":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"blueskyClient":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"maxLength":64,"knownValues":["anisota","blacksky","bluesky","deer","mu","northsky","witchsky","custom"]}>({"maxLength":64})),"customBlueskyClientBase":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":253})),"inboxPresentation":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"maxLength":32,"knownValues":["popover","modal"]}>({"maxLength":32})),"errorReports":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"developerMode":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"recordExplorer":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"maxLength":32,"knownValues":["pdsls","atprotoAt"]}>({"maxLength":32})),"hideModeratedMessages":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"voiceView":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<VoiceView>((() => voiceView) as any)),"experiments":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"maxLength":64}), {"maxLength":64})),"dismissedLegacyCommunities":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), {"maxLength":256}))}));
 
 export { clientPreferences };
 

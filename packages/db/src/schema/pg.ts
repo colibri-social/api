@@ -124,6 +124,7 @@ export type ClientPreferences = {
 	theme?: string;
 	messagePreviews?: boolean;
 	linkEmbedsByDefault?: boolean;
+	reduceMotion?: string;
 	gifLoopLimit?: number;
 	autoplayGifs?: boolean;
 	soundVolume?: number;
