@@ -1,5 +1,11 @@
 # @colibri-social/voice
 
+## 0.6.3
+
+### Patch Changes
+
+- 44784e5: Voice channels offer H.264 Constrained High (`640c28`) where they offered High (`640028`), so WebKit viewers can receive High profile video.
+
 ## 0.6.2
 
 ### Patch Changes
