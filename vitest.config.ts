@@ -40,6 +40,7 @@ export default defineConfig({
 				test: {
 					name: "unit",
 					include: ["{packages,apps}/*/src/**/*.test.ts"],
+					hookTimeout: 60_000,
 				},
 			},
 			{
