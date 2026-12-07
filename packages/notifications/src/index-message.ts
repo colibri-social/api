@@ -4,6 +4,7 @@ import { DEFAULT_NOTIFICATION_LEVEL } from "@colibri-social/projections";
 import { and, eq, inArray } from "drizzle-orm";
 import type { NotificationDeps } from "./deps.js";
 import { nextId } from "./id.js";
+import { claimMessage, claimPings } from "./ping-ledger.js";
 import { viewersOf } from "./presence.js";
 
 export type IndexMessageInput = {
@@ -315,8 +316,6 @@ const filterRecipients = async (
 
 	for (const row of spaceLevelRows) levels.set(row.did, row.level);
 
-	const watching = await viewersOf(deps, dids, message.space);
-
 	const alreadyNotifiedRows = await deps.db
 		.select({ recipient: deps.tables.notifications.recipient })
 		.from(deps.tables.notifications)
@@ -339,7 +338,6 @@ const filterRecipients = async (
 
 		if (level === "nothing") return false;
 		if (recipient.kind === "message" && level === "mentionsAndReplies") return false;
-		if (watching.has(recipient.did)) return false;
 		if (alreadyNotified.has(recipient.did)) return false;
 
 		return true;
@@ -389,6 +387,7 @@ export const indexMessage = async (
 	deps: NotificationDeps,
 	message: IndexMessageInput,
 ): Promise<IndexedNotificationRow[]> => {
+	const firstSighting = await claimMessage(deps, message);
 	const recipients = new Map<string, Recipient>();
 	const facets = message.facets ?? [];
 
@@ -420,13 +419,7 @@ export const indexMessage = async (
 		});
 	}
 
-	await rejoinPingedThread(
-		deps,
-		message,
-		[...recipients.values()].map((recipient) => recipient.did),
-	);
-
-	if (!message.edited) {
+	if (firstSighting && !message.edited) {
 		for (const did of await plainMessageAudience(deps, message)) {
 			if (did === message.author || recipients.has(did)) continue;
 
@@ -436,7 +429,28 @@ export const indexMessage = async (
 
 	if (recipients.size === 0) return [];
 
-	const filtered = await filterRecipients(deps, message, [...recipients.values()]);
+	const eligible = await filterRecipients(deps, message, [...recipients.values()]);
+
+	if (eligible.length === 0) return [];
+
+	const pinged = await claimPings(
+		deps,
+		message,
+		eligible.filter((recipient) => recipient.kind !== "message").map((recipient) => recipient.did),
+	);
+
+	await rejoinPingedThread(deps, message, [...pinged]);
+
+	const watching = await viewersOf(
+		deps,
+		eligible.map((recipient) => recipient.did),
+		message.space,
+	);
+
+	const filtered = eligible.filter(
+		(recipient) =>
+			(recipient.kind === "message" || pinged.has(recipient.did)) && !watching.has(recipient.did),
+	);
 
 	if (filtered.length === 0) return [];
 

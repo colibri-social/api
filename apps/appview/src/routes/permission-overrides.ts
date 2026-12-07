@@ -109,7 +109,8 @@ export const authorizeOverrideWrite = async (
 	if (changes.length === 0) return next;
 	if (!has(authz, "role.manage")) throw forbidden("you lack the role.manage permission");
 
-	const roles = new Map((await ctx.loader.roles(community)).map((role) => [role.rkey, role]));
+	const known = await ctx.loader.roles(community);
+	const roles = new Map(known.map((role) => [role.rkey, role]));
 
 	for (const { target, permission } of changes) {
 		if (!isChannelPermission(permission) || !has(authz, permission)) {
@@ -128,7 +129,7 @@ export const authorizeOverrideWrite = async (
 			continue;
 		}
 
-		if (!outranksPosition(authz, role.position)) {
+		if (!outranksPosition(authz, role.position, known)) {
 			throw forbidden(`you may not change overrides for the role ${role.name}`);
 		}
 	}

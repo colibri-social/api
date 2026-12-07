@@ -309,11 +309,29 @@ export const voicePermissionKeys = (capabilities: VoiceCapabilities): Permission
 	);
 };
 
-export const outranks = (actor: ActorAuthz, target: ActorAuthz): boolean => {
+const protectedFloor = (roles: readonly RoleState[]): number => {
+	const positions = roles.filter((role) => role.protected).map((role) => role.position);
+
+	return positions.length === 0 ? OWNER_POSITION : Math.min(...positions);
+};
+
+export const actingRank = (authz: ActorAuthz, roles: readonly RoleState[]): number | null => {
+	const highest = highestPosition(authz);
+
+	if (authz.isOwner || !holdsAdministrator(authz)) return highest;
+
+	return Math.max(highest ?? Number.NEGATIVE_INFINITY, protectedFloor(roles));
+};
+
+export const outranks = (
+	actor: ActorAuthz,
+	target: ActorAuthz,
+	roles: readonly RoleState[],
+): boolean => {
 	if (actor.isOwner) return true;
 	if (target.isOwner) return false;
 
-	const mine = highestPosition(actor);
+	const mine = actingRank(actor, roles);
 
 	if (mine === null) return false;
 
@@ -322,8 +340,12 @@ export const outranks = (actor: ActorAuthz, target: ActorAuthz): boolean => {
 	return theirs === null || mine > theirs;
 };
 
-export const outranksPosition = (authz: ActorAuthz, position: number): boolean => {
-	const mine = highestPosition(authz);
+export const outranksPosition = (
+	authz: ActorAuthz,
+	position: number,
+	roles: readonly RoleState[],
+): boolean => {
+	const mine = actingRank(authz, roles);
 
 	return mine !== null && mine > position;
 };

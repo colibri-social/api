@@ -77,12 +77,13 @@ export class Moderation {
 	}
 
 	private async assertOutranks(community: string, actor: string, subject: string): Promise<void> {
-		const [acting, target] = await Promise.all([
+		const [acting, target, roles] = await Promise.all([
 			this.deps.loader.authz(community, actor),
 			this.deps.loader.authz(community, subject),
+			this.deps.loader.roles(community),
 		]);
 
-		if (!outranks(acting, target)) {
+		if (!outranks(acting, target, roles)) {
 			throw new ModerationError("hierarchy", "you do not outrank that member");
 		}
 	}

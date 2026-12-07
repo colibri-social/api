@@ -736,6 +736,39 @@ export const notifications = pgTable(
 	],
 );
 
+export const notifiedMessages = pgTable(
+	"notified_messages",
+	{
+		space: text("space").notNull(),
+		author: text("author").notNull(),
+		rkey: text("rkey").notNull(),
+		community: text("community").notNull(),
+		indexedAt: timestamp("indexed_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.space, t.author, t.rkey] }),
+		index("notified_messages_community_idx").on(t.community),
+	],
+);
+
+export const messagePings = pgTable(
+	"message_pings",
+	{
+		space: text("space").notNull(),
+		messageAuthor: text("message_author").notNull(),
+		messageRkey: text("message_rkey").notNull(),
+		recipient: text("recipient").notNull(),
+		community: text("community").notNull(),
+		pingedAt: timestamp("pinged_at").notNull(),
+	},
+	(t) => [
+		primaryKey({
+			columns: [t.space, t.messageAuthor, t.messageRkey, t.recipient],
+		}),
+		index("message_pings_community_idx").on(t.community),
+	],
+);
+
 export const notificationClears = pgTable("notification_clears", {
 	did: text("did").primaryKey(),
 	clearedAt: timestamp("cleared_at").notNull(),
@@ -1243,6 +1276,8 @@ export const schema = {
 	readCursors,
 	communityCredentials,
 	notifications,
+	notifiedMessages,
+	messagePings,
 	notificationClears,
 	pushSubscriptions,
 	invitations,

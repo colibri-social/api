@@ -48,6 +48,8 @@ export const purgeCommunity = async (
 			{ table: tables.bridgeRemoteRooms, column: tables.bridgeRemoteRooms.community },
 			{ table: tables.moderationLog, column: tables.moderationLog.community },
 			{ table: tables.notifications, column: tables.notifications.community },
+			{ table: tables.notifiedMessages, column: tables.notifiedMessages.community },
+			{ table: tables.messagePings, column: tables.messagePings.community },
 			{ table: tables.readCursors, column: tables.readCursors.community },
 			{ table: tables.invitations, column: tables.invitations.community },
 			{ table: tables.applications, column: tables.applications.community },

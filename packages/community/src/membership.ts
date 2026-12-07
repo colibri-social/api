@@ -1,7 +1,7 @@
 import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { COLLECTIONS } from "@colibri-social/lexicons";
 import { and, eq, sql } from "drizzle-orm";
-import { holdsOwnerRole, isAdmin, outranks } from "./authz.js";
+import { holdsOwnerRole, isAdmin, outranks, outranksPosition } from "./authz.js";
 import type { CommunityLoader } from "./loader.js";
 import type { CommunityWriter } from "./writes.js";
 
@@ -231,14 +231,15 @@ export class Membership {
 	}
 
 	async kick(community: string, actor: string, subject: string): Promise<void> {
-		const [acting, target] = await Promise.all([
+		const [acting, target, roles] = await Promise.all([
 			this.deps.loader.authz(community, actor),
 			this.deps.loader.authz(community, subject),
+			this.deps.loader.roles(community),
 		]);
 
 		if (!target.member) throw new MembershipError("notMember", `${subject} is not a member`);
 
-		if (!outranks(acting, target)) {
+		if (!outranks(acting, target, roles)) {
 			throw new MembershipError("hierarchy", "you do not outrank that member");
 		}
 
@@ -329,18 +330,17 @@ export class Membership {
 		subject: string,
 		requested: string[],
 	): Promise<string[]> {
-		const [acting, target] = await Promise.all([
+		const [acting, target, known] = await Promise.all([
 			this.deps.loader.authz(community, actor),
 			this.deps.loader.authz(community, subject),
+			this.deps.loader.roles(community),
 		]);
 
 		if (!target.member) throw new MembershipError("notMember", `${subject} is not a member`);
 
-		if (subject !== actor && !outranks(acting, target)) {
+		if (subject !== actor && !outranks(acting, target, known)) {
 			throw new MembershipError("hierarchy", "you do not outrank that member");
 		}
-
-		const known = await this.deps.loader.roles(community);
 
 		const roles = [
 			...new Set([
@@ -361,7 +361,7 @@ export class Membership {
 			if (!role) throw new MembershipError("roleNotFound", `no role ${rkey} in this community`);
 			if (role.isDefault) continue;
 
-			if (!acting.isOwner && !outranksPositionOf(acting, role.position)) {
+			if (!acting.isOwner && !outranksPosition(acting, role.position, known)) {
 				throw new MembershipError("hierarchy", `you do not outrank the role ${role.name}`);
 			}
 		}
@@ -382,13 +382,3 @@ export class Membership {
 		return roles;
 	}
 }
-
-const outranksPositionOf = (
-	authz: { isOwner: boolean; roles: Array<{ position: number }> },
-	position: number,
-): boolean => {
-	if (authz.isOwner) return true;
-	if (authz.roles.length === 0) return false;
-
-	return Math.max(...authz.roles.map((role) => role.position)) > position;
-};

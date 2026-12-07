@@ -123,6 +123,23 @@ const seed = async (community: string) => {
 		indexedAt: NOW,
 	});
 
+	await db.insert(tables.notifiedMessages).values({
+		space: channel,
+		author: MEMBER,
+		rkey: "3lkmessage001",
+		community,
+		indexedAt: NOW,
+	});
+
+	await db.insert(tables.messagePings).values({
+		space: channel,
+		messageAuthor: MEMBER,
+		messageRkey: "3lkmessage001",
+		recipient: MEMBER,
+		community,
+		pingedAt: NOW,
+	});
+
 	await db.insert(tables.messages).values({
 		space: channel,
 		author: MEMBER,
@@ -230,6 +247,8 @@ const countsFor = async (community: string) => {
 		moderationLog: await db.select().from(tables.moderationLog),
 		readCursors: await db.select().from(tables.readCursors),
 		notifications: await db.select().from(tables.notifications),
+		notifiedMessages: await db.select().from(tables.notifiedMessages),
+		messagePings: await db.select().from(tables.messagePings),
 		messages: await db.select().from(tables.messages),
 		reactions: await db.select().from(tables.reactions),
 		labels: await db.select().from(tables.labels),
@@ -257,6 +276,8 @@ const countsFor = async (community: string) => {
 		moderationLog: all.moderationLog.filter((r) => r.community === community).length,
 		readCursors: all.readCursors.filter((r) => r.community === community).length,
 		notifications: all.notifications.filter((r) => r.community === community).length,
+		notifiedMessages: all.notifiedMessages.filter((r) => r.community === community).length,
+		messagePings: all.messagePings.filter((r) => r.community === community).length,
 		messages: all.messages.filter((r) => r.community === community).length,
 		reactions: all.reactions.filter((r) => spaces.includes(r.space)).length,
 		labels: all.labels.filter((r) => spaces.includes(r.space)).length,
@@ -285,6 +306,8 @@ const empty = {
 	moderationLog: 0,
 	readCursors: 0,
 	notifications: 0,
+	notifiedMessages: 0,
+	messagePings: 0,
 	messages: 0,
 	reactions: 0,
 	labels: 0,

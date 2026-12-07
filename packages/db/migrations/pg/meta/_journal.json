@@ -421,6 +421,13 @@
 			"when": 1796630288881,
 			"tag": "0059_silent_mystique",
 			"breakpoints": true
+		},
+		{
+			"idx": 60,
+			"version": "7",
+			"when": 1796658952362,
+			"tag": "0060_famous_guardian",
+			"breakpoints": true
 		}
 	]
 }

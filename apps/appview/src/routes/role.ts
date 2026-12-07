@@ -231,11 +231,12 @@ export const handleCreateRole = async (
 		await requireCommunity(ctx, community);
 
 		const authz = await requirePermission(ctx, community, actor);
+		const roles = await ctx.loader.roles(community);
 
 		const badge = badgeInput(input) ?? null;
 		const position = input.position ?? 0;
 
-		if (!outranksPosition(authz, position)) {
+		if (!outranksPosition(authz, position, roles)) {
 			throw roleHierarchy("you cannot create a role at or above your own highest role's position");
 		}
 
@@ -309,19 +310,20 @@ export const handleUpdateRole = async (
 		await requireCommunity(ctx, community);
 
 		const authz = await requirePermission(ctx, community, actor);
+		const roles = await ctx.loader.roles(community);
 
 		const existing = await loadRoleRow(ctx, community, rkey);
 
 		if (!existing) throw roleNotFound();
 		if (existing.protected) throw roleProtected("modified");
 
-		if (!outranksPosition(authz, existing.position)) {
+		if (!outranksPosition(authz, existing.position, roles)) {
 			throw roleHierarchy("this role is at or above your own highest role's position");
 		}
 
 		const position = input.position ?? existing.position;
 
-		if (!outranksPosition(authz, position)) {
+		if (!outranksPosition(authz, position, roles)) {
 			throw roleHierarchy(
 				"this change would place the role at or above your own highest role's position",
 			);
@@ -393,6 +395,7 @@ export const handleDeleteRole = async (
 		await requireCommunity(ctx, community);
 
 		const authz = await requirePermission(ctx, community, actor);
+		const roles = await ctx.loader.roles(community);
 
 		const existing = await loadRoleRow(ctx, community, rkey);
 
@@ -400,7 +403,7 @@ export const handleDeleteRole = async (
 		if (existing.protected) throw roleProtected("deleted");
 		if (existing.isDefault) throw roleDefault();
 
-		if (!outranksPosition(authz, existing.position)) {
+		if (!outranksPosition(authz, existing.position, roles)) {
 			throw roleHierarchy("this role is at or above your own highest role's position");
 		}
 
@@ -484,13 +487,14 @@ export const handlePutRoleBadgeImage = async (
 		await requireCommunity(ctx, community);
 
 		const authz = await requirePermission(ctx, community, actor);
+		const roles = await ctx.loader.roles(community);
 
 		const existing = await loadRoleRow(ctx, community, rkey);
 
 		if (!existing) throw roleNotFound();
 		if (existing.protected) throw roleProtected("modified");
 
-		if (!outranksPosition(authz, existing.position)) {
+		if (!outranksPosition(authz, existing.position, roles)) {
 			throw roleHierarchy("this role is at or above your own highest role's position");
 		}
 

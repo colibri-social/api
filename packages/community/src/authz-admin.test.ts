@@ -10,6 +10,7 @@ import {
 	canReadThread,
 	effectivePermissions,
 	has,
+	outranks,
 	outranksPosition,
 	type RoleState,
 	type ThreadState,
@@ -53,6 +54,7 @@ const holder = (did: string, ...roles: RoleState[]): ActorAuthz => {
 const everyone = role("everyone", 0, [...BASELINE_PERMISSIONS], true);
 const admins = role("admins", 5, ["community.admin"]);
 const mods = role("mods", 3, ["channel.update", "message.send", "channel.view"]);
+const owner = { ...role("owner", 1000, ["community.admin"]), protected: true };
 
 const hidden = channel({
 	overrides: [{ role: "everyone", allow: [], deny: ["channel.view", "message.send"] }],
@@ -100,11 +102,32 @@ describe("administrator permission", () => {
 		expect(canReadThread(holder("did:plc:a", everyone), channel(), privateThread)).toBe(false);
 	});
 
-	it("keeps the role hierarchy", () => {
+	it("acts on every role below the owner role", () => {
 		const admin = holder("did:plc:admin", everyone, admins);
+		const roles = [everyone, mods, admins, owner];
 
-		expect(outranksPosition(admin, 4)).toBe(true);
-		expect(outranksPosition(admin, 5)).toBe(false);
+		expect(outranksPosition(admin, 5, roles)).toBe(true);
+		expect(outranksPosition(admin, 999, roles)).toBe(true);
+		expect(outranksPosition(admin, 1000, roles)).toBe(false);
+	});
+
+	it("acts on members at the same level, never on owner role holders", () => {
+		const admin = holder("did:plc:admin", everyone, admins);
+		const peer = holder("did:plc:peer", everyone, admins);
+		const coOwner = holder("did:plc:co-owner", everyone, owner);
+		const roles = [everyone, mods, admins, owner];
+
+		expect(outranks(admin, peer, roles)).toBe(true);
+		expect(outranks(admin, coOwner, roles)).toBe(false);
+	});
+
+	it("keeps the strict hierarchy for members without the permission", () => {
+		const moderator = holder("did:plc:mod", everyone, mods);
+		const peer = holder("did:plc:peer", everyone, mods);
+		const roles = [everyone, mods, admins, owner];
+
+		expect(outranks(moderator, peer, roles)).toBe(false);
+		expect(outranksPosition(moderator, 3, roles)).toBe(false);
 	});
 
 	it("does nothing for a banned member", () => {
