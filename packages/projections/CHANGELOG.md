@@ -1,5 +1,16 @@
 # @colibri-social/projections
 
+## 1.19.7
+
+### Patch Changes
+
+- 54ea518: Client preferences store a reduce motion choice (system, on or off). The GIF autoplay and loop limit settings cover every animated image, including custom emoji, avatars, banners and role badges.
+- Updated dependencies [01376c9]
+- Updated dependencies [8cc63ef]
+- Updated dependencies [54ea518]
+  - @colibri-social/lexicons@2.51.2
+  - @colibri-social/appview-db@0.29.5
+
 ## 1.19.6
 
 ### Patch Changes
