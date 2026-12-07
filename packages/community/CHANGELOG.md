@@ -1,5 +1,21 @@
 # @colibri-social/community
 
+## 2.21.18
+
+### Patch Changes
+
+- 6027aee: Members with the Administrator permission can act on every role and member below the Owner role, including roles at their own level and other administrators. Members without it still need a higher role than the one they change.
+- 6027aee: Editing a message no longer pings anyone it already notified. Each recipient gets at most one ping per message, including edits written straight to the PDS without `updatedAt`, mentions of someone who was watching the channel when the message arrived, and edits made after the original notification was pruned.
+- 5c3e303: Bridges handle a few failures without raising alerts:
+  
+  - Deleting a message on the other service no longer fails when the Colibri copy is already gone, or when the message came in through another bridge.
+  - Avatar changes for one author are sent once, with the newest picture. The bridge uploads the picture again if the Space's host lost it, and retries when the AppView answers with a server error. AppView nodes give the main node more time to finish an avatar change.
+  - A history import that loses access to a room halfway reports which permission is missing, and the import alert ignores missing permissions.
+  - The stalled import count leaves out imports an admin requested again or whose link was removed.
+- Updated dependencies [6027aee]
+  - @colibri-social/appview-db@0.29.6
+  - @colibri-social/projections@1.19.8
+
 ## 2.21.17
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @colibri-social/projections
 
+## 1.19.8
+
+### Patch Changes
+
+- Updated dependencies [6027aee]
+  - @colibri-social/appview-db@0.29.6
+
 ## 1.19.7
 
 ### Patch Changes
