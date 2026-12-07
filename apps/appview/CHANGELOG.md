@@ -1,5 +1,16 @@
 # @colibri-social/appview
 
+## 2.49.13
+
+### Patch Changes
+
+- 0ba58a2: A profile record can mark its account as a bot. `social.colibri.beta.actor.profile` takes a `labels` field with `com.atproto.label.defs#selfLabels`, and the AppView sets `isBot` in profile views when it holds the value `bot`. The lexicons package now includes `com.atproto.label.defs`, vendored from the pinned atproto commit.
+- Updated dependencies [0ba58a2]
+  - @colibri-social/lexicons@2.51.4
+  - @colibri-social/community@2.21.20
+  - @colibri-social/notifications@1.13.17
+  - @colibri-social/projections@1.19.10
+
 ## 2.49.12
 
 ### Patch Changes
