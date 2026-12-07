@@ -1,5 +1,17 @@
 # @colibri-social/community
 
+## 2.21.17
+
+### Patch Changes
+
+- 01376c9: Bridges report which rooms they lack permissions in, and why a history import failed when the bridge can't see a room or read its earlier messages. The Discord bridge checks the View Channel and Read Message History permissions before importing, refreshes its room list when a role changes, and resumes the import once the permissions are fixed.
+- Updated dependencies [01376c9]
+- Updated dependencies [8cc63ef]
+- Updated dependencies [54ea518]
+  - @colibri-social/lexicons@2.51.2
+  - @colibri-social/appview-db@0.29.5
+  - @colibri-social/projections@1.19.7
+
 ## 2.21.16
 
 ### Patch Changes

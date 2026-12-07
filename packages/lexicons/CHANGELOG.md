@@ -1,5 +1,13 @@
 # @colibri-social/lexicons
 
+## 2.51.2
+
+### Patch Changes
+
+- 01376c9: Bridges report which rooms they lack permissions in, and why a history import failed when the bridge can't see a room or read its earlier messages. The Discord bridge checks the View Channel and Read Message History permissions before importing, refreshes its room list when a role changes, and resumes the import once the permissions are fixed.
+- 8cc63ef: Voice channels accept AV1 video, and the server tells each sharer which video layers viewers are watching so the sharer can stop sending the rest. The voice dashboard gains panels for video codecs, incoming video bitrate, viewer demand, viewer layers and producer score.
+- 54ea518: Client preferences store a reduce motion choice (system, on or off). The GIF autoplay and loop limit settings cover every animated image, including custom emoji, avatars, banners and role badges.
+
 ## 2.51.1
 
 ### Patch Changes

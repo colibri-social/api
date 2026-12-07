@@ -1,6 +1,6 @@
 {
 	"name": "@colibri-social/lexicons",
-	"version": "2.51.1",
+	"version": "2.51.2",
 	"description": "Colibri lexicon schemas and the types generated from them",
 	"type": "module",
 	"exports": {
