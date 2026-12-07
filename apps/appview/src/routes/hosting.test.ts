@@ -6,7 +6,7 @@ import {
 	type RateLimitKeyView,
 } from "@colibri-social/community";
 import { IdentityResolutionError, MissingKemKeyError } from "@colibri-social/identity";
-import { communitySpaces } from "@colibri-social/lexicons";
+import { communitySpaces, social } from "@colibri-social/lexicons";
 import { XrpcError } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -260,6 +260,21 @@ describe("authorizeHost", () => {
 		expect(await storedInput(reconnect.request)).toEqual({
 			returnTo: "social.colibri:/host",
 		});
+	});
+
+	it("accepts the app return links as input", () => {
+		const input = social.colibri.beta.community.authorizeHost.$input.schema;
+
+		for (const returnTo of ["social.colibri:/host", "social.colibri.spaces:/host"]) {
+			const result = input.safeParse({
+				identifier: COMMUNITY,
+				intent: "reconnect",
+				community: COMMUNITY,
+				returnTo,
+			});
+
+			expect(result.success).toBe(true);
+		}
 	});
 
 	it("ignores a return link outside the app", async () => {
