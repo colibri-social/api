@@ -1,5 +1,5 @@
 export * from "./auth.js";
-export * from "./bridge.js";
+export * from "./bridge/index.js";
 export * from "./client.js";
 export * from "./connector.js";
 export * from "./events.js";

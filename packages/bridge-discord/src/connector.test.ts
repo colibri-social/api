@@ -193,6 +193,22 @@ describe("Discord room access", () => {
 		);
 	});
 
+	it("names the missing access behind an error Discord raised during an import", () => {
+		const connector = connectorFor();
+
+		const refusal = (code: RESTJSONErrorCodes) => {
+			return new DiscordAPIError({ code, message: "refused" }, code, 403, "GET", "/channels", {});
+		};
+
+		expect(connector.accessFailure(refusal(RESTJSONErrorCodes.MissingAccess))).toBe("noAccess");
+
+		expect(connector.accessFailure(refusal(RESTJSONErrorCodes.MissingPermissions))).toBe(
+			"noHistory",
+		);
+
+		expect(connector.accessFailure(refusal(RESTJSONErrorCodes.UnknownMessage))).toBeUndefined();
+	});
+
 	it("treats a Missing Access error from Discord as no access", async () => {
 		const connector = connectorFor();
 

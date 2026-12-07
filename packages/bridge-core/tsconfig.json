@@ -6,6 +6,6 @@
 		"tsBuildInfoFile": "dist/.tsbuildinfo"
 	},
 	"include": ["src/**/*"],
-	"exclude": ["src/**/*.test.ts", "dist"],
+	"exclude": ["src/**/*.test.ts", "src/bridge/test-helpers.ts", "dist"],
 	"references": [{ "path": "../lexicons" }]
 }

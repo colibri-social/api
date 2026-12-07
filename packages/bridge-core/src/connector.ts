@@ -420,6 +420,7 @@ export interface HistoryConnector extends RelayConnector {
 	listThreads(room: RemoteLocation & { since?: string; until: string }): Promise<HistoryThread[]>;
 	roomCreatedAt(room: RemoteLocation): Promise<string>;
 	historyAccess?(room: RemoteLocation): Promise<RoomAccess | undefined>;
+	accessFailure?(error: unknown): RoomAccess | undefined;
 }
 
 const hasMethods = (connector: Connector, ...names: string[]) => {

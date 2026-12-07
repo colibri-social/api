@@ -503,7 +503,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'sum by (platform, code) (increase(colibri_bridge_backfill_failures_total[1h]))'
+              expr: 'sum by (platform, code) (increase(colibri_bridge_backfill_failures_total{code!~"noAccess|noHistory"}[1h]))'
           - refId: C
             datasourceUid: __expr__
             model:

@@ -436,4 +436,10 @@ describe("WriteProxy", () => {
 		expect(responseTimeoutFor(0)).toBe(RESPONSE_TIMEOUT_MS);
 		expect(responseTimeoutFor(75 * 1024 * 1024)).toBe(RESPONSE_TIMEOUT_MS + 75_000);
 	});
+
+	it("gives avatar swaps more time to finish on the main node", () => {
+		expect(responseTimeoutFor(0, "/xrpc/social.colibri.beta.bridge.replaceAvatar")).toBe(
+			RESPONSE_TIMEOUT_MS + 30_000,
+		);
+	});
 });

@@ -6,7 +6,7 @@
 		"tsBuildInfoFile": "dist/.tsbuildinfo"
 	},
 	"include": ["src/**/*"],
-	"exclude": ["src/**/*.test.ts", "dist"],
+	"exclude": ["src/**/*.test.ts", "src/bridges/test-helpers.ts", "dist"],
 	"references": [
 		{
 			"path": "../db"

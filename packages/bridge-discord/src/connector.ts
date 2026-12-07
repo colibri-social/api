@@ -685,6 +685,13 @@ export class DiscordConnector
 		}
 	}
 
+	accessFailure(error: unknown): RoomAccess | undefined {
+		if (isDiscordError(error, RESTJSONErrorCodes.MissingAccess)) return "noAccess";
+		if (isDiscordError(error, RESTJSONErrorCodes.MissingPermissions)) return "noHistory";
+
+		return undefined;
+	}
+
 	private async onMessageUpdate(message: Message | PartialMessage): Promise<void> {
 		const full = message.partial ? await message.fetch().catch(() => null) : message;
 

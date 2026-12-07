@@ -12,6 +12,10 @@ export const MAX_WRITE_BYTES = 21 * 1024 * 1024;
 
 export const RESPONSE_TIMEOUT_MS = 60_000;
 
+const SLOW_RESPONSE_TIMEOUT_MS = 90_000;
+
+const SLOW_METHODS: ReadonlySet<string> = new Set(["social.colibri.beta.bridge.replaceAvatar"]);
+
 const FORWARD_BYTES_PER_SECOND = 1024 * 1024;
 
 const QUEUE_MAX_BYTES = 128 * 1024 * 1024;
@@ -121,8 +125,10 @@ const nsidOf = (path: string): string => {
 	return query === -1 ? rest : rest.slice(0, query);
 };
 
-export const responseTimeoutFor = (bytes: number): number => {
-	return RESPONSE_TIMEOUT_MS + Math.ceil(bytes / FORWARD_BYTES_PER_SECOND) * 1_000;
+export const responseTimeoutFor = (bytes: number, path = ""): number => {
+	const base = SLOW_METHODS.has(nsidOf(path)) ? SLOW_RESPONSE_TIMEOUT_MS : RESPONSE_TIMEOUT_MS;
+
+	return base + Math.ceil(bytes / FORWARD_BYTES_PER_SECOND) * 1_000;
 };
 
 const declaredLength = (request: IncomingMessage): number | null => {
@@ -415,7 +421,7 @@ export class WriteProxy {
 					[NODE_SECRET_HEADER]: this.deps.secret,
 				},
 				body: new Uint8Array(forward.body),
-				signal: AbortSignal.timeout(responseTimeoutFor(forward.body.length)),
+				signal: AbortSignal.timeout(responseTimeoutFor(forward.body.length, forward.path)),
 			});
 		} catch (error) {
 			const code = errorCode(error);

@@ -13,7 +13,22 @@ const ago = (minutes: number) => {
 	return new Date(NOW - minutes * MINUTE_MS).toISOString();
 };
 
-const registration = (id: string, bridge: string, createdMinutesAgo: number, enabled = true) => {
+const requestedOn = (...channels: string[]) => {
+	return channels.map((channel) => ({
+		channel,
+		remoteRoom: `room-${channel}`,
+		remoteName: channel,
+		backfill: { requestedAt: ago(120) },
+	}));
+};
+
+const registration = (
+	id: string,
+	bridge: string,
+	createdMinutesAgo: number,
+	enabled = true,
+	links: ReturnType<typeof requestedOn> = [],
+) => {
 	return {
 		community: "did:plc:community",
 		id,
@@ -21,7 +36,7 @@ const registration = (id: string, bridge: string, createdMinutesAgo: number, ena
 		platform: "test",
 		remoteSpace: `space-${id}`,
 		remoteSpaceName: "Space",
-		links: [],
+		links,
 		channels: [],
 		enabled,
 		mirrorModeration: false,
@@ -35,12 +50,13 @@ const backfill = (
 	channel: string,
 	state: "running" | "done" | "failed",
 	updatedMinutesAgo: number,
+	requestedAt = ago(120),
 ) => {
 	return {
 		community: "did:plc:community",
 		registration: registrationId,
 		channel,
-		requestedAt: ago(120),
+		requestedAt,
 		state,
 		imported: 0,
 		from: ago(10_000),
@@ -57,10 +73,10 @@ beforeEach(async () => {
 	await db
 		.insert(tables.bridgeRegistrations)
 		.values([
-			registration("withrooms", BRIDGE, 60),
+			registration("withrooms", BRIDGE, 60, true, requestedOn("c1", "c2", "c3", "c5")),
 			registration("norooms", BRIDGE, 30),
 			registration("fresh", BRIDGE, 1),
-			registration("paused", OTHER, 60, false),
+			registration("paused", OTHER, 60, false, requestedOn("c4")),
 		]);
 
 	await db.insert(tables.bridgeRemoteRooms).values({
@@ -79,6 +95,8 @@ beforeEach(async () => {
 			backfill("withrooms", "c2", "running", 45),
 			backfill("withrooms", "c3", "failed", 600),
 			backfill("paused", "c4", "done", 600),
+			backfill("withrooms", "c5", "running", 600, ago(900)),
+			backfill("withrooms", "c6", "running", 600),
 		]);
 });
 
@@ -87,6 +105,13 @@ afterEach(async () => {
 });
 
 describe("createBridgeStats", () => {
+	it("leaves out imports an admin re-requested or whose link is gone", async () => {
+		const stats = await createBridgeStats(database, { now: () => NOW }).read();
+
+		expect(stats.stalledBackfills).toEqual([{ bridge: BRIDGE, count: 1 }]);
+		expect(stats.backfills).toContainEqual({ bridge: BRIDGE, state: "running", count: 2 });
+	});
+
 	it("counts registrations, missing room reports and import states per bridge", async () => {
 		const stats = await createBridgeStats(database, { now: () => NOW }).read();
 

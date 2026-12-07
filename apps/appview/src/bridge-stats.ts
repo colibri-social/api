@@ -31,6 +31,20 @@ export type BridgeStatsOptions = {
 	now?: () => number;
 };
 
+const tally = <T>(rows: T[], keyOf: (row: T) => string): [T, number][] => {
+	const groups = new Map<string, [T, number]>();
+
+	for (const row of rows) {
+		const key = keyOf(row);
+		const group = groups.get(key);
+
+		if (group) group[1]++;
+		else groups.set(key, [row, 1]);
+	}
+
+	return [...groups.values()];
+};
+
 export const createBridgeStats = (database: Database, options: BridgeStatsOptions = {}) => {
 	const { db, tables } = database;
 	const registrations = tables.bridgeRegistrations;
@@ -82,17 +96,26 @@ export const createBridgeStats = (database: Database, options: BridgeStatsOption
 			.groupBy(registrations.bridge);
 
 		const backfillRows = await db
-			.select({ bridge: registrations.bridge, state: backfills.state, count: count() })
+			.select({
+				bridge: registrations.bridge,
+				links: registrations.links,
+				channel: backfills.channel,
+				requestedAt: backfills.requestedAt,
+				state: backfills.state,
+				updatedAt: backfills.updatedAt,
+			})
 			.from(backfills)
-			.innerJoin(registrations, backfillOwner)
-			.groupBy(registrations.bridge, backfills.state);
+			.innerJoin(registrations, backfillOwner);
 
-		const stalled = await db
-			.select({ bridge: registrations.bridge, count: count() })
-			.from(backfills)
-			.innerJoin(registrations, backfillOwner)
-			.where(and(eq(backfills.state, "running"), lt(backfills.updatedAt, stalledBefore)))
-			.groupBy(registrations.bridge);
+		const requested = backfillRows.filter((row) => {
+			return row.links.some(
+				(link) => link.channel === row.channel && link.backfill?.requestedAt === row.requestedAt,
+			);
+		});
+
+		const stalled = requested.filter((row) => {
+			return row.state === "running" && row.updatedAt < stalledBefore;
+		});
 
 		return {
 			registrations: registrationRows.map((row) => ({
@@ -102,12 +125,15 @@ export const createBridgeStats = (database: Database, options: BridgeStatsOption
 				count: Number(row.count),
 			})),
 			withoutRooms: withoutRooms.map((row) => ({ bridge: row.bridge, count: Number(row.count) })),
-			backfills: backfillRows.map((row) => ({
+			backfills: tally(requested, (row) => `${row.bridge} ${row.state}`).map(([row, total]) => ({
 				bridge: row.bridge,
 				state: row.state,
-				count: Number(row.count),
+				count: total,
 			})),
-			stalledBackfills: stalled.map((row) => ({ bridge: row.bridge, count: Number(row.count) })),
+			stalledBackfills: tally(stalled, (row) => row.bridge).map(([row, total]) => ({
+				bridge: row.bridge,
+				count: total,
+			})),
 		};
 	};
 
