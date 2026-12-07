@@ -1,5 +1,14 @@
 # @colibri-social/notifications
 
+## 1.13.15
+
+### Patch Changes
+
+- 6027aee: Editing a message no longer pings anyone it already notified. Each recipient gets at most one ping per message, including edits written straight to the PDS without `updatedAt`, mentions of someone who was watching the channel when the message arrived, and edits made after the original notification was pruned.
+- Updated dependencies [6027aee]
+  - @colibri-social/appview-db@0.29.6
+  - @colibri-social/projections@1.19.8
+
 ## 1.13.14
 
 ### Patch Changes
