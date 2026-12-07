@@ -121,6 +121,33 @@ describe("ActorViews.hydrate", () => {
 		expect((await views.one(ACTOR)).displayName).toBe("Alice Updated");
 	});
 
+	it("marks an account that labels itself as a bot", async () => {
+		await forgetCachedRow();
+
+		respondWith((collection) =>
+			collection === COLLECTIONS.profile
+				? json(200, {
+						value: {
+							displayName: "Ping Bot",
+							syncBluesky: false,
+							labels: {
+								$type: "com.atproto.label.defs#selfLabels",
+								values: [{ val: "bot" }],
+							},
+						},
+					})
+				: json(400, { error: "RecordNotFound", message: "not found" }),
+		);
+
+		expect((await views.one(ACTOR)).isBot).toBe(true);
+	});
+
+	it("leaves accounts without the bot label unmarked", async () => {
+		respondWith(() => json(429, { error: "RateLimitExceeded", message: "slow down" }));
+
+		expect((await views.one(ACTOR)).isBot).toBe(false);
+	});
+
 	it("treats a missing record as an empty profile and caches it", async () => {
 		await forgetCachedRow();
 

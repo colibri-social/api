@@ -56,6 +56,16 @@ export type AuthoredMessage = {
 
 const BSKY_PROFILE = "app.bsky.actor.profile";
 
+const BOT_LABEL = "bot";
+
+const selfLabelled = (colibri: ColibriProfile | null, value: string) => {
+	const labels = colibri?.labels as { values?: unknown } | undefined;
+
+	if (!Array.isArray(labels?.values)) return false;
+
+	return labels.values.some((label: unknown) => (label as { val?: unknown } | null)?.val === value);
+};
+
 const resolve = (colibri: ColibriProfile | null, bsky: BlueskyProfile | null) => {
 	const synced = colibri?.syncBluesky ?? colibri === null;
 
@@ -68,6 +78,7 @@ const resolve = (colibri: ColibriProfile | null, bsky: BlueskyProfile | null) =>
 		theme: colibri?.theme,
 		preferredBadge: colibri?.preferredBadge,
 		syncBluesky: Boolean(colibri?.syncBluesky),
+		isBot: selfLabelled(colibri, BOT_LABEL),
 	};
 };
 
@@ -291,7 +302,7 @@ export class ActorViews {
 				pronouns: resolved.pronouns,
 				avatar: asUriOrUndefined(this.blobUrl(did, resolved.avatarCid, "avatar")),
 				banner: asUriOrUndefined(this.blobUrl(did, resolved.bannerCid, "banner")),
-				isBot: false,
+				isBot: resolved.isBot,
 				syncBluesky: resolved.syncBluesky,
 				theme: resolved.theme,
 				preferredBadge: resolved.preferredBadge,
