@@ -1,5 +1,16 @@
 # @colibri-social/appview
 
+## 2.49.12
+
+### Patch Changes
+
+- b33f63d: Signing in to a Space's own host from the mobile and desktop apps works again. The AppView turned down the app's return link, so the sign-in failed before it opened.
+- Updated dependencies [b33f63d]
+  - @colibri-social/lexicons@2.51.3
+  - @colibri-social/community@2.21.19
+  - @colibri-social/notifications@1.13.16
+  - @colibri-social/projections@1.19.9
+
 ## 2.49.11
 
 ### Patch Changes
