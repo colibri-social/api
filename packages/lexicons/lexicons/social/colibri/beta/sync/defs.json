@@ -866,10 +866,12 @@
 			"properties": {
 				"messages": {
 					"type": "array",
+					"description": "The windows that limit how many messages one account may send.",
 					"items": { "type": "ref", "ref": "#rateLimitWindow" }
 				},
 				"reactions": {
 					"type": "array",
+					"description": "The windows that limit how many reactions one account may add.",
 					"items": { "type": "ref", "ref": "#rateLimitWindow" }
 				}
 			}

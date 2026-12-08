@@ -8,7 +8,8 @@
 			"output": {
 				"encoding": "application/json",
 				"schema": { "type": "ref", "ref": "social.colibri.beta.sync.defs#rateLimits" }
-			}
+			},
+			"errors": []
 		}
 	}
 }

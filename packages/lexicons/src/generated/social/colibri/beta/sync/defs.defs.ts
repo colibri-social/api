@@ -967,7 +967,17 @@ const rateLimitWindow = /*#__PURE__*/ l.typedObject<RateLimitWindow>($nsid, "rat
 export { rateLimitWindow };
 
 /** The rate limits this AppView applies to messages and reactions. Sent on connect. Records over a limit are not shown to anyone. */
-type RateLimits = { $type?: "social.colibri.beta.sync.defs#rateLimits";"messages":(RateLimitWindow)[];"reactions":(RateLimitWindow)[] };
+type RateLimits = { $type?: "social.colibri.beta.sync.defs#rateLimits";
+
+  /**
+   * The windows that limit how many messages one account may send.
+   */
+  "messages":(RateLimitWindow)[];
+
+  /**
+   * The windows that limit how many reactions one account may add.
+   */
+  "reactions":(RateLimitWindow)[] };
 
 export type { RateLimits };
 
