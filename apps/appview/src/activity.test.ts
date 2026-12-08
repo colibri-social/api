@@ -233,6 +233,12 @@ beforeEach(async () => {
 	await database.db
 		.insert(database.tables.members)
 		.values({ did: ACTOR, community: COMMUNITY, roles: [], joinedAt: "2026-08-01T00:00:00.000Z" });
+
+	await database.db.insert(database.tables.userPresence).values({
+		did: ACTOR,
+		derivedState: "online",
+		updatedAt: new Date(NOW).toISOString(),
+	});
 });
 
 afterEach(async () => {

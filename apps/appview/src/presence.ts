@@ -51,10 +51,12 @@ export const presenceOf = (
 	row: PresenceParts,
 	activities: ActivityView[],
 ): social.colibri.beta.actor.defs.Presence => {
+	const onlineState = effectiveOnlineState(row);
+
 	return {
-		onlineState: effectiveOnlineState(row),
+		onlineState,
 		status: statusOf(row),
-		activities,
+		activities: onlineState === OFFLINE ? [] : activities,
 	} as social.colibri.beta.actor.defs.Presence;
 };
 

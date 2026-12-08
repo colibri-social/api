@@ -363,6 +363,24 @@ describe("presenceOf", () => {
 		expect(presence.onlineState).toBe("offline");
 		expect(presence.status?.showWhileOffline).toBe(true);
 	});
+
+	const listening = {
+		kind: "listening",
+		title: "Song",
+		source: "fm.teal.alpha.actor.status",
+	} as Parameters<typeof presenceOf>[1][number];
+
+	it("keeps activities for an online actor", () => {
+		expect(presenceOf(row, [listening]).activities).toEqual([listening]);
+	});
+
+	it("drops activities for an offline actor", () => {
+		expect(presenceOf({ ...row, derivedState: "offline" }, [listening]).activities).toEqual([]);
+	});
+
+	it("drops activities for an actor who appears offline", () => {
+		expect(presenceOf({ ...row, requestedState: "offline" }, [listening]).activities).toEqual([]);
+	});
 });
 
 describe("presence tracking keeps the status", () => {

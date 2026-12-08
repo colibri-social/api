@@ -829,6 +829,10 @@ describe("setStatus", () => {
 		await storeActivity("atmosphere.games", "playing");
 		await storeActivity("teal.fm", "listening");
 
+		await database.db
+			.insert(database.tables.userPresence)
+			.values({ did: CALLER, derivedState: "online", updatedAt: NOW });
+
 		const body = await handleSetStatus(ctx, CALLER, { text: "back in a bit", onlineState: "away" });
 
 		asSetStatusOutput(body);
