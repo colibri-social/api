@@ -1,5 +1,18 @@
 # @colibri-social/projections
 
+## 1.19.11
+
+### Patch Changes
+
+- 5fb04b5: Messages and reactions now have rate limits per channel, per Space and across the network, over 1 second, 10 seconds, 30 seconds, 1 minute and 1 hour. A record over a limit isn't shown to anyone. Sending through the AppView answers `RateLimitExceeded` with a `retry-after` header, and the author's own connections get a `rateLimited` frame for a record written straight to their PDS. Clients get the limit table in a `rateLimits` frame on connect and from `social.colibri.beta.server.getRateLimits`.
+- 83867dc: A message or reaction refused because its author lacks the permission to post, react or attach stays refused.
+- 6802b49: When someone moves your message into a thread, you follow that thread and get its notifications, unless you left it earlier.
+- Updated dependencies [5fb04b5]
+- Updated dependencies [83867dc]
+- Updated dependencies [52cc241]
+  - @colibri-social/appview-db@0.29.7
+  - @colibri-social/lexicons@2.51.5
+
 ## 1.19.10
 
 ### Patch Changes

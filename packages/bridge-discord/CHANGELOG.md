@@ -1,5 +1,12 @@
 # @colibri-social/bridge-discord
 
+## 0.5.8
+
+### Patch Changes
+
+- 67c1939: Messages that a Discord webhook posts under different names, such as PluralKit members, keep their own name and avatar on Colibri
+- @colibri-social/bridge-core@0.6.11
+
 ## 0.5.7
 
 ### Patch Changes
