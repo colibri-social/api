@@ -162,6 +162,10 @@ describe("EventServer", () => {
 
 		return {
 			database,
+			config: {
+				RATE_LIMIT_MESSAGES: [{ ms: 1000, channel: 5, space: 8, global: 10 }],
+				RATE_LIMIT_REACTIONS: [{ ms: 1000, channel: 10, space: 15, global: 20 }],
+			},
 			log: { info, warn: () => {}, debug: () => {}, error: () => {} },
 			sync: { notifyWrite },
 			voice: null,
@@ -302,6 +306,18 @@ describe("EventServer", () => {
 		expect(await nextFrameOfType(late, "writeState")).toMatchObject({ mode: "queued" });
 		ws.close();
 		late.close();
+	});
+
+	it("sends the rate limit table on connect", async () => {
+		const ws = connect("alice-token");
+
+		expect(await nextFrameOfType(ws, "rateLimits")).toEqual({
+			$type: "social.colibri.beta.sync.defs#rateLimits",
+			messages: [{ windowMs: 1000, channel: 5, space: 8, global: 10 }],
+			reactions: [{ windowMs: 1000, channel: 10, space: 15, global: 20 }],
+		});
+
+		ws.close();
 	});
 
 	it("tells open sockets about a drain and turns new ones away", async () => {

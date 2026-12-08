@@ -1,6 +1,7 @@
 import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { CHANNEL_SPACE_TYPES, COMMUNITY_SPACE_TYPES, SPACE_TYPES } from "@colibri-social/lexicons";
 import { tryParseSpaceRef } from "@colibri-social/space";
+import type { BurstHit, BurstLimits } from "./burst.js";
 
 export type SpaceContext = {
 	uri: string;
@@ -44,6 +45,8 @@ export type ProjectionDeps = {
 	admit?: Admit;
 	admittedBefore?: (ref: RecordRef) => boolean;
 	onSkipped?: (ref: RecordRef, reason: string) => void;
+	burstLimits?: BurstLimits;
+	onRateLimited?: (ref: RecordRef, hit: BurstHit) => void;
 	onAuthzChanged?: (change: AuthzChange) => void;
 };
 

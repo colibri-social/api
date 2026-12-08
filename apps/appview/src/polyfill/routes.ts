@@ -69,6 +69,7 @@ const polyfillDepsFor = (ctx: AppContext): PolyfillDeps => {
 	return {
 		database: ctx.database,
 		projections: ctx.projections,
+		rateLimited: (ref, hit) => ctx.rateLimitReporter.report(ref, hit, "polyfill"),
 		loader: ctx.loader,
 		support: spacesSupport({ database: ctx.database, probe: spacesSupportProbe() }),
 		pdsOf,

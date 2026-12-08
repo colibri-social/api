@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { asDid, asNsid, asUri, SPACE_TYPES, social } from "@colibri-social/lexicons";
 import type { AppContext } from "../context.js";
+import { rateLimitsView } from "../rate-limit-report.js";
 import { publicRoute } from "../route.js";
 import type { RouteDeps } from "./types.js";
 
@@ -84,6 +85,13 @@ export const registerServerRoutes = ({ server, ctx }: RouteDeps): void => {
 		handler: async () => ({
 			encoding: "application/json" as const,
 			body: describeServer(ctx),
+		}),
+	});
+
+	publicRoute(server, social.colibri.beta.server.getRateLimits, {
+		handler: async () => ({
+			encoding: "application/json" as const,
+			body: rateLimitsView(ctx.config),
 		}),
 	});
 };

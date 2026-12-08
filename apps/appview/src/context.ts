@@ -70,6 +70,7 @@ import { localRouteFetch } from "./local-route.js";
 import { migrateUnderLock, waitForMigrations } from "./locks.js";
 import { createLogger, type Logger } from "./logger.js";
 import { polyfillBlobIndex, polyfillBlobSource, polyfillBucket } from "./polyfill/blobs.js";
+import { RateLimitReporter } from "./rate-limit-report.js";
 import {
 	drizzleCredentialStorage,
 	drizzleIdentityStore,
@@ -245,6 +246,8 @@ export const createContext = async (config: Config) => {
 
 	const authzChanges = createAuthzChanges();
 
+	const rateLimitReporter = new RateLimitReporter(log);
+
 	const projections: ProjectionDeps = {
 		db: database.db,
 		tables: database.tables,
@@ -252,6 +255,11 @@ export const createContext = async (config: Config) => {
 		admit: admitCommunityWrites(database.tables),
 		onSkipped: (ref, reason) =>
 			log.warn({ space: ref.space.uri, collection: ref.collection, reason }, "record.skipped"),
+		burstLimits: {
+			messages: config.RATE_LIMIT_MESSAGES,
+			reactions: config.RATE_LIMIT_REACTIONS,
+		},
+		onRateLimited: (ref, hit) => rateLimitReporter.report(ref, hit, "sync"),
 		onAuthzChanged: (change) => authzChanges.publish(change),
 	};
 
@@ -522,6 +530,7 @@ export const createContext = async (config: Config) => {
 		admin,
 		credentials,
 		rateLimitKeys,
+		rateLimitReporter,
 		spaceHosts,
 		forwarder,
 		remoteCommunities,

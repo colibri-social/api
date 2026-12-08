@@ -1,6 +1,6 @@
 import type { Database, Queryable, Schema } from "@colibri-social/appview-db";
 import type { CommunityLoader } from "@colibri-social/community";
-import type { ProjectionDeps } from "@colibri-social/projections";
+import type { BurstHit, ProjectionDeps, RecordRef } from "@colibri-social/projections";
 import {
 	applyRecordToSetHash,
 	emptySetHash,
@@ -26,6 +26,7 @@ export type PolyfillDeps = {
 	dropSpace?: (space: string) => void;
 	markReferenced?: (author: string, cids: string[]) => Promise<void>;
 	log?: Pick<Logger, "warn">;
+	rateLimited?: (ref: RecordRef, hit: BurstHit) => void;
 	now?: () => Date;
 };
 

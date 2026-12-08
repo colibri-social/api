@@ -437,6 +437,7 @@ const main = async (): Promise<void> => {
 			: memoryBus<EventMessage>(ctx.nodeId, ctx.log);
 
 	ctx.announce = busAnnouncer(bus);
+	ctx.rateLimitReporter.attach(ctx.announce);
 	ctx.authzChanges.route((change) => bus.publish({ t: "authz", change }));
 
 	const clockLock: AdvisoryLock | null = await claimClockId(ctx.database);

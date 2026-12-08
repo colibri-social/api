@@ -15,6 +15,7 @@ import type { DrainReason } from "../drain.js";
 import { fireAndForget } from "../fire-and-forget.js";
 import { count } from "../metrics.js";
 import { ConnectionPresence, isOnlineState, PresenceTracker } from "../presence.js";
+import { rateLimitsFrame } from "../rate-limit-report.js";
 import { ActorViews } from "../views/actor.js";
 import { type ChannelView, CommunityViews } from "../views/community.js";
 import { bearerToken, selectSubprotocol } from "./auth.js";
@@ -299,6 +300,7 @@ export class EventServer {
 
 		this.connections.add(connection);
 		this.send(connection, writeStateFrame(this.writeMode));
+		this.send(connection, rateLimitsFrame(this.ctx.config));
 
 		this.topics.subscribe(connection, [userTopic(did)]);
 		void this.trackPresence(did, "opened", () => this.presence.opened(did));

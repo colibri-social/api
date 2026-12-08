@@ -1,5 +1,6 @@
 import { COLLECTIONS } from "@colibri-social/lexicons";
 import { and, eq, inArray, notExists, type SQL, sql } from "drizzle-orm";
+import { burstHit, burstRefusalReason } from "./burst.js";
 import type { AdmissionRefusal, ProjectionDeps, RecordRef } from "./context.js";
 import { spaceContextFor } from "./context.js";
 import * as bridge from "./mappers/bridge.js";
@@ -195,6 +196,26 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 		return admission;
 	};
 
+	const burstRefusal = async (projector: ErasedProjector, ref: RecordRef) => {
+		const rows = projector.admission?.rows;
+		const windows = rows ? deps.burstLimits?.[rows] : undefined;
+
+		if (!rows || !windows || ref.author === ref.space.authority) return null;
+		if (await isProjected(deps, projector, ref)) return null;
+
+		const hit = await burstHit(deps, rows, ref, windows);
+
+		if (!hit) return null;
+
+		deps.onRateLimited?.(ref, hit);
+
+		const reason = burstRefusalReason(hit);
+
+		await rememberRefusal(deps, ref, reason);
+
+		return reason;
+	};
+
 	const admissionRefusal = async (
 		projector: ErasedProjector,
 		ref: RecordRef,
@@ -208,7 +229,7 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 
 		const refusal = await admissionDecision(projector, ref, value);
 
-		if (!refusal) return null;
+		if (!refusal) return burstRefusal(projector, ref);
 		if (!refusal.final) return refusal.reason;
 		if (deps.admittedBefore?.(ref)) return null;
 		if (await isProjected(deps, projector, ref)) return refusal.reason;

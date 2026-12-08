@@ -11,6 +11,11 @@ import {
 import { z } from "zod";
 import { DEVELOPMENT_ORIGINS, parseOrigins } from "./cors.js";
 import { isLegacyJetstreamUrl, jetstreamEndpoint } from "./jetstream-url.js";
+import {
+	burstWindows,
+	DEFAULT_MESSAGE_LIMITS,
+	DEFAULT_REACTION_LIMITS,
+} from "./rate-limit-config.js";
 
 const BARE_IP_DID_WEB = /^did:web:(\d{1,3}\.){3}\d{1,3}(%3A\d+)?$/i;
 
@@ -304,6 +309,12 @@ export const configSchema = z.object({
 	BRIDGE_IMPORT_BURST: z.coerce.number().int().positive().default(250),
 	BRIDGE_IMPORT_RATE_WITH_KEY: z.coerce.number().positive().default(25),
 	BRIDGE_IMPORT_BURST_WITH_KEY: z.coerce.number().int().positive().default(1000),
+
+	RATE_LIMIT_MESSAGES: burstWindows(DEFAULT_MESSAGE_LIMITS),
+	RATE_LIMIT_REACTIONS: burstWindows(DEFAULT_REACTION_LIMITS),
+	RATE_LIMIT_REQUESTS: z.coerce.number().int().positive().default(3000),
+	RATE_LIMIT_WRITES: z.coerce.number().int().positive().default(300),
+	RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().positive().default(300),
 
 	VOICE_ENABLED: boolish(true),
 	SFU_WORKER_COUNT: z.coerce.number().int().positive().optional(),

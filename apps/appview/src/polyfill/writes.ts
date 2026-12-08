@@ -7,6 +7,7 @@ import { type RecordDelete, type RecordWrite, recordCid } from "@colibri-social/
 import { and, asc, desc, eq, gt, isNull, lt } from "drizzle-orm";
 import { ColibriError, notFound } from "../errors.js";
 import { referencedBlobCids } from "./blobs.js";
+import { BurstGuard } from "./burst.js";
 import { isAuthoritativeHere } from "./host-mode.js";
 import {
 	currentSetHash,
@@ -328,9 +329,13 @@ const commitWrites = async (
 
 		const rev = nextTid();
 		const indexedAt = nowOf(deps).toISOString();
+		const burst = mode === "polyfill" ? new BurstGuard(deps, db, space, author) : null;
 
 		for (const write of writes) {
 			const rkey = write.rkey ?? nextTid();
+
+			await burst?.check({ kind: write.kind, collection: write.collection, rkey });
+
 			const key = { space: space.uri, author, collection: write.collection, rkey };
 			const existing = await existingRecord(db, deps, key);
 			const uri = spaceRecordUri(space.uri, author, write.collection, rkey);

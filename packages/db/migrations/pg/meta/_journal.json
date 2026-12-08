@@ -435,6 +435,13 @@
 			"when": 1796723037964,
 			"tag": "0061_harsh_shatterstar",
 			"breakpoints": true
+		},
+		{
+			"idx": 62,
+			"version": "7",
+			"when": 1796745197595,
+			"tag": "0062_abandoned_bruce_banner",
+			"breakpoints": true
 		}
 	]
 }

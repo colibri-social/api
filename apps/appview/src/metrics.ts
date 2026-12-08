@@ -53,7 +53,8 @@ export type CounterName =
 	| "busFrames"
 	| "busReconnects"
 	| "busReplayWaits"
-	| "eventFrames";
+	| "eventFrames"
+	| "recordsRateLimited";
 
 export type HistogramName = "xrpcDuration" | "syncLag" | "voiceJoinDuration" | "busDeliveryLag";
 
@@ -208,6 +209,10 @@ const COUNTERS: Record<CounterName, { name: string; description: string }> = {
 		name: "colibri_bus_replay_waits",
 		description:
 			"Waits for the local replica to replay a bus frame's WAL position, by stage and outcome",
+	},
+	recordsRateLimited: {
+		name: "colibri_records_rate_limited",
+		description: "Messages and reactions refused for going over a rate limit",
 	},
 	eventFrames: {
 		name: "colibri_events_frames_sent",

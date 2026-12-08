@@ -427,7 +427,7 @@ export const messages = sqliteTable(
 		primaryKey({ columns: [t.space, t.author, t.rkey] }),
 		index("messages_channel_page_idx").on(t.space, t.rkey),
 		index("messages_parent_idx").on(t.space, t.parentAuthor, t.parentRkey),
-		index("messages_author_idx").on(t.author),
+		index("messages_author_rkey_idx").on(t.author, t.rkey),
 	],
 );
 
@@ -447,6 +447,7 @@ export const reactions = sqliteTable(
 	(t) => [
 		primaryKey({ columns: [t.space, t.author, t.rkey] }),
 		index("reactions_target_idx").on(t.space, t.targetAuthor, t.targetRkey),
+		index("reactions_author_rkey_idx").on(t.author, t.rkey),
 		uniqueIndex("reactions_one_per_author_and_emoji_idx").on(
 			t.space,
 			t.targetAuthor,

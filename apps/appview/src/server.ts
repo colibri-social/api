@@ -10,6 +10,7 @@ import { localManagingApp } from "./federation/space-hosts.js";
 import { record, xrpcMethod } from "./metrics.js";
 import { registerPolyfillRoutes } from "./polyfill/routes.js";
 import { logRejectedUploads } from "./polyfill/upload-log.js";
+import { rateLimitOptions } from "./rate-limits.js";
 import { registerActorRoutes } from "./routes/actor.js";
 import { registerActorWriteRoutes } from "./routes/actor-write.js";
 import { asyncHandler } from "./routes/async-handler.js";
@@ -66,6 +67,7 @@ export const createAppServer = (
 	const server = createServer(undefined, {
 		payload: { jsonLimit: 1_000_000, blobLimit: 20 * 1024 * 1024 },
 		catchall: undefined,
+		rateLimits: rateLimitOptions(ctx.config),
 	});
 
 	const app = server.routes;

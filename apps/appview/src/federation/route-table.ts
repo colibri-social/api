@@ -132,6 +132,7 @@ const ROUTES: Readonly<Record<string, Route>> = {
 	[`${NS}.role.update`]: community,
 
 	[`${NS}.server.describeServer`]: "local",
+	[`${NS}.server.getRateLimits`]: "local",
 	[`${NS}.server.listNodes`]: "local",
 
 	[`${NS}.thread.create`]: community,

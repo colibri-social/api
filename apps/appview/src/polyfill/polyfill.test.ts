@@ -436,6 +436,67 @@ describe("applyWrites", () => {
 	});
 });
 
+describe("rate limits", () => {
+	const limited = (hits: unknown[]): PolyfillDeps => {
+		return {
+			...deps(),
+			projections: {
+				...projections,
+				burstLimits: {
+					messages: [{ ms: 10_000, channel: 2, space: 3, global: 4 }],
+					reactions: [],
+				},
+			},
+			rateLimited: (_ref, hit) => hits.push(hit),
+		};
+	};
+
+	const storedMessages = async () => {
+		return database.db
+			.select()
+			.from(database.tables.records)
+			.where(eq(database.tables.records.collection, COLLECTIONS.message));
+	};
+
+	it("answers a batch over the channel limit with RateLimitExceeded and stores nothing", async () => {
+		await adoptMember();
+
+		const hits: unknown[] = [];
+
+		const refusal = applyPolyfillWrites(limited(hits), MEMBER, {
+			space: CHANNEL,
+			writes: [message("one"), message("two"), message("three")],
+		});
+
+		await expect(refusal).rejects.toMatchObject({
+			customErrorName: "RateLimitExceeded",
+			type: 429,
+		});
+
+		expect(await storedMessages()).toEqual([]);
+		expect(hits).toMatchObject([{ scope: "channel", limit: 2, windowMs: 10_000 }]);
+	});
+
+	it("refuses a later call once earlier messages fill the window", async () => {
+		await adoptMember();
+
+		const hits: unknown[] = [];
+
+		await applyPolyfillWrites(limited(hits), MEMBER, {
+			space: CHANNEL,
+			writes: [message("one"), message("two")],
+		});
+
+		const refusal = applyPolyfillWrites(limited(hits), MEMBER, {
+			space: CHANNEL,
+			writes: [message("three")],
+		});
+
+		await expect(refusal).rejects.toMatchObject({ retryAfterSeconds: expect.any(Number) });
+		expect(await storedMessages()).toHaveLength(2);
+	});
+});
+
 describe("migration", () => {
 	const tables = () => {
 		return { db: database.db, tables: database.tables };

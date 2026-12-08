@@ -935,3 +935,83 @@ export type { WriteState };
 const writeState = /*#__PURE__*/ l.typedObject<WriteState>($nsid, "writeState", /*#__PURE__*/ l.object({"mode":/*#__PURE__*/ l.string<{"knownValues":["normal","queued","readOnly"]}>()}));
 
 export { writeState };
+
+/** How many records one account may create within a window of record key time. A record counts against every window, and each window has a limit per channel, per Space and across the network. */
+type RateLimitWindow = { $type?: "social.colibri.beta.sync.defs#rateLimitWindow";
+
+  /**
+   * The window length in milliseconds.
+   */
+  "windowMs":number;
+
+  /**
+   * The most records within the window in one channel or thread.
+   */
+  "channel":number;
+
+  /**
+   * The most records within the window across one Space.
+   */
+  "space":number;
+
+  /**
+   * The most records within the window across every Space.
+   */
+  "global":number };
+
+export type { RateLimitWindow };
+
+/** How many records one account may create within a window of record key time. A record counts against every window, and each window has a limit per channel, per Space and across the network. */
+const rateLimitWindow = /*#__PURE__*/ l.typedObject<RateLimitWindow>($nsid, "rateLimitWindow", /*#__PURE__*/ l.object({"windowMs":/*#__PURE__*/ l.integer({"minimum":1}),"channel":/*#__PURE__*/ l.integer({"minimum":1}),"space":/*#__PURE__*/ l.integer({"minimum":1}),"global":/*#__PURE__*/ l.integer({"minimum":1})}));
+
+export { rateLimitWindow };
+
+/** The rate limits this AppView applies to messages and reactions. Sent on connect. Records over a limit are not shown to anyone. */
+type RateLimits = { $type?: "social.colibri.beta.sync.defs#rateLimits";"messages":(RateLimitWindow)[];"reactions":(RateLimitWindow)[] };
+
+export type { RateLimits };
+
+/** The rate limits this AppView applies to messages and reactions. Sent on connect. Records over a limit are not shown to anyone. */
+const rateLimits = /*#__PURE__*/ l.typedObject<RateLimits>($nsid, "rateLimits", /*#__PURE__*/ l.object({"messages":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<RateLimitWindow>((() => rateLimitWindow) as any), ),"reactions":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<RateLimitWindow>((() => rateLimitWindow) as any), )}));
+
+export { rateLimits };
+
+/** Sent to the author's own connections when the AppView refuses one of their records for going over a rate limit. */
+type RateLimited = { $type?: "social.colibri.beta.sync.defs#rateLimited";
+
+  /**
+   * The space URI of the channel or thread the record was written to.
+   */
+  "space":string;
+
+  /**
+   * The record's collection.
+   */
+  "collection":l.NsidString;
+
+  /**
+   * The refused record's key.
+   */
+  "rkey":l.RecordKeyString;
+
+  /**
+   * Which limit the record went over.
+   */
+  "scope":"channel" | "space" | "global" | l.UnknownString;
+
+  /**
+   * The length of the window that was full, in milliseconds.
+   */
+  "windowMs":number;
+
+  /**
+   * The limit for that window and scope.
+   */
+  "limit":number };
+
+export type { RateLimited };
+
+/** Sent to the author's own connections when the AppView refuses one of their records for going over a rate limit. */
+const rateLimited = /*#__PURE__*/ l.typedObject<RateLimited>($nsid, "rateLimited", /*#__PURE__*/ l.object({"space":/*#__PURE__*/ l.string(),"collection":/*#__PURE__*/ l.string({"format":"nsid"}),"rkey":/*#__PURE__*/ l.string({"format":"record-key"}),"scope":/*#__PURE__*/ l.string<{"knownValues":["channel","space","global"]}>(),"windowMs":/*#__PURE__*/ l.integer(),"limit":/*#__PURE__*/ l.integer()}));
+
+export { rateLimited };

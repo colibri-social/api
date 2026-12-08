@@ -3,4 +3,5 @@
  */
 
 export * as describeServer from "./server/describeServer.js";
+export * as getRateLimits from "./server/getRateLimits.js";
 export * as listNodes from "./server/listNodes.js";
