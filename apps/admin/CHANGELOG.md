@@ -1,5 +1,12 @@
 # @colibri-social/admin
 
+## 0.5.30
+
+### Patch Changes
+
+- Updated dependencies [5ac28ad]
+  - @colibri-social/appview@2.49.16
+
 ## 0.5.29
 
 ### Patch Changes
