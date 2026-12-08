@@ -7,6 +7,7 @@ import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
 import { ChannelViews } from "../views/channel.js";
 import { type ThreadRow, ThreadViews, toThreadState } from "../views/thread.js";
+import { followedThreads } from "../views/thread-follows.js";
 import type { RouteDeps } from "./types.js";
 
 const threadNotFound = (thread: string) => {
@@ -19,17 +20,6 @@ const forbidden = (message: string) => {
 
 const pageCursor = (row: ThreadRow): string => {
 	return `${row.lastActivityAt} ${row.space}`;
-};
-
-const followedSpaces = async (ctx: AppContext, did: string): Promise<string[]> => {
-	const table = ctx.database.tables.threadFollows;
-
-	const rows = await ctx.database.db
-		.select({ space: table.space })
-		.from(table)
-		.where(eq(table.did, did));
-
-	return rows.map((row) => row.space);
 };
 
 type ListThreadsParams = {
@@ -104,7 +94,8 @@ export const handleListThreads = async (
 	if (params.cursor) filters.push(lt(table.lastActivityAt, params.cursor.split(" ")[0] ?? ""));
 
 	if (params.filter === "following") {
-		const followed = await followedSpaces(ctx, viewer);
+		const sources = [...new Set([...(community.labelers ?? []), params.community])];
+		const followed = [...(await followedThreads(ctx, viewer, sources))];
 
 		if (followed.length === 0) return { threads: [] };
 

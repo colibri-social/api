@@ -12,6 +12,7 @@ import {
 	communitySpaces,
 	LABEL_VALUES,
 	SPACE_TYPES,
+	threadSpace,
 } from "@colibri-social/lexicons";
 import { nextTid } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -29,12 +30,15 @@ const AUTHOR = "did:plc:7fkdlwjqmzcuvvpjbztkaaaa";
 const NOW = "2026-08-23T00:00:00.000Z";
 const SOURCE = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannelsrc00");
 const DESTINATION = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchanneldst00");
+const THREAD = threadSpace(COMMUNITY, "3lkthreaddst000");
 
 type Published = { space: string; frame: ServerFrame };
+type Delivered = { did: string; frame: ServerFrame };
 
 let database: TestDatabase;
 let ctx: AppContext;
 let published: Published[];
+let delivered: Delivered[];
 let writes: RecordWrite[];
 
 const recordingAnnouncer = (): Announcer => {
@@ -45,6 +49,9 @@ const recordingAnnouncer = (): Announcer => {
 		},
 		message: (space, event, message) => {
 			published.push({ space, frame: messageEvent(event, space, message) });
+		},
+		toUser: (did, frame) => {
+			delivered.push({ did, frame });
 		},
 	};
 };
@@ -85,7 +92,7 @@ const putMessage = async (rkey: string) => {
 	});
 };
 
-const move = (rkeys: string[]) => {
+const move = (rkeys: string[], destination = DESTINATION) => {
 	const writer = fakeWriter();
 	const channels = new ChannelViews(ctx, new ActorViews(ctx));
 
@@ -109,7 +116,7 @@ const move = (rkeys: string[]) => {
 		MOVER,
 		{
 			source: SOURCE,
-			destination: DESTINATION,
+			destination,
 			subjects: rkeys.map((rkey) => ({ did: AUTHOR, collection: COLLECTIONS.message, rkey })),
 		} as Parameters<typeof moveMessages>[2],
 	);
@@ -118,6 +125,7 @@ const move = (rkeys: string[]) => {
 beforeEach(async () => {
 	database = await openTestDatabase();
 	published = [];
+	delivered = [];
 	writes = [];
 
 	ctx = {
@@ -239,6 +247,52 @@ describe("moving messages", () => {
 				space: SOURCE,
 				record: expect.objectContaining({ val: LABEL_VALUES.moved, destination: DESTINATION }),
 			}),
+		]);
+	});
+});
+
+describe("moving messages into a thread", () => {
+	beforeEach(async () => {
+		await database.db.insert(database.tables.members).values({
+			community: COMMUNITY,
+			did: AUTHOR,
+			roles: [],
+			joinedAt: NOW,
+			nickname: null,
+		});
+
+		await database.db.insert(database.tables.threads).values({
+			space: THREAD,
+			community: COMMUNITY,
+			channel: SOURCE,
+			skey: "3lkthreaddst000",
+			name: "side conversation",
+			createdBy: MOVER,
+			createdAt: NOW,
+			visibleToRoles: [],
+			visibleToMembers: [],
+			lastActivityAt: NOW,
+			indexedAt: NOW,
+		});
+	});
+
+	it("sends the thread to the author of the moved messages once", async () => {
+		const first = nextTid();
+		const second = nextTid();
+
+		await putMessage(first);
+		await putMessage(second);
+
+		await move([first, second], THREAD);
+
+		expect(delivered).toEqual([
+			{
+				did: AUTHOR,
+				frame: expect.objectContaining({
+					event: "update",
+					thread: expect.objectContaining({ space: THREAD }),
+				}),
+			},
 		]);
 	});
 });

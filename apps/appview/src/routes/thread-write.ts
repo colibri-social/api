@@ -39,6 +39,7 @@ import {
 	ThreadViews,
 	toThreadState,
 } from "../views/thread.js";
+import { publishThreadToUser } from "../views/thread-follows.js";
 import type { RouteDeps } from "./types.js";
 
 const forbidden = (message: string) => {
@@ -589,6 +590,7 @@ export const moveMessages = async (
 			}
 
 			await touchThread(ctx, away, community);
+			await publishThreadToUser(ctx, threads, away, subject.did);
 
 			if (isTextChannel(source.uri)) {
 				await carryThread(ctx, threads, source.uri, subject, source.uri);
@@ -631,6 +633,10 @@ export const moveMessages = async (
 	}
 
 	await touchThread(ctx, destination.uri, community);
+
+	for (const author of new Set(subjects.map((subject) => subject.did))) {
+		await publishThreadToUser(ctx, threads, destination.uri, author);
+	}
 
 	if (isTextChannel(destination.uri)) {
 		for (const subject of subjects) {

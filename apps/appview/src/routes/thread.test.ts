@@ -1,6 +1,12 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import { CommunityLoader } from "@colibri-social/community";
-import { channelSpace, SPACE_TYPES, threadSpace } from "@colibri-social/lexicons";
+import {
+	COLLECTIONS,
+	channelSpace,
+	LABEL_VALUES,
+	SPACE_TYPES,
+	threadSpace,
+} from "@colibri-social/lexicons";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
@@ -48,6 +54,40 @@ const list = (viewer: string, channel?: string) => {
 		{ community: COMMUNITY, limit: 50, filter: "all", ...(channel ? { channel } : {}) },
 		viewer,
 	);
+};
+
+type MoveLabel = {
+	rkey: string;
+	destination: string;
+	negated?: boolean;
+	src?: string;
+};
+
+const labelMove = async (label: MoveLabel) => {
+	await database.db.insert(database.tables.labels).values({
+		space: GENERAL,
+		src: label.src ?? COMMUNITY,
+		rkey: label.rkey,
+		subjectDid: AUTHOR,
+		subjectCollection: COLLECTIONS.message,
+		subjectRkey: "3lkmovedmsg01",
+		val: LABEL_VALUES.moved,
+		negated: label.negated ?? false,
+		destination: label.destination,
+		batch: label.rkey,
+		createdAt: NOW,
+	});
+};
+
+const following = async () => {
+	const { threads: listed } = await handleListThreads(
+		ctx,
+		threads,
+		{ community: COMMUNITY, limit: 50, filter: "following" },
+		AUTHOR,
+	);
+
+	return listed.map((thread) => thread.space);
 };
 
 beforeEach(async () => {
@@ -143,5 +183,58 @@ describe("bridge thread reads", () => {
 		await expect(handleGetThread(ctx, threads, PUBLIC, OUTSIDER)).rejects.toMatchObject({
 			customErrorName: "Forbidden",
 		});
+	});
+});
+
+describe("following a thread a message was moved into", () => {
+	beforeEach(async () => {
+		await database.db.insert(database.tables.members).values({
+			community: COMMUNITY,
+			did: AUTHOR,
+			roles: [],
+			joinedAt: NOW,
+		});
+	});
+
+	it("follows the author of the moved message", async () => {
+		await labelMove({ rkey: "3lklabel00001", destination: PUBLIC });
+
+		const { thread } = await handleGetThread(ctx, threads, PUBLIC, AUTHOR);
+
+		expect(thread.viewer.following).toBe(true);
+		expect(await following()).toEqual([PUBLIC]);
+	});
+
+	it("follows the latest destination after a second move", async () => {
+		await labelMove({ rkey: "3lklabel00001", destination: PUBLIC });
+		await labelMove({ rkey: "3lklabel00002", destination: ELSEWHERE });
+
+		expect(await following()).toEqual([ELSEWHERE]);
+	});
+
+	it("stops following once the message is moved back", async () => {
+		await labelMove({ rkey: "3lklabel00001", destination: PUBLIC });
+		await labelMove({ rkey: "3lklabel00002", destination: PUBLIC, negated: true });
+
+		expect(await following()).toEqual([]);
+	});
+
+	it("keeps an author who left the thread unfollowed", async () => {
+		await labelMove({ rkey: "3lklabel00001", destination: PUBLIC });
+
+		await database.db
+			.insert(database.tables.leftThreads)
+			.values({ did: AUTHOR, space: PUBLIC, leftAt: NOW });
+
+		const { thread } = await handleGetThread(ctx, threads, PUBLIC, AUTHOR);
+
+		expect(thread.viewer.following).toBe(false);
+		expect(await following()).toEqual([]);
+	});
+
+	it("ignores a move label from a labeler the community does not honor", async () => {
+		await labelMove({ rkey: "3lklabel00001", destination: PUBLIC, src: OUTSIDER });
+
+		expect(await following()).toEqual([]);
 	});
 });

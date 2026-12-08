@@ -1,6 +1,10 @@
 import type { NotificationKind, NotificationLevel, Schema } from "@colibri-social/appview-db";
 import { isThreadSpaceType, spaceTypeOf } from "@colibri-social/lexicons";
-import { DEFAULT_NOTIFICATION_LEVEL } from "@colibri-social/projections";
+import {
+	DEFAULT_NOTIFICATION_LEVEL,
+	honoredLabelers,
+	movedInto,
+} from "@colibri-social/projections";
 import { and, eq, inArray } from "drizzle-orm";
 import type { NotificationDeps } from "./deps.js";
 import { nextId } from "./id.js";
@@ -178,8 +182,23 @@ const isThreadMessage = (message: IndexMessageInput) => {
 	return isThreadSpaceType(spaceTypeOf(message.space) ?? "");
 };
 
-const threadAudienceDids = async (deps: NotificationDeps, space: string): Promise<string[]> => {
-	const [followRows, posterRows, leftRows] = await Promise.all([
+const movedInAuthors = async (
+	deps: NotificationDeps,
+	space: string,
+	community: string,
+): Promise<{ did: string }[]> => {
+	const sources = await honoredLabelers(deps, community);
+	const moved = await movedInto(deps, space, sources);
+
+	return moved.map((message) => ({ did: message.author }));
+};
+
+const threadAudienceDids = async (
+	deps: NotificationDeps,
+	space: string,
+	community: string,
+): Promise<string[]> => {
+	const [followRows, posterRows, leftRows, movedRows] = await Promise.all([
 		deps.db
 			.select({ did: deps.tables.threadFollows.did })
 			.from(deps.tables.threadFollows)
@@ -192,17 +211,18 @@ const threadAudienceDids = async (deps: NotificationDeps, space: string): Promis
 			.select({ did: deps.tables.leftThreads.did })
 			.from(deps.tables.leftThreads)
 			.where(eq(deps.tables.leftThreads.space, space)),
+		movedInAuthors(deps, space, community),
 	]);
 
 	const left = new Set(leftRows.map((row) => row.did));
-	const stayingPosters = posterRows.filter((row) => !left.has(row.did));
+	const stayingPosters = [...posterRows, ...movedRows].filter((row) => !left.has(row.did));
 
 	return [...new Set([...followRows, ...stayingPosters].map((row) => row.did))];
 };
 
 const plainMessageAudience = (deps: NotificationDeps, message: IndexMessageInput) => {
 	return isThreadMessage(message)
-		? threadAudienceDids(deps, message.space)
+		? threadAudienceDids(deps, message.space, message.community)
 		: allMemberDids(deps, message.community);
 };
 

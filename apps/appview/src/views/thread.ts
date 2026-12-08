@@ -29,6 +29,7 @@ import { movedInto } from "@colibri-social/projections";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import type { ChannelViews } from "./channel.js";
+import { followedThreads } from "./thread-follows.js";
 
 export type ThreadView = social.colibri.beta.thread.defs.ThreadView;
 
@@ -160,19 +161,6 @@ export class ThreadViews {
 		return seen;
 	}
 
-	private async follows(spaces: string[], viewer: string): Promise<Set<string>> {
-		if (spaces.length === 0) return new Set();
-
-		const table = this.ctx.database.tables.threadFollows;
-
-		const rows = await this.ctx.database.db
-			.select({ space: table.space })
-			.from(table)
-			.where(and(eq(table.did, viewer), inArray(table.space, spaces)));
-
-		return new Set(rows.map((row) => row.space));
-	}
-
 	private async mutes(spaces: string[], viewer: string): Promise<Set<string>> {
 		if (spaces.length === 0) return new Set();
 
@@ -237,7 +225,7 @@ export class ThreadViews {
 
 		const [counts, followed, muted, cursors, lastMessages] = await Promise.all([
 			this.messageCounts(spaces),
-			this.follows(spaces, viewer),
+			followedThreads(this.ctx, viewer, sources, spaces),
 			this.mutes(spaces, viewer),
 			this.cursors(
 				readable.map((row) => row.skey),

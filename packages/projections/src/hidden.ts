@@ -241,3 +241,58 @@ export const movedInto = async (
 
 	return moved;
 };
+
+export const movedAuthorDestinations = async (
+	deps: SuppressionDeps,
+	author: string,
+	sources: readonly string[],
+	destinations?: readonly string[],
+): Promise<Set<string>> => {
+	const followed = new Set<string>();
+
+	if (sources.length === 0 || destinations?.length === 0) return followed;
+
+	const table = deps.tables.labels;
+
+	const candidateFilters = [
+		eq(table.subjectDid, author),
+		eq(table.val, LABEL_VALUES.moved),
+		eq(table.subjectCollection, COLLECTIONS.message),
+		inArray(table.src, [...sources]),
+	];
+
+	if (destinations) candidateFilters.push(inArray(table.destination, [...destinations]));
+
+	const candidates = await deps.db
+		.select({ space: table.space, rkey: table.subjectRkey })
+		.from(table)
+		.where(and(...candidateFilters));
+
+	if (candidates.length === 0) return followed;
+
+	const rows = await deps.db
+		.select()
+		.from(table)
+		.where(
+			and(
+				inArray(table.space, [...new Set(candidates.map((row) => row.space))]),
+				eq(table.subjectDid, author),
+				inArray(table.subjectRkey, [...new Set(candidates.map((row) => row.rkey))]),
+				eq(table.val, LABEL_VALUES.moved),
+				eq(table.subjectCollection, COLLECTIONS.message),
+				inArray(table.src, [...sources]),
+			),
+		)
+		.orderBy(asc(table.rkey));
+
+	const wanted = destinations ? new Set(destinations) : null;
+
+	for (const row of latestPerSubject(rows).values()) {
+		if (row.negated || !row.destination) continue;
+		if (wanted && !wanted.has(row.destination)) continue;
+
+		followed.add(row.destination);
+	}
+
+	return followed;
+};

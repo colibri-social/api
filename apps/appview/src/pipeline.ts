@@ -59,6 +59,7 @@ import { ActorViews, type ProfileView } from "./views/actor.js";
 import { ChannelViews, type LatePreviewTarget, type MessageView } from "./views/channel.js";
 import { CommunityViews } from "./views/community.js";
 import { ThreadViews } from "./views/thread.js";
+import { publishThreadToUser } from "./views/thread-follows.js";
 import type { ServerFrame } from "./ws/events.js";
 
 type ServableNotification = {
@@ -755,25 +756,6 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		if (rows.length > 0) ctx.announce.toUser(did, readCursorEvent(community, rows));
 	};
 
-	const publishFollow = async (space: string, community: string, did: string): Promise<void> => {
-		const row = await threads.row(space);
-
-		if (!row) return;
-
-		const authz = await ctx.loader.authz(community, did);
-		const view = await threads.view(row, authz, did);
-
-		if (view) {
-			ctx.announce.toUser(
-				did,
-				threadEvent("update", community, {
-					channel: row.channel,
-					thread: view,
-				}),
-			);
-		}
-	};
-
 	const publishEmojiLibrary = async (did: string, puts: RepoChange["puts"]): Promise<void> => {
 		const owners = new Set(
 			puts.flatMap((put) => {
@@ -834,7 +816,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 				(entry) => entry.collection === COLLECTIONS.threadFollow,
 			)
 		) {
-			await publishFollow(change.space, space.community, change.author);
+			await publishThreadToUser(ctx, threads, change.space, change.author);
 		}
 
 		let publishedMessages = 0;
