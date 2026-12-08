@@ -1,5 +1,19 @@
 # @colibri-social/community
 
+## 2.21.21
+
+### Patch Changes
+
+- 83867dc: A message or reaction refused because its author lacks the permission to post, react or attach stays refused.
+- 52cc241: Adds an optional `hideMessages` input to `community.ban` that hides the banned member's messages from the last hour, day, week, or all time
+- Updated dependencies [5fb04b5]
+- Updated dependencies [83867dc]
+- Updated dependencies [52cc241]
+- Updated dependencies [6802b49]
+  - @colibri-social/appview-db@0.29.7
+  - @colibri-social/lexicons@2.51.5
+  - @colibri-social/projections@1.19.11
+
 ## 2.21.20
 
 ### Patch Changes

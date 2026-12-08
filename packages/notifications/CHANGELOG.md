@@ -1,5 +1,18 @@
 # @colibri-social/notifications
 
+## 1.13.18
+
+### Patch Changes
+
+- 6802b49: When someone moves your message into a thread, you follow that thread and get its notifications, unless you left it earlier.
+- Updated dependencies [5fb04b5]
+- Updated dependencies [83867dc]
+- Updated dependencies [52cc241]
+- Updated dependencies [6802b49]
+  - @colibri-social/appview-db@0.29.7
+  - @colibri-social/lexicons@2.51.5
+  - @colibri-social/projections@1.19.11
+
 ## 1.13.17
 
 ### Patch Changes
