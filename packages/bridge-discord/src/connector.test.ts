@@ -143,6 +143,51 @@ describe("Discord voice channel chat", () => {
 		]);
 	});
 
+	it("gives each name a webhook posts under its own author id", async () => {
+		const createdAt = new Date("2026-01-01T00:00:00.000Z");
+
+		const fromWebhook = (id: string, name: string) => {
+			return {
+				id,
+				guildId: room.remoteSpace,
+				webhookId: "hook",
+				applicationId: null,
+				author: {
+					id: "hook",
+					displayName: name,
+					displayAvatarURL: () => `https://example.org/${name}.png`,
+				},
+				content: "hi",
+				embeds: [],
+				attachments: new Collection(),
+				createdAt,
+			};
+		};
+
+		const first = fromWebhook("1", "Ada");
+		const second = fromWebhook("2", "Grace");
+
+		const channel = {
+			...voice,
+			createdAt,
+			messages: {
+				fetch: async () => {
+					return new Collection([
+						[first.id, first],
+						[second.id, second],
+					]);
+				},
+			},
+		};
+
+		const connector = connectorFor(channel);
+
+		await expect(connector.fetchHistory({ ...room, until })).resolves.toMatchObject([
+			{ author: { id: "webhook:hook:Ada", name: "Ada" } },
+			{ author: { id: "webhook:hook:Grace", name: "Grace" } },
+		]);
+	});
+
 	it.each([undefined, "456"])(
 		"rejects thread creation (anchor: %s) before fetching an anchor",
 		async (anchor) => {

@@ -543,11 +543,13 @@ export class DiscordConnector
 		const replyTo =
 			message.reference?.type === MessageReferenceType.Default ? message.reference.messageId : null;
 
+		const name = message.member?.displayName ?? message.author.displayName;
+
 		return {
 			id: message.id,
 			author: {
-				id: message.author.id,
-				name: message.member?.displayName ?? message.author.displayName,
+				id: message.webhookId ? `webhook:${message.webhookId}:${name}` : message.author.id,
+				name,
 				avatarUrl: (message.member ?? message.author).displayAvatarURL({
 					extension: "png",
 					forceStatic: true,
