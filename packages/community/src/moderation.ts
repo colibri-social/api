@@ -1,6 +1,7 @@
 import type { Queryable, Schema } from "@colibri-social/appview-db";
-import { COLLECTIONS, type LabelValue } from "@colibri-social/lexicons";
-import { and, desc, eq } from "drizzle-orm";
+import { COLLECTIONS, LABEL_VALUES, type LabelValue } from "@colibri-social/lexicons";
+import { nextTid } from "@colibri-social/space";
+import { and, desc, eq, gte, or } from "drizzle-orm";
 import { outranks } from "./authz.js";
 import type { CommunityLoader } from "./loader.js";
 import type { Membership } from "./membership.js";
@@ -42,6 +43,34 @@ export type LabelSubject = {
 	did: string;
 	collection: string;
 	rkey: string;
+};
+
+export type HideMessagesWindow = "lastHour" | "lastDay" | "lastWeek" | "all";
+
+export type HiddenMessages = {
+	space: string;
+	subjects: LabelSubject[];
+};
+
+type LabelOptions = {
+	scope?: string[];
+	reason?: string;
+	destination?: string;
+	batch?: string;
+	neg?: boolean;
+};
+
+const HIDE_BATCH_SIZE = 200;
+
+const HIDE_WINDOW_MS: Record<HideMessagesWindow, number | undefined> = {
+	lastHour: 60 * 60 * 1000,
+	lastDay: 24 * 60 * 60 * 1000,
+	lastWeek: 7 * 24 * 60 * 60 * 1000,
+	all: undefined,
+};
+
+export const isHideMessagesWindow = (value: string): value is HideMessagesWindow => {
+	return Object.hasOwn(HIDE_WINDOW_MS, value);
 };
 
 export class Moderation {
@@ -161,29 +190,109 @@ export class Moderation {
 		};
 	}
 
+	private labelRecord(
+		subject: LabelSubject,
+		val: LabelValue | string,
+		options: LabelOptions = {},
+	): Record<string, unknown> {
+		return {
+			$type: COLLECTIONS.label,
+			subject,
+			val,
+			createdAt: this.now().toISOString(),
+			...(options.neg ? { neg: true } : {}),
+			...(options.scope?.length ? { scope: options.scope } : {}),
+			...(options.reason ? { reason: options.reason } : {}),
+			...(options.destination ? { destination: options.destination } : {}),
+			...(options.batch ? { batch: options.batch } : {}),
+		};
+	}
+
 	async applyLabel(
 		community: string,
 		space: string,
 		subject: LabelSubject,
 		val: LabelValue | string,
-		options: { scope?: string[]; reason?: string; destination?: string; batch?: string } = {},
+		options: Omit<LabelOptions, "neg"> = {},
 	): Promise<{ rkey: string }> {
 		const { rkey } = await this.deps.writer.put(community, {
 			space,
 			collection: COLLECTIONS.label,
-			record: {
-				$type: COLLECTIONS.label,
-				subject,
-				val,
-				createdAt: this.now().toISOString(),
-				...(options.scope?.length ? { scope: options.scope } : {}),
-				...(options.reason ? { reason: options.reason } : {}),
-				...(options.destination ? { destination: options.destination } : {}),
-				...(options.batch ? { batch: options.batch } : {}),
-			},
+			record: this.labelRecord(subject, val, options),
 		});
 
 		return { rkey };
+	}
+
+	async hideMessagesOf(
+		community: string,
+		subject: string,
+		window: HideMessagesWindow,
+		onHidden?: (hidden: HiddenMessages) => void,
+	): Promise<number> {
+		const { messages, labels } = this.deps.tables;
+		const span = HIDE_WINDOW_MS[window];
+
+		const since =
+			span === undefined ? undefined : new Date(this.now().getTime() - span).toISOString();
+
+		const rows = await this.deps.db
+			.select({ space: messages.space, rkey: messages.rkey })
+			.from(messages)
+			.where(
+				and(
+					eq(messages.community, community),
+					eq(messages.author, subject),
+					since ? or(gte(messages.createdAt, since), gte(messages.indexedAt, since)) : undefined,
+				),
+			);
+
+		const hidden = await this.deps.db
+			.select({ space: labels.space, rkey: labels.subjectRkey })
+			.from(labels)
+			.where(
+				and(
+					eq(labels.src, community),
+					eq(labels.subjectDid, subject),
+					eq(labels.val, LABEL_VALUES.hidden),
+					eq(labels.negated, false),
+				),
+			);
+
+		const already = new Set(hidden.map((row) => `${row.space} ${row.rkey}`));
+		const bySpace = new Map<string, LabelSubject[]>();
+
+		for (const row of rows) {
+			if (already.has(`${row.space} ${row.rkey}`)) continue;
+
+			const subjects = bySpace.get(row.space) ?? [];
+
+			subjects.push({ did: subject, collection: COLLECTIONS.message, rkey: row.rkey });
+			bySpace.set(row.space, subjects);
+		}
+
+		let count = 0;
+
+		for (const [space, subjects] of bySpace) {
+			for (let start = 0; start < subjects.length; start += HIDE_BATCH_SIZE) {
+				const batch = subjects.slice(start, start + HIDE_BATCH_SIZE);
+
+				await this.deps.writer.putMany(
+					community,
+					space,
+					batch.map((label) => ({
+						collection: COLLECTIONS.label,
+						rkey: nextTid(),
+						record: this.labelRecord(label, LABEL_VALUES.hidden),
+					})),
+				);
+
+				count += batch.length;
+				onHidden?.({ space, subjects: batch });
+			}
+		}
+
+		return count;
 	}
 
 	async negateLabel(
@@ -215,14 +324,7 @@ export class Moderation {
 		await this.deps.writer.put(community, {
 			space,
 			collection: COLLECTIONS.label,
-			record: {
-				$type: COLLECTIONS.label,
-				subject,
-				val,
-				neg: true,
-				createdAt: this.now().toISOString(),
-				...(reason ? { reason } : {}),
-			},
+			record: this.labelRecord(subject, val, { neg: true, reason }),
 		});
 	}
 }

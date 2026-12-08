@@ -1,7 +1,10 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
 import {
 	CommunityCredentialError,
+	type HiddenMessages,
+	type HideMessagesWindow,
 	has,
+	isHideMessagesWindow,
 	type LoggedAction,
 	Membership,
 	MembershipError,
@@ -140,6 +143,35 @@ export const handleKick = async (
 	}
 };
 
+const hideInBackground = (
+	ctx: AppContext,
+	moderation: Moderation,
+	community: string,
+	subject: string,
+	window: HideMessagesWindow,
+): void => {
+	const announce = ({ space, subjects }: HiddenMessages) => {
+		for (const label of subjects) {
+			ctx.announce.toChannel(space, labelEvent("create", space, community, label, "hidden"));
+		}
+	};
+
+	void moderation.hideMessagesOf(community, subject, window, announce).then(
+		(count) => ctx.log.info({ community, subject, window, count }, "moderation.hide.done"),
+		(error: unknown) => {
+			ctx.log.warn(
+				{
+					community,
+					subject,
+					code: error instanceof CommunityCredentialError ? "CredentialsUnavailable" : "HideFailed",
+					reason: error instanceof Error ? error.message : error,
+				},
+				"moderation.hide.failed",
+			);
+		},
+	);
+};
+
 export const handleBan = async (
 	ctx: AppContext,
 	moderation: Moderation,
@@ -147,7 +179,15 @@ export const handleBan = async (
 	community: string,
 	subject: string,
 	reason?: string,
+	hideMessages?: string,
 ): Promise<void> => {
+	if (hideMessages !== undefined && !isHideMessagesWindow(hideMessages)) {
+		throw new InvalidRequestError(
+			"hideMessages must be lastHour, lastDay, lastWeek or all",
+			"InvalidRequest",
+		);
+	}
+
 	await requireCommunity(ctx, community);
 
 	const authz = await ctx.loader.authz(community, callerDid);
@@ -159,6 +199,8 @@ export const handleBan = async (
 
 		ctx.announce.toCommunity(community, memberGoneEvent(community, subject));
 		await announceLogged(ctx, community, subject, reason, callerDid, logged);
+
+		if (hideMessages) hideInBackground(ctx, moderation, community, subject, hideMessages);
 	} catch (error) {
 		if (error instanceof ModerationError) throw moderationErrorToXrpc(error);
 		if (error instanceof CommunityCredentialError) throw credentialsUnavailable(error);
@@ -520,6 +562,7 @@ export const registerModerationRoutes = ({ server, ctx, auth }: RouteDeps): void
 				input.body.community,
 				input.body.subject,
 				input.body.reason,
+				input.body.hideMessages,
 			);
 
 			return { encoding: "application/json" as const, body: {} };

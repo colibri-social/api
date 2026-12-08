@@ -14,7 +14,7 @@ export const $params = /*#__PURE__*/ l.params();
 
 export type $Params = l.InferOutput<typeof $params>;
 
-export const $input = /*#__PURE__*/ l.jsonPayload({"community":/*#__PURE__*/ l.string({"format":"did"}),"subject":/*#__PURE__*/ l.string({"format":"did"}),"reason":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":512}))});
+export const $input = /*#__PURE__*/ l.jsonPayload({"community":/*#__PURE__*/ l.string({"format":"did"}),"subject":/*#__PURE__*/ l.string({"format":"did"}),"reason":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":512})),"hideMessages":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["lastHour","lastDay","lastWeek","all"]}>())});
 
 export type $Input<B = l.BinaryData> = l.InferPayload<typeof $input, B>;
 export type $InputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $input, B>;
@@ -24,7 +24,7 @@ export const $output = /*#__PURE__*/ l.jsonPayload({});
 export type $Output<B = l.BinaryData> = l.InferPayload<typeof $output, B>;
 export type $OutputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $output, B>;
 
-/** Bans a member from a community. This removes their member record and stops the community issuing them space credentials. Their existing content is not deleted: it stays in their own repo, where it can still be labelled or filtered. */
+/** Bans a member from a community. This removes their member record and stops the community issuing them space credentials. Their messages stay in their own repo. With hideMessages, the community also labels their messages from the chosen window as hidden, in the background after the ban returns. */
 const main = /*#__PURE__*/ l.procedure($nsid, $params, $input, $output, ["AuthRequired","Forbidden","CommunityNotFound","AlreadyBanned","RoleHierarchy","CredentialsUnavailable"]);
 
 export { main };

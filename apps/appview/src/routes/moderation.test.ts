@@ -5,6 +5,7 @@ import {
 	Membership,
 	Moderation,
 	type RecordWrite,
+	type SpaceRecordWrite,
 } from "@colibri-social/community";
 import {
 	COLLECTIONS,
@@ -14,7 +15,7 @@ import {
 	SPACE_TYPES,
 } from "@colibri-social/lexicons";
 import { and, eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { silentAnnouncer } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
@@ -54,6 +55,7 @@ let membership: Membership;
 let moderation: Moderation;
 let writes: Array<{ community: string; write: RecordWrite }>;
 let removals: Array<{ community: string; collection: string; rkey: string }>;
+let warnings: Array<Record<string, unknown>>;
 
 const fakeWriter = (): CommunityWriter => {
 	const writer = {
@@ -102,6 +104,14 @@ const fakeWriter = (): CommunityWriter => {
 			}
 
 			return { uri: `at://${community}/${write.collection}/${rkey}`, rkey };
+		},
+		putMany: async (community: string, space: string, batch: SpaceRecordWrite[]) => {
+			for (const write of batch) writes.push({ community, write: { ...write, space } });
+
+			return batch.map((write) => ({
+				uri: `at://${community}/${write.collection}/${write.rkey}`,
+				rkey: write.rkey,
+			}));
 		},
 		remove: async (
 			community: string,
@@ -205,6 +215,7 @@ beforeEach(async () => {
 	announced = [];
 	writes = [];
 	removals = [];
+	warnings = [];
 
 	loader = new CommunityLoader({ db: database.db, tables: database.tables });
 
@@ -243,6 +254,10 @@ beforeEach(async () => {
 			},
 		},
 		config: { PUBLIC_URL: "https://appview.test" },
+		log: {
+			info: () => undefined,
+			warn: (fields: Record<string, unknown>) => warnings.push(fields),
+		},
 		database,
 		loader,
 		identity: {
@@ -363,6 +378,58 @@ describe("ban and unban", () => {
 
 		await handleUnban(ctx, moderation, OWNER, COMMUNITY, MEMBER);
 		expect((await loader.authz(COMMUNITY, MEMBER)).isBanned).toBe(false);
+	});
+});
+
+describe("hiding messages on ban", () => {
+	const space = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel1");
+
+	const addMessage = (rkey: string) => {
+		return database.db.insert(database.tables.messages).values({
+			space,
+			author: MEMBER,
+			rkey,
+			community: COMMUNITY,
+			text: rkey,
+			createdAt: NOW.toISOString(),
+			indexedAt: NOW.toISOString(),
+		});
+	};
+
+	const labelWrites = () => {
+		return writes.filter((entry) => entry.write.collection === COLLECTIONS.label);
+	};
+
+	it("refuses an unknown window before banning", async () => {
+		await expect(
+			handleBan(ctx, moderation, OWNER, COMMUNITY, MEMBER, undefined, "forever"),
+		).rejects.toMatchObject({ customErrorName: "InvalidRequest" });
+
+		expect((await loader.authz(COMMUNITY, MEMBER)).isBanned).toBe(false);
+	});
+
+	it("hides the member's messages and tells the channel", async () => {
+		await addMessage("3lkmsg1");
+		await addMessage("3lkmsg2");
+		await handleBan(ctx, moderation, OWNER, COMMUNITY, MEMBER, "spam", "all");
+
+		await vi.waitFor(() => expect(labelWrites()).toHaveLength(2));
+
+		const frames = announced.filter(
+			(entry) => entry.frame.$type === "social.colibri.beta.sync.defs#labelEvent",
+		);
+
+		expect(frames.map((entry) => entry.target)).toEqual([space, space]);
+		expect(frames[0]?.frame).toMatchObject({ event: "create", val: "hidden", src: COMMUNITY });
+		expect(warnings).toEqual([]);
+	});
+
+	it("hides nothing without the option", async () => {
+		await addMessage("3lkmsg1");
+		await handleBan(ctx, moderation, OWNER, COMMUNITY, MEMBER, "spam");
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(labelWrites()).toEqual([]);
 	});
 });
 
