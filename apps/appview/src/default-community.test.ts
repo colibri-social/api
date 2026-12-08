@@ -17,6 +17,7 @@ import {
 	RETRY_AFTER_MS,
 	seedDefaultCommunityGrants,
 } from "./default-community.js";
+import { ActorViews } from "./views/actor.js";
 import type { ServerFrame } from "./ws/events.js";
 
 vi.mock("./push-delivery.js", () => ({
@@ -182,6 +183,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	vi.restoreAllMocks();
 	await database.close();
 });
 
@@ -260,6 +262,16 @@ describe("createDefaultCommunity", () => {
 
 		expect(await isMember(BRIDGE)).toBe(false);
 		expect(await grants()).toEqual([BRIDGE]);
+		expect(announced).toEqual([]);
+	});
+
+	it("keeps a bot-labelled account out", async () => {
+		vi.spyOn(ActorViews.prototype, "isBot").mockImplementation(async (did) => did === NEWCOMER);
+
+		await contextWith(PLAYGROUND).ensure(NEWCOMER);
+
+		expect(await isMember(NEWCOMER)).toBe(false);
+		expect(await grants()).toEqual([NEWCOMER]);
 		expect(announced).toEqual([]);
 	});
 

@@ -100,6 +100,7 @@ export const createDefaultCommunity = (
 	const skipReason = async (did: string) => {
 		if (await holdsBridgeRegistration(did)) return "bridge";
 		if (await hasNoPds(did)) return "noPds";
+		if (await actors.isBot(did)) return "bot";
 
 		return undefined;
 	};

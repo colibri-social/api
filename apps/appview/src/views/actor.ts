@@ -325,6 +325,12 @@ export class ActorViews {
 		}
 	}
 
+	async isBot(did: string): Promise<boolean> {
+		const profile = await this.fetchProfile(did);
+
+		return selfLabelled((profile?.colibri as ColibriProfile | null) ?? null, BOT_LABEL);
+	}
+
 	async one(did: string, options: HydrateOptions = {}): Promise<ProfileView> {
 		const map = await this.hydrate([did], options);
 
