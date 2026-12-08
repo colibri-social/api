@@ -1,5 +1,11 @@
 # @colibri-social/appview
 
+## 2.49.15
+
+### Patch Changes
+
+- 3f10e24: Accounts with the `bot` self-label no longer join the default Space automatically
+
 ## 2.49.14
 
 ### Patch Changes
