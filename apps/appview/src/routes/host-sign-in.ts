@@ -11,12 +11,21 @@ import { eq } from "drizzle-orm";
 import type { Request, Response, Router } from "express";
 import type { AppContext } from "../context.js";
 import { backfillDefaultRole } from "../heal.js";
-import { HOST_OAUTH_PATHS, type HostSignIn } from "../host-oauth.js";
+import {
+	clusterRequestLock,
+	HOST_OAUTH_PATHS,
+	type HostOAuth,
+	type HostSignIn,
+} from "../host-oauth.js";
 import { ActorViews } from "../views/actor.js";
 import { CommunityViews } from "../views/community.js";
+import { isAbandonedAdoption, leftoverIsOurs } from "./abandoned-adoption.js";
 import { asyncHandler } from "./async-handler.js";
 import { announceCommunityCreated } from "./community-provision.js";
+import { rollBackAdoption } from "./host-adopt-rollback.js";
 import { appReturnLink, type HostSignInFailure, settle } from "./hosting-access.js";
+
+const CALLBACK_LOCK_WAIT_MS = 90_000;
 
 const FORWARDED_TO_APPVIEW = /com\.atproto\.space\..*(#|%23)bsky_appview/;
 
@@ -61,7 +70,20 @@ const finishAdopt = async (
 ): Promise<{ failure?: HostSignInFailure; result?: string }> => {
 	const did = signIn.session.did;
 
-	if (await ctx.loader.community(did)) return { failure: "alreadyHosts" };
+	if (await ctx.loader.community(did)) {
+		if (!(await isAbandonedAdoption(ctx, did, row.actor, row.id))) {
+			return { failure: "alreadyHosts" };
+		}
+
+		if (!(await leftoverIsOurs(ctx, did, signIn.host))) {
+			ctx.log.warn({ community: did }, "hostSignIn.leftoverManagedElsewhere");
+
+			return { failure: "alreadyHosts" };
+		}
+
+		ctx.log.info({ community: did }, "hostSignIn.clearingAbandonedAdoption");
+		await rollBackAdoption(ctx, did, signIn.host);
+	}
 
 	const input = {
 		name: row.input?.name ?? signIn.host.session.handle,
@@ -82,7 +104,13 @@ const finishAdopt = async (
 			return { failure: "alreadyHosts" };
 		}
 
-		await ctx.credentials.forget(did).catch(() => undefined);
+		if (error instanceof ProvisioningRefused) {
+			await ctx.credentials.forget(did).catch(() => undefined);
+		} else {
+			await rollBackAdoption(ctx, did, signIn.host).catch((rollbackError: unknown) =>
+				ctx.log.warn({ community: did, err: rollbackError }, "hostSignIn.rollbackFailed"),
+			);
+		}
 
 		if (spacesUnsupported(error)) return unsupportedHost(ctx, did, error);
 
@@ -253,6 +281,79 @@ const returnTo = (
 		);
 };
 
+const returnUsed = (ctx: AppContext, res: Response): void => {
+	ctx.log.info({}, "hostSignIn.callbackReused");
+
+	const target = ctx.config.HOST_OAUTH_RETURN_URL;
+
+	if (target) {
+		res.redirect(303, target);
+
+		return;
+	}
+
+	res
+		.status(200)
+		.type("html")
+		.send(
+			RETURN_PAGE(
+				"This sign-in already went through",
+				"Go back to Colibri to see how it went. You can close this tab.",
+			),
+		);
+};
+
+const requestedAccount = async (ctx: AppContext, request: string): Promise<string | null> => {
+	const table = ctx.database.tables.hostAuthorizations;
+
+	const [row] = await ctx.database.db
+		.select({ community: table.community })
+		.from(table)
+		.where(eq(table.id, request))
+		.limit(1);
+
+	return row?.community ?? null;
+};
+
+const completeCallback = async (
+	ctx: AppContext,
+	hostOAuth: HostOAuth,
+	params: URLSearchParams,
+	res: Response,
+): Promise<void> => {
+	let signIn: HostSignIn;
+
+	try {
+		signIn = await hostOAuth.callback(params);
+	} catch (error) {
+		const request = error instanceof OAuthCallbackError ? error.state : undefined;
+
+		const failure: HostSignInFailure =
+			params.get("error") === "access_denied" ? "cancelled" : "failed";
+
+		if (request) await settle(ctx, request, { status: "failed", failure });
+		if (failure === "failed") ctx.log.warn({ err: error }, "hostSignIn.callbackRejected");
+
+		returnTo(
+			ctx,
+			res,
+			{ id: request ?? undefined, failure },
+			await storedReturnLink(ctx, request ?? undefined),
+		);
+
+		return;
+	}
+
+	const outcome = await finishSignIn(ctx, signIn).catch(async (error: unknown) => {
+		ctx.log.warn({ err: error }, "hostSignIn.finishFailed");
+		await settle(ctx, signIn.request, { status: "failed", failure: "failed" });
+
+		return { id: signIn.request, failure: "failed" as const };
+	});
+
+	returnTo(ctx, res, outcome, await storedReturnLink(ctx, outcome.id));
+};
+
 const readingOwnWrites = (ctx: AppContext): AppContext => {
 	return { ...ctx, database: { ...ctx.database, db: ctx.database.primary } };
 };
@@ -292,37 +393,40 @@ export const mountHostOAuthRoutes = (shared: AppContext, app: Router): void => {
 			}
 
 			const params = new URLSearchParams(req.originalUrl.split("?")[1] ?? "");
-			let signIn: HostSignIn;
+			const request = await hostOAuth.pendingRequest(params);
 
-			try {
-				signIn = await hostOAuth.callback(params);
-			} catch (error) {
-				const request = error instanceof OAuthCallbackError ? error.state : undefined;
-
-				const failure: HostSignInFailure =
-					params.get("error") === "access_denied" ? "cancelled" : "failed";
-
-				if (request) await settle(ctx, request, { status: "failed", failure });
-				if (failure === "failed") ctx.log.warn({ err: error }, "hostSignIn.callbackRejected");
-
-				returnTo(
-					ctx,
-					res,
-					{ id: request ?? undefined, failure },
-					await storedReturnLink(ctx, request ?? undefined),
-				);
+			if (!request) {
+				returnUsed(ctx, res);
 
 				return;
 			}
 
-			const outcome = await finishSignIn(ctx, signIn).catch(async (error: unknown) => {
-				ctx.log.warn({ err: error }, "hostSignIn.finishFailed");
-				await settle(ctx, signIn.request, { status: "failed", failure: "failed" });
+			const account = await requestedAccount(ctx, request);
+			const lock = clusterRequestLock(ctx.database, { waitMs: CALLBACK_LOCK_WAIT_MS });
 
-				return { id: signIn.request, failure: "failed" as const };
-			});
+			try {
+				await lock(`host-sign-in:${account ?? request}`, async () => {
+					if (!(await hostOAuth.pendingRequest(params))) {
+						returnUsed(ctx, res);
 
-			returnTo(ctx, res, outcome, await storedReturnLink(ctx, outcome.id));
+						return;
+					}
+
+					await completeCallback(ctx, hostOAuth, params, res);
+				});
+			} catch (error) {
+				if (res.headersSent) throw error;
+
+				ctx.log.warn({ err: error }, "hostSignIn.callbackLockFailed");
+				await settle(ctx, request, { status: "failed", failure: "failed" });
+
+				returnTo(
+					ctx,
+					res,
+					{ id: request, failure: "failed" },
+					await storedReturnLink(ctx, request),
+				);
+			}
 		}),
 	);
 };

@@ -247,23 +247,25 @@ export type HostSignIn = {
 export class HostOAuth implements OAuthHosts {
 	private constructor(
 		private readonly client: NodeOAuthClient,
+		private readonly states: NodeSavedStateStore,
 		private readonly deps: HostOAuthDeps,
 	) {}
 
 	static async create(deps: HostOAuthDeps): Promise<HostOAuth> {
 		const key = await JoseKey.fromImportable(deps.privateKey.replace(/\\n/g, "\n"), deps.keyId);
+		const states = stateStore(deps.database, deps.secrets);
 
 		const client = new NodeOAuthClient({
 			clientMetadata: hostOAuthMetadata(deps.publicUrl),
 			keyset: [key],
-			stateStore: stateStore(deps.database, deps.secrets),
+			stateStore: states,
 			sessionStore: sessionStore(deps.database, deps.secrets),
 			requestLock: clusterRequestLock(deps.database),
 			plcDirectoryUrl: deps.plcUrl,
 			allowHttp: deps.allowHttp ?? false,
 		});
 
-		return new HostOAuth(client, deps);
+		return new HostOAuth(client, states, deps);
 	}
 
 	get clientMetadata(): unknown {
@@ -279,6 +281,16 @@ export class HostOAuth implements OAuthHosts {
 			state: request,
 			scope: hostOAuthScope(),
 		});
+	}
+
+	async pendingRequest(params: URLSearchParams): Promise<string | undefined> {
+		const key = params.get("state");
+
+		if (!key) return undefined;
+
+		const saved = await this.states.get(key);
+
+		return saved?.appState ?? undefined;
 	}
 
 	async callback(params: URLSearchParams): Promise<HostSignIn> {

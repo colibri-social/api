@@ -4,6 +4,7 @@ import { asDatetime, asDid, asUri, social } from "@colibri-social/lexicons";
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { route } from "../route.js";
+import { isAbandonedAdoption } from "./abandoned-adoption.js";
 import { handleHandOverHost } from "./hand-over.js";
 import {
 	handleDeleteHostRateLimitKey,
@@ -71,7 +72,10 @@ export const handleAuthorizeHost = async (
 			);
 		}
 
-		if (await ctx.loader.community(expected)) {
+		if (
+			(await ctx.loader.community(expected)) &&
+			!(await isAbandonedAdoption(ctx, expected, caller))
+		) {
 			throw new InvalidRequestError(`${expected} is already a community here`, "AlreadyExists");
 		}
 	} else if (input.intent === "reconnect") {
