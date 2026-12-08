@@ -1,6 +1,6 @@
 import { COLLECTIONS } from "@colibri-social/lexicons";
 import { and, eq, inArray, notExists, type SQL, sql } from "drizzle-orm";
-import type { ProjectionDeps, RecordRef } from "./context.js";
+import type { AdmissionRefusal, ProjectionDeps, RecordRef } from "./context.js";
 import { spaceContextFor } from "./context.js";
 import * as bridge from "./mappers/bridge.js";
 import * as channel from "./mappers/channel.js";
@@ -74,6 +74,84 @@ export type SpaceChange = {
 	deletes: Array<{ collection: string; rkey: string }>;
 };
 
+const refusedBefore = async (deps: ProjectionDeps, ref: RecordRef): Promise<string | null> => {
+	const { refusedWrites } = deps.tables;
+
+	const [row] = await deps.db
+		.select({ reason: refusedWrites.reason })
+		.from(refusedWrites)
+		.where(
+			and(
+				eq(refusedWrites.space, ref.space.uri),
+				eq(refusedWrites.author, ref.author),
+				eq(refusedWrites.collection, ref.collection),
+				eq(refusedWrites.rkey, ref.rkey),
+			),
+		)
+		.limit(1);
+
+	return row?.reason ?? null;
+};
+
+const rememberRefusal = async (deps: ProjectionDeps, ref: RecordRef, reason: string) => {
+	await deps.db
+		.insert(deps.tables.refusedWrites)
+		.values({
+			space: ref.space.uri,
+			author: ref.author,
+			collection: ref.collection,
+			rkey: ref.rkey,
+			reason,
+			refusedAt: deps.now(),
+		})
+		.onConflictDoNothing();
+};
+
+const isProjected = async (
+	deps: ProjectionDeps,
+	projector: ErasedProjector,
+	ref: RecordRef,
+): Promise<boolean> => {
+	if (!projector.admission) return false;
+
+	const rows = deps.tables[projector.admission.rows];
+
+	const [row] = await deps.db
+		.select({ rkey: rows.rkey })
+		.from(rows)
+		.where(and(eq(rows.space, ref.space.uri), eq(rows.author, ref.author), eq(rows.rkey, ref.rkey)))
+		.limit(1);
+
+	return row !== undefined;
+};
+
+export const admittedKeyOf = (collection: string, rkey: string): string => {
+	return `${collection} ${rkey}`;
+};
+
+export const admittedKeys = async (
+	deps: Pick<ProjectionDeps, "db" | "tables">,
+	space: string,
+	author: string,
+): Promise<Set<string>> => {
+	const keys = new Set<string>();
+
+	for (const projector of ADMITTED) {
+		if (!projector.admission) continue;
+
+		const rows = deps.tables[projector.admission.rows];
+
+		const found = await deps.db
+			.select({ rkey: rows.rkey })
+			.from(rows)
+			.where(and(eq(rows.space, space), eq(rows.author, author)));
+
+		for (const { rkey } of found) keys.add(admittedKeyOf(projector.collection, rkey));
+	}
+
+	return keys;
+};
+
 export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Promise<void> => {
 	const space = spaceContextFor(change.space);
 
@@ -97,22 +175,47 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 		announceAuthzChange(deps, ref);
 	}
 
-	const admissions = new Map<string, Promise<string | null>>();
+	const admissions = new Map<string, Promise<AdmissionRefusal | null>>();
 
-	const admissionRefusal = (projector: ErasedProjector, ref: RecordRef, value: unknown) => {
-		if (!projector.admission || !deps.admit) return null;
+	const admissionDecision = (projector: ErasedProjector, ref: RecordRef, value: unknown) => {
+		const admit = deps.admit;
 
-		const needs = projector.admission.needs?.(value) ?? [];
+		if (!admit) return Promise.resolve(null);
+
+		const needs = projector.admission?.needs?.(value) ?? [];
 		const key = [ref.collection, ...needs].join(" ");
 		const cached = admissions.get(key);
 
 		if (cached) return cached;
 
-		const admission = deps.admit(deps.db, ref, needs);
+		const admission = admit(deps.db, ref, needs);
 
 		admissions.set(key, admission);
 
 		return admission;
+	};
+
+	const admissionRefusal = async (
+		projector: ErasedProjector,
+		ref: RecordRef,
+		value: unknown,
+	): Promise<string | null> => {
+		if (!projector.admission || !deps.admit) return null;
+
+		const earlier = await refusedBefore(deps, ref);
+
+		if (earlier) return earlier;
+
+		const refusal = await admissionDecision(projector, ref, value);
+
+		if (!refusal) return null;
+		if (!refusal.final) return refusal.reason;
+		if (deps.admittedBefore?.(ref)) return null;
+		if (await isProjected(deps, projector, ref)) return refusal.reason;
+
+		await rememberRefusal(deps, ref, refusal.reason);
+
+		return refusal.reason;
 	};
 
 	for (const entry of change.puts) {

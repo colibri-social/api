@@ -33,6 +33,8 @@ export const rebuildProjections = async (
 	deps: ProjectionDeps,
 	onProgress?: (progress: RebuildProgress) => void,
 ): Promise<void> => {
+	const trusting: ProjectionDeps = { ...deps, admittedBefore: () => true };
+
 	for (const name of PROJECTION_TABLES) {
 		await deps.db.delete(deps.tables[name]);
 	}
@@ -69,7 +71,7 @@ export const rebuildProjections = async (
 			byAuthor.set(row.author, change);
 		}
 
-		for (const change of byAuthor.values()) await applyChange(deps, change);
+		for (const change of byAuthor.values()) await applyChange(trusting, change);
 
 		onProgress?.({ space: space.uri, records: rows.length });
 	}

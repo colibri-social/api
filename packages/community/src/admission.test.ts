@@ -125,6 +125,12 @@ const noAttachments = () => {
 	});
 };
 
+const readOnly = () => {
+	return channelRecord({
+		permissionOverrides: [{ member: MEMBER, allow: [], deny: ["message.send"] }],
+	});
+};
+
 const reaction = (author: string, rkey: string) => {
 	return put(CHANNEL, author, "social.colibri.beta.reaction", rkey, {
 		emoji: "👍",
@@ -134,6 +140,10 @@ const reaction = (author: string, rkey: string) => {
 
 const messageAuthors = async () => {
 	return (await database.db.select().from(database.tables.messages)).map((row) => row.author);
+};
+
+const refusedRkeys = async () => {
+	return (await database.db.select().from(database.tables.refusedWrites)).map((row) => row.rkey);
 };
 
 beforeEach(async () => {
@@ -355,7 +365,7 @@ describe("admitCommunityWrites", () => {
 		expect(await messageAuthors()).toEqual([]);
 	});
 
-	it("projects a refused attachment once the channel allows it again", async () => {
+	it("keeps a refused attachment out after the channel allows it again", async () => {
 		await synced(noAttachments());
 		await synced(memberRecord(MEMBER));
 		await synced(messageWithPicture(MEMBER, "3mry5ybrkzc22"));
@@ -363,7 +373,74 @@ describe("admitCommunityWrites", () => {
 
 		await applyChange(deps, channelRecord());
 
+		expect(await messageAuthors()).toEqual([]);
+	});
+
+	it("keeps a backdated message from a read-only channel out after it opens again", async () => {
+		await synced(readOnly());
+		await synced(memberRecord(MEMBER));
+
+		await synced(
+			put(CHANNEL, MEMBER, "social.colibri.beta.message", "3mry5ybrkzc22", {
+				text: "sneaky",
+				createdAt: "2026-01-01T00:00:00.000Z",
+			}),
+		);
+
+		await applyChange(deps, channelRecord());
+		await applyChange(deps, memberRecord(MEMBER));
+
+		expect(await messageAuthors()).toEqual([]);
+		expect(await refusedRkeys()).toEqual(["3mry5ybrkzc22"]);
+	});
+
+	it("keeps an edit of a refused message out after the channel opens again", async () => {
+		await synced(readOnly());
+		await synced(memberRecord(MEMBER));
+		await synced(message(MEMBER, "3mry5ybrkzc22"));
+		await applyChange(deps, channelRecord());
+
+		const edit = message(MEMBER, "3mry5ybrkzc22", "edited");
+
+		for (const entry of edit.puts) entry.cid = "bafyedit";
+
+		await applyChange(deps, edit);
+
+		expect(await messageAuthors()).toEqual([]);
+	});
+
+	it("keeps an admitted message when its edit is refused in a read-only channel", async () => {
+		await synced(channelRecord());
+		await synced(memberRecord(MEMBER));
+		await synced(message(MEMBER, "3mry5ybrkzc22"));
+		await applyChange(deps, readOnly());
+		await applyChange(deps, message(MEMBER, "3mry5ybrkzc22", "edited"));
+
+		const rows = await database.db.select().from(database.tables.messages);
+
+		expect(rows.map((row) => row.text)).toEqual(["hello"]);
+		expect(await refusedRkeys()).toEqual([]);
+	});
+
+	it("admits a read-only refusal for a record the caller admitted before", async () => {
+		await synced(readOnly());
+		await synced(memberRecord(MEMBER));
+
+		deps = { ...deps, admittedBefore: () => true };
+		await synced(message(MEMBER, "3mry5ybrkzc22"));
+
 		expect(await messageAuthors()).toEqual([MEMBER]);
+	});
+
+	it("remembers no refusal that a later member, ban or channel record can lift", async () => {
+		await synced(message(MEMBER, "3mry5ybrkzc22"));
+		await synced(channelRecord());
+		await synced(message(OUTSIDER, "3mry5ybrkzc33"));
+		await synced(memberRecord(OUTSIDER));
+		await synced(moderationRecord("3lkmod001", "ban", OUTSIDER));
+		await synced(message(OUTSIDER, "3mry5ybrkzc44"));
+
+		expect(await refusedRkeys()).toEqual([]);
 	});
 
 	it("leaves an outsider's message refused when someone else joins", async () => {

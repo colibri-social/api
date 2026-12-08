@@ -7,7 +7,12 @@ import {
 	mapWithConcurrency,
 } from "@colibri-social/identity";
 import { isChannelSpaceType, isThreadSpaceType, toJsonForm } from "@colibri-social/lexicons";
-import { applyChange, type ProjectionDeps } from "@colibri-social/projections";
+import {
+	admittedKeyOf,
+	admittedKeys,
+	applyChange,
+	type ProjectionDeps,
+} from "@colibri-social/projections";
 import type { CredentialStorage } from "@colibri-social/space";
 import type { RepoChange, RepoCursor, SyncStore } from "@colibri-social/space-sync";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
@@ -215,9 +220,31 @@ export const drizzleSyncStore = (
 			});
 	};
 
-	const project = (tx: Queryable, change: RepoChange) => {
+	const forgetRefusal = (
+		tx: Queryable,
+		space: string,
+		author: string,
+		entry: { collection: string; rkey: string },
+	) => {
+		return tx
+			.delete(tables.refusedWrites)
+			.where(
+				and(
+					eq(tables.refusedWrites.space, space),
+					eq(tables.refusedWrites.author, author),
+					eq(tables.refusedWrites.collection, entry.collection),
+					eq(tables.refusedWrites.rkey, entry.rkey),
+				),
+			);
+	};
+
+	const project = (
+		tx: Queryable,
+		change: RepoChange,
+		admittedBefore?: ProjectionDeps["admittedBefore"],
+	) => {
 		return applyChange(
-			{ ...projections, db: tx },
+			{ ...projections, db: tx, ...(admittedBefore ? { admittedBefore } : {}) },
 			{
 				space: change.space,
 				author: change.author,
@@ -446,6 +473,8 @@ export const drizzleSyncStore = (
 						.returning({ value: tables.records.value });
 
 					if (removed) entry.previous = removed.value as Record<string, unknown>;
+
+					await forgetRefusal(tx, change.space, change.author, entry);
 				}
 
 				await project(tx, change);
@@ -466,11 +495,20 @@ export const drizzleSyncStore = (
 				);
 
 			await db.transaction(async (tx) => {
+				const admitted = await admittedKeys({ db: tx, tables }, change.space, change.author);
+				const kept = new Set(change.puts.map((put) => admittedKeyOf(put.collection, put.rkey)));
+
 				await tx
 					.delete(tables.records)
 					.where(
 						and(eq(tables.records.space, change.space), eq(tables.records.author, change.author)),
 					);
+
+				for (const entry of existing) {
+					if (kept.has(admittedKeyOf(entry.collection, entry.rkey))) continue;
+
+					await forgetRefusal(tx, change.space, change.author, entry);
+				}
 
 				for (const put of change.puts) {
 					await tx.insert(tables.records).values({
@@ -491,12 +529,16 @@ export const drizzleSyncStore = (
 					deletes: existing.map(({ collection, rkey }) => ({ collection, rkey })),
 				});
 
-				await project(tx, {
-					space: change.space,
-					author: change.author,
-					puts: change.puts,
-					deletes: [],
-				});
+				await project(
+					tx,
+					{
+						space: change.space,
+						author: change.author,
+						puts: change.puts,
+						deletes: [],
+					},
+					(ref) => admitted.has(admittedKeyOf(ref.collection, ref.rkey)),
+				);
 
 				await writeCursor(tx, cursor);
 			});
@@ -516,6 +558,12 @@ export const drizzleSyncStore = (
 					.where(and(eq(tables.records.space, space), eq(tables.records.author, author)));
 
 				await project(tx, { space, author, puts: [], deletes: existing });
+
+				await tx
+					.delete(tables.refusedWrites)
+					.where(
+						and(eq(tables.refusedWrites.space, space), eq(tables.refusedWrites.author, author)),
+					);
 
 				await tx
 					.delete(tables.spaceRepos)
@@ -549,6 +597,7 @@ export const drizzleSyncStore = (
 					await project(tx, { space, author, puts: [], deletes });
 				}
 
+				await tx.delete(tables.refusedWrites).where(eq(tables.refusedWrites.space, space));
 				await tx.delete(tables.spaceRepos).where(eq(tables.spaceRepos.space, space));
 				await tx.delete(tables.spaceCredentials).where(eq(tables.spaceCredentials.space, space));
 

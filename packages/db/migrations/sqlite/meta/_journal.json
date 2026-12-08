@@ -428,6 +428,13 @@
 			"when": 1796658952012,
 			"tag": "0060_rainy_smiling_tiger",
 			"breakpoints": true
+		},
+		{
+			"idx": 61,
+			"version": "6",
+			"when": 1796723037352,
+			"tag": "0061_slimy_brother_voodoo",
+			"breakpoints": true
 		}
 	]
 }

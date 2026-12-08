@@ -18,6 +18,7 @@ import {
 export type AccessDecision = {
 	authorized: boolean;
 	reason: string;
+	final: boolean;
 };
 
 export type CommunityVisibility = {
@@ -38,11 +39,15 @@ export type SpaceAccessInput = {
 };
 
 const allow = (reason: string): AccessDecision => {
-	return { authorized: true, reason };
+	return { authorized: true, reason, final: false };
 };
 
 const deny = (reason: string): AccessDecision => {
-	return { authorized: false, reason };
+	return { authorized: false, reason, final: false };
+};
+
+const denyWrite = (authz: ActorAuthz, reason: string): AccessDecision => {
+	return { authorized: false, reason, final: isMember(authz) };
 };
 
 export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
@@ -87,19 +92,19 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 			if (reacting) {
 				return canReact(authz, channel)
 					? allow("the requester may react in this voice channel's chat")
-					: deny("the requester may not react in this voice channel's chat");
+					: denyWrite(authz, "the requester may not react in this voice channel's chat");
 			}
 
 			if (writing && attaching) {
 				return canAttach(authz, channel)
 					? allow("the requester may attach files in this voice channel's chat")
-					: deny("the requester may not attach files in this voice channel's chat");
+					: denyWrite(authz, "the requester may not attach files in this voice channel's chat");
 			}
 
 			if (writing) {
 				return canPost(authz, channel)
 					? allow("the requester may post in this voice channel's chat")
-					: deny("the requester may not post in this voice channel's chat");
+					: denyWrite(authz, "the requester may not post in this voice channel's chat");
 			}
 
 			return has(authz, "voice.chat", channel)
@@ -112,19 +117,19 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 			if (reacting) {
 				return canReact(authz, channel)
 					? allow("the requester may react in this channel")
-					: deny("the requester may not react in this channel");
+					: denyWrite(authz, "the requester may not react in this channel");
 			}
 
 			if (writing && attaching) {
 				return canAttach(authz, channel)
 					? allow("the requester may attach files in this channel")
-					: deny("the requester may not attach files in this channel");
+					: denyWrite(authz, "the requester may not attach files in this channel");
 			}
 
 			if (writing) {
 				return canPost(authz, channel)
 					? allow("the requester may post in this channel")
-					: deny("the requester may not post in this channel");
+					: denyWrite(authz, "the requester may not post in this channel");
 			}
 
 			return canRead(authz, channel)
@@ -138,19 +143,19 @@ export const decideSpaceAccess = (input: SpaceAccessInput): AccessDecision => {
 			if (reacting) {
 				return canReactInThread(authz, channel, thread)
 					? allow("the requester may react in this thread")
-					: deny("the requester may not react in this thread");
+					: denyWrite(authz, "the requester may not react in this thread");
 			}
 
 			if (writing && attaching) {
 				return canAttachInThread(authz, channel, thread)
 					? allow("the requester may attach files in this thread")
-					: deny("the requester may not attach files in this thread");
+					: denyWrite(authz, "the requester may not attach files in this thread");
 			}
 
 			if (writing) {
 				return canPostInThread(authz, channel, thread)
 					? allow("the requester may post in this thread")
-					: deny("the requester may not post in this thread");
+					: denyWrite(authz, "the requester may not post in this thread");
 			}
 
 			return canReadThread(authz, channel, thread)

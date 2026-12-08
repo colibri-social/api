@@ -26,17 +26,23 @@ export type AuthzChange = {
 
 export type AdmissionNeed = "attach";
 
+export type AdmissionRefusal = {
+	reason: string;
+	final: boolean;
+};
+
 export type Admit = (
 	db: Queryable,
 	ref: RecordRef,
 	needs: readonly AdmissionNeed[],
-) => Promise<string | null>;
+) => Promise<AdmissionRefusal | null>;
 
 export type ProjectionDeps = {
 	db: Queryable;
 	tables: Schema;
 	now: () => string;
 	admit?: Admit;
+	admittedBefore?: (ref: RecordRef) => boolean;
 	onSkipped?: (ref: RecordRef, reason: string) => void;
 	onAuthzChanged?: (change: AuthzChange) => void;
 };

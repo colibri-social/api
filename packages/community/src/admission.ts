@@ -7,7 +7,7 @@ export const admitCommunityWrites = (tables: Schema): Admit => {
 	return async (db, ref, needs) => {
 		const community = ref.space.community;
 
-		if (!community) return "the space does not belong to a community";
+		if (!community) return { reason: "the space does not belong to a community", final: false };
 
 		const loader = new CommunityLoader({ db, tables });
 		const authz = await loader.authz(community, ref.author);
@@ -24,6 +24,8 @@ export const admitCommunityWrites = (tables: Schema): Admit => {
 			attaching: needs.includes("attach"),
 		});
 
-		return decision.authorized ? null : decision.reason;
+		if (decision.authorized) return null;
+
+		return { reason: decision.reason, final: decision.final };
 	};
 };

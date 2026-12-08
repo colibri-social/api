@@ -63,6 +63,28 @@ const storedMessages = () => {
 };
 
 const SYNC_OPTIONS = { threadIdleSeconds: 7 * 24 * 60 * 60 };
+const READ_ONLY = "the requester may not post in this channel";
+
+const gatedStore = (gate: { readOnly: boolean }) => {
+	return drizzleSyncStore(
+		database,
+		{
+			...projections,
+			admit: async () => {
+				return gate.readOnly ? { reason: READ_ONLY, final: true } : null;
+			},
+		},
+		SYNC_OPTIONS,
+	);
+};
+
+const refusedRkeys = async () => {
+	return (await database.db.select().from(database.tables.refusedWrites)).map((row) => row.rkey);
+};
+
+const messageRkeys = async () => {
+	return (await storedMessages()).map((row) => row.rkey);
+};
 
 beforeEach(async () => {
 	database = await openTestDatabase();
@@ -198,6 +220,82 @@ describe("replace", () => {
 		expect(messages).toHaveLength(1);
 		expect(messages[0]).toMatchObject({ rkey: "3mry5ybrmxs22", text: "rebuilt" });
 		expect((await store.loadCursor(SPACE, AUTHOR))?.appliedRev).toBe("rev9");
+	});
+});
+
+describe("refusals", () => {
+	it("keeps admitted messages through a resync after the channel turns read-only", async () => {
+		const gate = { readOnly: false };
+		const gated = gatedStore(gate);
+
+		await gated.commit(change([message("3mry5ybrkzc22", "before")]), cursor("rev1"));
+		gate.readOnly = true;
+		await gated.commit(change([message("3mry5ybrlyk22", "after")]), cursor("rev2"));
+
+		await gated.replace(
+			{
+				space: SPACE,
+				author: AUTHOR,
+				puts: [message("3mry5ybrkzc22", "before"), message("3mry5ybrlyk22", "after")],
+			},
+			cursor("rev3"),
+		);
+
+		expect(await messageRkeys()).toEqual(["3mry5ybrkzc22"]);
+		expect(await refusedRkeys()).toEqual(["3mry5ybrlyk22"]);
+	});
+
+	it("keeps a refused message out of a resync after the channel opens again", async () => {
+		const gate = { readOnly: true };
+		const gated = gatedStore(gate);
+
+		await gated.commit(change([message("3mry5ybrkzc22", "locked")]), cursor("rev1"));
+		gate.readOnly = false;
+
+		await gated.replace(
+			{ space: SPACE, author: AUTHOR, puts: [message("3mry5ybrkzc22", "locked")] },
+			cursor("rev2"),
+		);
+
+		expect(await messageRkeys()).toEqual([]);
+	});
+
+	it("forgets a refusal once its record is deleted", async () => {
+		const gated = gatedStore({ readOnly: true });
+
+		await gated.commit(change([message("3mry5ybrkzc22", "locked")]), cursor("rev1"));
+
+		await gated.commit(
+			change([], [{ collection: COLLECTIONS.message, rkey: "3mry5ybrkzc22" }]),
+			cursor("rev2"),
+		);
+
+		expect(await refusedRkeys()).toEqual([]);
+	});
+
+	it("forgets refusals for records a resync no longer finds", async () => {
+		const gated = gatedStore({ readOnly: true });
+
+		await gated.commit(
+			change([message("3mry5ybrkzc22", "gone"), message("3mry5ybrlyk22", "kept")]),
+			cursor("rev1"),
+		);
+
+		await gated.replace(
+			{ space: SPACE, author: AUTHOR, puts: [message("3mry5ybrlyk22", "kept")] },
+			cursor("rev2"),
+		);
+
+		expect(await refusedRkeys()).toEqual(["3mry5ybrlyk22"]);
+	});
+
+	it("forgets a dropped repo's refusals", async () => {
+		const gated = gatedStore({ readOnly: true });
+
+		await gated.commit(change([message("3mry5ybrkzc22", "locked")]), cursor("rev1"));
+		await gated.dropRepo(SPACE, AUTHOR);
+
+		expect(await refusedRkeys()).toEqual([]);
 	});
 });
 

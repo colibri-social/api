@@ -200,6 +200,19 @@ export const records = sqliteTable(
 	],
 );
 
+export const refusedWrites = sqliteTable(
+	"refused_writes",
+	{
+		space: text("space").notNull(),
+		author: text("author").notNull(),
+		collection: text("collection").notNull(),
+		rkey: text("rkey").notNull(),
+		reason: text("reason").notNull(),
+		refusedAt: timestamp("refused_at").notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.space, t.author, t.collection, t.rkey] })],
+);
+
 export const polyfillActors = sqliteTable("polyfill_actors", {
 	did: text("did").primaryKey(),
 	mode: text("mode").notNull().$type<PolyfillHostMode>(),
@@ -1243,6 +1256,7 @@ export const schema = {
 	spaces,
 	spaceRepos,
 	records,
+	refusedWrites,
 	polyfillActors,
 	polyfillRepos,
 	polyfillPdsSupport,
