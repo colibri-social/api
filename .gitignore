@@ -14,3 +14,6 @@ apps/bridge/data/
 *.sqlite-wal
 caddy-sites/
 /alloy/
+result
+.envrc
+.direnv/
