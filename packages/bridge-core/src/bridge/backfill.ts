@@ -3,6 +3,7 @@ import { canImportHistory, type HistoryConnector, type RoomAccess } from "../con
 import type { BackfillProgress } from "../store.js";
 import type { AvatarSync } from "./avatars.js";
 import type { BridgeCore } from "./core.js";
+import { HistoryCap } from "./history-cap.js";
 import { BackfillStopped, HistoryWalker } from "./history-walk.js";
 import type { InboundThreads } from "./inbound-threads.js";
 import type { MessagePreparer } from "./prepare.js";
@@ -49,6 +50,7 @@ export class Backfills {
 	private readonly waiting: { community: string; start: () => void }[] = [];
 	private readonly retries = new Map<string, BackfillRetry>();
 	private readonly walker: HistoryWalker;
+	private readonly cap: HistoryCap;
 
 	constructor(
 		private readonly core: BridgeCore,
@@ -57,6 +59,7 @@ export class Backfills {
 		preparer: MessagePreparer,
 	) {
 		this.walker = new HistoryWalker(core, avatars, threads, preparer);
+		this.cap = new HistoryCap(core);
 	}
 
 	get activeCount(): number {
@@ -228,17 +231,20 @@ export class Backfills {
 
 		if (stored && !this.resumable(key, stored)) return;
 
+		const started = !!stored && stored.from !== stored.until;
+		const since = started ? stored.from : request.since;
+
 		const job: BackfillJob = {
 			connector,
 			parent,
 			key,
-			...(request.since ? { since: request.since } : {}),
+			...(since ? { since } : {}),
 			until: request.requestedAt,
 			progress: stored
 				? { ...withoutFailure(stored), state: "running" }
 				: {
 						state: "running",
-						from: request.since ?? request.requestedAt,
+						from: request.requestedAt,
 						until: request.requestedAt,
 						threadsDone: [],
 						imported: 0,
@@ -251,11 +257,16 @@ export class Backfills {
 
 			if (denied) throw new BackfillDenied(denied);
 
-			if (!stored) {
-				if (!request.since) {
-					job.progress.from = await core.retrying(() =>
-						connector.roomCreatedAt(core.location(parent)),
-					);
+			if (!started) {
+				const capped = await this.cap.since(connector, parent);
+
+				if (capped) {
+					job.since = capped;
+					job.progress.from = capped;
+				} else {
+					job.progress.from =
+						request.since ??
+						(await core.retrying(() => connector.roomCreatedAt(core.location(parent))));
 				}
 
 				await store.putBackfill(key, job.progress);

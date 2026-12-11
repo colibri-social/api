@@ -86,6 +86,12 @@ export type HistoryRequest = RemoteLocation & {
 	after?: string;
 };
 
+export type HistoryCountRequest = RemoteLocation & {
+	since?: string;
+	until: string;
+	limit: number;
+};
+
 export type HistoryThread = RemoteThread & {
 	author: RemoteAuthor;
 	createdAt: string;
@@ -315,7 +321,8 @@ export type BridgeCounterName =
 	| "attachmentsDropped"
 	| "platformRateLimits"
 	| "backfillMessages"
-	| "backfillFailures";
+	| "backfillFailures"
+	| "backfillsCapped";
 
 export type BridgeHistogramName = "refreshDuration";
 
@@ -420,6 +427,8 @@ export interface HistoryConnector extends RelayConnector {
 	listThreads(room: RemoteLocation & { since?: string; until: string }): Promise<HistoryThread[]>;
 	roomCreatedAt(room: RemoteLocation): Promise<string>;
 	historyAccess?(room: RemoteLocation): Promise<RoomAccess | undefined>;
+	remoteMemberCount?(remoteSpace: string): Promise<number | undefined>;
+	countHistory?(request: HistoryCountRequest): Promise<number>;
 	accessFailure?(error: unknown): RoomAccess | undefined;
 }
 

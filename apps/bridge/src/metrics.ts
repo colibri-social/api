@@ -53,6 +53,10 @@ const COUNTERS: Record<BridgeCounterName, { name: string; description: string }>
 		name: "colibri_bridge_backfill_failures",
 		description: "History imports that stopped with an error, by code",
 	},
+	backfillsCapped: {
+		name: "colibri_bridge_backfills_capped",
+		description: "Spaces whose history imports were cut to recent days, by reason",
+	},
 };
 
 const HISTOGRAMS: Record<

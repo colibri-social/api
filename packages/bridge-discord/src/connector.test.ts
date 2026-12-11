@@ -5,6 +5,7 @@ import {
 	DiscordAPIError,
 	PermissionFlagsBits,
 	RESTJSONErrorCodes,
+	SnowflakeUtil,
 } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { DiscordConnector } from "./connector.js";
@@ -21,7 +22,7 @@ const everything = grants(PermissionFlagsBits.ViewChannel, PermissionFlagsBits.R
 
 function connectorFor(...channels: { id: string; permissionsFor?: unknown }[]) {
 	const cache = new Map<string, unknown>();
-	const guild = { channels: { cache }, members: { me: { id: "bot" } } };
+	const guild = { channels: { cache }, members: { me: { id: "bot" } }, memberCount: 1500 };
 
 	for (const channel of channels) {
 		cache.set(channel.id, { permissionsFor: everything, ...channel, guild });
@@ -275,5 +276,63 @@ describe("Discord room access", () => {
 		await expect(connector.historyAccess({ ...room, remoteRoom: text.id })).resolves.toBe(
 			"noAccess",
 		);
+	});
+});
+
+describe("Discord history size", () => {
+	const DAY = 86_400_000;
+
+	const history = (count: number) => {
+		const newest = Date.parse(until) - 1000;
+
+		const messages = Array.from({ length: count }, (_, index) => {
+			const createdTimestamp = newest - index * DAY;
+
+			return {
+				id: SnowflakeUtil.generate({ timestamp: createdTimestamp }).toString(),
+				guildId: room.remoteSpace,
+				system: false,
+				author: { id: "ada" },
+				createdTimestamp,
+			};
+		});
+
+		const fetch = vi.fn(async (options: { before: string; limit: number }) => {
+			const page = messages
+				.filter((message) => BigInt(message.id) < BigInt(options.before))
+				.slice(0, options.limit);
+
+			return new Collection(page.map((message) => [message.id, message]));
+		});
+
+		const channel = { ...voice, messages: { fetch } };
+
+		return { fetch, connector: connectorFor(channel) };
+	};
+
+	it("stops counting once the count passes the limit", async () => {
+		const { fetch, connector } = history(450);
+
+		await expect(connector.countHistory({ ...room, until, limit: 150 })).resolves.toBe(151);
+		expect(fetch).toHaveBeenCalledTimes(2);
+	});
+
+	it("counts only messages after since", async () => {
+		const { connector } = history(450);
+		const since = new Date(Date.parse(until) - 30 * DAY).toISOString();
+
+		await expect(connector.countHistory({ ...room, since, until, limit: 1000 })).resolves.toBe(30);
+	});
+
+	it("counts the whole channel when it is smaller than the limit", async () => {
+		const { connector } = history(250);
+
+		await expect(connector.countHistory({ ...room, until, limit: 1000 })).resolves.toBe(250);
+	});
+
+	it("reads the member count of the server", async () => {
+		const { connector } = history(0);
+
+		await expect(connector.remoteMemberCount(room.remoteSpace)).resolves.toBe(1500);
 	});
 });

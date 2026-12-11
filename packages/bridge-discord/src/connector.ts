@@ -3,6 +3,7 @@ import type {
 	DeletingConnector,
 	EditingConnector,
 	HistoryConnector,
+	HistoryCountRequest,
 	HistoryMessage,
 	HistoryRequest,
 	HistoryThread,
@@ -618,6 +619,38 @@ export class DiscordConnector
 
 			after = last.id;
 		}
+	}
+
+	async countHistory(request: HistoryCountRequest): Promise<number> {
+		const messages = await this.messagesIn(request);
+		const since = request.since ? Date.parse(request.since) : Number.NEGATIVE_INFINITY;
+		let before = SnowflakeUtil.generate({ timestamp: Date.parse(request.until) + 1 }).toString();
+		let count = 0;
+
+		for (;;) {
+			const page = [
+				...(await messages.fetch({ before, limit: HISTORY_PAGE_SIZE, cache: false })).values(),
+			].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? 1 : -1));
+
+			for (const message of page) {
+				if (message.createdTimestamp < since) return count;
+				if (this.relayable(message)) count += 1;
+				if (count > request.limit) return count;
+			}
+
+			const oldest = page.at(-1);
+
+			if (!oldest || page.length < HISTORY_PAGE_SIZE) return count;
+
+			before = oldest.id;
+		}
+	}
+
+	async remoteMemberCount(remoteSpace: string): Promise<number | undefined> {
+		const guild =
+			this.client.guilds.cache.get(remoteSpace) ?? (await this.client.guilds.fetch(remoteSpace));
+
+		return guild.memberCount;
 	}
 
 	async listThreads(

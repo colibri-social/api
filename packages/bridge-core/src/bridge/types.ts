@@ -18,6 +18,12 @@ import type {
 import type { EventStream, EventStreamOptions } from "../events.js";
 import type { BackfillProgress, BridgeStore } from "../store.js";
 
+export type HistoryCapOptions = {
+	days?: number;
+	members?: number;
+	messages?: number;
+};
+
 export type BridgeOptions = {
 	client: ColibriClient;
 	connector: Connector;
@@ -34,6 +40,7 @@ export type BridgeOptions = {
 	backfillReportIntervalMs?: number;
 	backfillQueuedReportIntervalMs?: number;
 	maxConcurrentBackfills?: number;
+	historyCap?: HistoryCapOptions;
 };
 
 export type BridgeHealth = {
