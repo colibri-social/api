@@ -11,6 +11,13 @@ import { sameSpaceRecordPointer, tidTime } from "@colibri-social/space";
 import { and, eq, lt, ne } from "drizzle-orm";
 import { messageAdmissionNeeds } from "../admission-needs.js";
 import type { ProjectionDeps, RecordRef } from "../context.js";
+import {
+	placedBelow,
+	receivedPlacement,
+	recordedPlacement,
+	settleReplies,
+	storedPlacement,
+} from "../placement.js";
 import { communityOf, type Projector } from "../projector.js";
 
 type Attribution = social.colibri.beta.bridge.defs.Attribution;
@@ -171,6 +178,29 @@ const storedMessage = async (deps: ProjectionDeps, ref: RecordRef) => {
 	return row ?? null;
 };
 
+const placementFor = async (
+	deps: ProjectionDeps,
+	ref: RecordRef,
+	value: MessageTimeValue,
+	parent: { did: string; rkey: string } | null,
+): Promise<string> => {
+	const recorded = await recordedPlacement(deps, {
+		space: ref.space.uri,
+		author: ref.author,
+		rkey: ref.rkey,
+	});
+
+	if (recorded) return recorded;
+
+	const received = isBridgeImport(ref, value) ? ref.rkey : receivedPlacement(ref.rkey, ref.rev);
+
+	const above = parent
+		? await storedPlacement(deps, { space: ref.space.uri, author: parent.did, rkey: parent.rkey })
+		: undefined;
+
+	return placedBelow(received, above);
+};
+
 export const message: Projector<social.colibri.beta.message.Main> = {
 	collection: COLLECTIONS.message,
 	writer: "any",
@@ -208,6 +238,11 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 			value.parent,
 		);
 
+		const subject = { space: ref.space.uri, author: ref.author, rkey: ref.rkey };
+		const held = await storedPlacement(deps, subject);
+
+		const placement = held ?? (await placementFor(deps, ref, value, parent));
+
 		const row = {
 			space: ref.space.uri,
 			author: ref.author,
@@ -225,7 +260,7 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 
 		await deps.db
 			.insert(deps.tables.messages)
-			.values(row)
+			.values({ ...row, placement })
 			.onConflictDoUpdate({
 				target: [
 					deps.tables.messages.space,
@@ -234,6 +269,8 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 				],
 				set: row,
 			});
+
+		if (held === undefined) await settleReplies(deps, { ...subject, placement });
 
 		if (ref.space.spaceType !== SPACE_TYPES.channelThread) return;
 

@@ -2,12 +2,13 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import { migrate as migrateLibsql } from "drizzle-orm/libsql/migrator";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "./client.js";
 import { runMigrations } from "./migrate.js";
-import { openTestDatabase, type TestDatabase } from "./testing.js";
+import { openTestDatabase, runRaw, type TestDatabase } from "./testing.js";
 
 type Journal = { entries: { tag: string }[] };
 
@@ -71,16 +72,17 @@ describe(MIGRATION, () => {
 			name: "general",
 		});
 
-		await db.insert(tables.messages).values({
-			space: LEGACY_CHANNEL,
-			author: AUTHOR,
-			rkey: "3lkmessage001",
-			community: COMMUNITY,
-			text: `see ${LEGACY_CHANNEL} and ${EMOJI}`,
-			forward: { source: { uri: LEGACY_SOURCE, space: LEGACY_CHANNEL }, emoji: EMOJI },
-			createdAt: NOW,
-			indexedAt: NOW,
+		const text = `see ${LEGACY_CHANNEL} and ${EMOJI}`;
+
+		const forward = JSON.stringify({
+			source: { uri: LEGACY_SOURCE, space: LEGACY_CHANNEL },
+			emoji: EMOJI,
 		});
+
+		await runRaw(
+			database,
+			sql`insert into messages (space, author, rkey, community, text, forward, created_at, indexed_at) values (${LEGACY_CHANNEL}, ${AUTHOR}, '3lkmessage001', ${COMMUNITY}, ${text}, ${forward}, ${NOW}, ${NOW})`,
+		);
 
 		await runMigrations(database);
 

@@ -84,6 +84,7 @@ const putMessage = async (rkey: string) => {
 		space: SOURCE,
 		author: AUTHOR,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text: "moving along",
 		createdAt: NOW,

@@ -57,7 +57,7 @@ type Cursor = { $type?: "social.colibri.beta.channel.read#cursor";
   "channel":l.RecordKeyString;
 
   /**
-   * Record key of the last message read. Message keys are TIDs, so they order by time.
+   * Placement of the last message read, from the message's placement in its messageView. Placements are TIDs and order the channel.
    */
   "cursor":l.TidString };
 

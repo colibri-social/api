@@ -138,6 +138,7 @@ const putMessageRow = async (rkey: string, text = "hello", attachments?: unknown
 		space: SPACE,
 		author: AUTHOR,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text,
 		createdAt: NOW,
@@ -161,6 +162,7 @@ const putForwardedMessageRow = async (rkey: string, mentioned: string, attachmen
 		space: SPACE,
 		author: AUTHOR,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text: "",
 		createdAt: NOW,
@@ -1237,6 +1239,7 @@ describe("bridge route echoes", () => {
 			space: SPACE,
 			author: COMMUNITY,
 			rkey,
+			placement: rkey,
 			community: COMMUNITY,
 			text: "@",
 			createdAt: NOW,
@@ -1912,6 +1915,7 @@ describe("voice channel pushes", () => {
 			space: VOICE,
 			author: AUTHOR,
 			rkey: edited,
+			placement: edited,
 			community: COMMUNITY,
 			text: "after",
 			createdAt: NOW,
@@ -1970,5 +1974,76 @@ describe("voice channel pushes", () => {
 		);
 
 		await vi.waitFor(() => expect(pushed.notified).toEqual([ELSEWHERE]));
+	});
+});
+
+describe("connectPipeline placement records", () => {
+	const reconnect = (hosted: boolean) => {
+		const writes: { community: string; space: string; collection: string; rkey?: string }[] = [];
+		const checked: string[] = [];
+
+		disconnect();
+
+		disconnect = connectPipeline({
+			ctx: {
+				...ctx,
+				credentials: {
+					has: async (community: string) => {
+						checked.push(community);
+
+						return hosted;
+					},
+				},
+				writer: {
+					put: async (
+						community: string,
+						write: { space: string; collection: string; rkey?: string },
+					) => {
+						writes.push({ community, ...write });
+
+						return { uri: "", rkey: write.rkey ?? "" };
+					},
+				},
+			} as unknown as AppContext,
+		});
+
+		return { writes, checked };
+	};
+
+	it("records the placement of a new message in a Space it hosts", async () => {
+		const { writes } = reconnect(true);
+		const rkey = nextTid();
+
+		await putMessageRow(rkey);
+
+		emit(messageChange(rkey));
+
+		await vi.waitFor(() =>
+			expect(writes).toEqual([
+				expect.objectContaining({
+					community: COMMUNITY,
+					space: SPACE,
+					collection: COLLECTIONS.messagePlacement,
+					rkey,
+					record: {
+						$type: COLLECTIONS.messagePlacement,
+						subject: { did: AUTHOR, rkey },
+					},
+				}),
+			]),
+		);
+	});
+
+	it("writes no placement record for a Space hosted elsewhere", async () => {
+		const { writes, checked } = reconnect(false);
+		const rkey = nextTid();
+
+		await putMessageRow(rkey);
+
+		emit(messageChange(rkey));
+		await vi.waitFor(() => expect(checked).toEqual([COMMUNITY]));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(writes).toEqual([]);
 	});
 });

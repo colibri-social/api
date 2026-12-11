@@ -31,9 +31,11 @@ import {
 	messageRefKey,
 	movedInto,
 	movedOutOf,
+	movedPlacementKey,
+	movedPlacements,
 } from "@colibri-social/projections";
 import { parseSpaceRef, spaceRecordUri } from "@colibri-social/space";
-import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, or, sql } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { linkUrisOf } from "../link-embeds.js";
 import type { ActorViews } from "./actor.js";
@@ -80,8 +82,14 @@ const DEFAULT_EMBED_WAIT_MS = 2_000;
 
 type Placed = { row: MessageRow; key: string };
 
+type MovedIn = { rows: MessageRow[]; placements: Map<string, string> };
+
 const placementRefKey = (row: MessageRow): string => {
-	return `${row.space} ${row.author} ${row.rkey}`;
+	return movedPlacementKey(row.space, row.author, row.rkey);
+};
+
+const byPlacementDesc = (a: Placed, b: Placed): number => {
+	return a.key < b.key ? 1 : a.key > b.key ? -1 : 0;
 };
 
 type RawAttachment = {
@@ -499,19 +507,23 @@ export class ChannelViews {
 		limit: number,
 		hydration: HydrateOptions,
 	): Promise<{ messages: MessageView[]; cursor?: string; forwardCursor?: string }> {
+		const sources =
+			hydration.policy?.sources ?? (await this.labelSources(parseSpaceRef(space).authority));
+
+		const placement = await this.placementOf(space, around, sources);
 		const newerLimit = Math.floor(limit / 2);
 
 		const [older, newer] = await Promise.all([
 			this.page(
 				space,
 				viewer,
-				{ limit: limit - newerLimit, cursor: around, inclusive: true },
+				{ limit: limit - newerLimit, cursor: placement, inclusive: true },
 				hydration,
 			),
 			this.page(
 				space,
 				viewer,
-				{ limit: Math.max(newerLimit, 1), cursor: around, reverse: true },
+				{ limit: Math.max(newerLimit, 1), cursor: placement, reverse: true },
 				hydration,
 			),
 		]);
@@ -519,7 +531,7 @@ export class ChannelViews {
 		const newerMessages = newerLimit > 0 ? newer.messages : [];
 
 		const forwardCursor =
-			newerLimit > 0 ? newer.cursor : newer.messages.length > 0 ? around : undefined;
+			newerLimit > 0 ? newer.cursor : newer.messages.length > 0 ? placement : undefined;
 
 		return {
 			messages: [...[...newerMessages].reverse(), ...older.messages],
@@ -542,20 +554,20 @@ export class ChannelViews {
 			hydration.policy?.sources ?? (await this.labelSources(parseSpaceRef(space).authority));
 
 		const table = this.ctx.database.tables.messages;
-		const order = reverse ? asc(table.rkey) : desc(table.rkey);
+		const order = reverse ? asc(table.placement) : desc(table.placement);
 		const from = options.cursor;
 		const after = inclusive ? gte : gt;
 		const before = inclusive ? lte : lt;
 
 		const boundary = from
 			? reverse
-				? after(table.rkey, from)
-				: before(table.rkey, from)
+				? after(table.placement, from)
+				: before(table.placement, from)
 			: undefined;
 
 		const [gone, arrived, native] = await Promise.all([
 			movedOutOf(this.ctx.database, space, sources),
-			movedInto(this.ctx.database, space, sources),
+			this.movedIn(space, sources),
 			this.ctx.database.db
 				.select()
 				.from(table)
@@ -566,10 +578,10 @@ export class ChannelViews {
 
 		const placed: Placed[] = native
 			.filter((row) => !gone.has(messageRefKey(row.author, row.rkey)))
-			.map((row) => ({ row, key: row.rkey }));
+			.map((row) => ({ row, key: row.placement }));
 
-		for (const row of await this.fetchMoved(arrived)) {
-			placed.push({ row, key: row.rkey });
+		for (const row of arrived.rows) {
+			placed.push({ row, key: arrived.placements.get(placementRefKey(row)) ?? row.placement });
 		}
 
 		const beyondCursor = (key: string): boolean => {
@@ -581,11 +593,11 @@ export class ChannelViews {
 
 		const ordered = placed
 			.filter((entry) => beyondCursor(entry.key))
-			.sort((a, b) => (reverse ? a.key.localeCompare(b.key) : b.key.localeCompare(a.key)));
+			.sort((a, b) => (reverse ? byPlacementDesc(b, a) : byPlacementDesc(a, b)));
 
 		const page = ordered.slice(0, limit);
 		const more = ordered.length > limit || native.length > limit;
-		const cursor = more ? (page.at(-1)?.key ?? native.at(-1)?.rkey) : undefined;
+		const cursor = more ? (page.at(-1)?.key ?? native.at(-1)?.placement) : undefined;
 
 		const views = await this.hydrateAcrossSpaces(
 			viewer,
@@ -599,7 +611,7 @@ export class ChannelViews {
 		for (const entry of page) {
 			const view = views.get(placementRefKey(entry.row));
 
-			if (view) messages.push(view);
+			if (view) messages.push({ ...view, placement: asTid(entry.key) });
 		}
 
 		return { messages, cursor };
@@ -675,8 +687,12 @@ export class ChannelViews {
 
 		const [gone, arrived] = await Promise.all([
 			movedOutOf(this.ctx.database, space, sources),
-			movedInto(this.ctx.database, space, sources),
+			this.movedIn(space, sources),
 		]);
+
+		const keyOf = (row: MessageRow): string => {
+			return arrived.placements.get(placementRefKey(row)) ?? row.placement;
+		};
 
 		const visible = async (rows: readonly MessageRow[]): Promise<MessageRow[]> => {
 			const bySpace = new Map<string, MessageRow[]>();
@@ -696,10 +712,12 @@ export class ChannelViews {
 				}
 			}
 
-			return out.sort((a, b) => b.rkey.localeCompare(a.rkey));
+			return out.sort((a, b) =>
+				byPlacementDesc({ row: a, key: keyOf(a) }, { row: b, key: keyOf(b) }),
+			);
 		};
 
-		const moved = (await visible(await this.fetchMoved(arrived)))[0];
+		const moved = (await visible(arrived.rows))[0];
 		const table = this.ctx.database.tables.messages;
 		let before: string | undefined;
 
@@ -708,24 +726,67 @@ export class ChannelViews {
 				.select()
 				.from(table)
 				.where(
-					before ? and(eq(table.space, space), lt(table.rkey, before)) : eq(table.space, space),
+					before
+						? and(eq(table.space, space), lt(table.placement, before))
+						: eq(table.space, space),
 				)
-				.orderBy(desc(table.rkey))
+				.orderBy(desc(table.placement))
 				.limit(SUMMARY_SCAN_BATCH);
 
 			const native = (
 				await visible(batch.filter((row) => !gone.has(messageRefKey(row.author, row.rkey))))
 			)[0];
 
-			if (native) return moved && moved.rkey > native.rkey ? moved : native;
+			if (native) return moved && keyOf(moved) > native.placement ? moved : native;
 
 			const last = batch.at(-1);
 
 			if (batch.length < SUMMARY_SCAN_BATCH || !last) return moved;
-			if (moved && moved.rkey > last.rkey) return moved;
+			if (moved && keyOf(moved) > last.placement) return moved;
 
-			before = last.rkey;
+			before = last.placement;
 		}
+	}
+
+	private async movedIn(space: string, sources: readonly string[]): Promise<MovedIn> {
+		const moved = await movedInto(this.ctx.database, space, sources);
+		const rows = await this.fetchMoved(moved);
+		const byKey = new Map(rows.map((row) => [placementRefKey(row), row]));
+
+		const placements = movedPlacements(
+			moved.flatMap((entry) => {
+				const row = byKey.get(movedPlacementKey(entry.source, entry.author, entry.rkey));
+
+				return row ? [{ ...entry, placement: row.placement }] : [];
+			}),
+		);
+
+		return { rows, placements };
+	}
+
+	private async placementOf(
+		space: string,
+		key: string,
+		sources: readonly string[],
+	): Promise<string> {
+		const table = this.ctx.database.tables.messages;
+
+		const [native, gone, arrived] = await Promise.all([
+			this.ctx.database.db
+				.select({ author: table.author, placement: table.placement })
+				.from(table)
+				.where(and(eq(table.space, space), eq(table.rkey, key))),
+			movedOutOf(this.ctx.database, space, sources),
+			this.movedIn(space, sources),
+		]);
+
+		const here = native.find((row) => !gone.has(messageRefKey(row.author, key)));
+
+		if (here) return here.placement;
+
+		const moved = arrived.rows.find((row) => row.rkey === key);
+
+		return moved ? (arrived.placements.get(placementRefKey(moved)) ?? moved.placement) : key;
 	}
 
 	private async fetchMoved(moved: readonly MovedMessage[]): Promise<MessageRow[]> {
@@ -795,7 +856,52 @@ export class ChannelViews {
 
 		const [view] = await this.hydrate(space, viewer, [row], readingSpace, options);
 
-		return view ?? null;
+		if (!view || readingSpace === space) return view ?? null;
+
+		const sources =
+			options.policy?.sources ?? (await this.labelSources(parseSpaceRef(readingSpace).authority));
+
+		const { placements } = await this.movedIn(readingSpace, sources);
+		const placement = placements.get(placementRefKey(row));
+
+		return placement ? { ...view, placement: asTid(placement) } : view;
+	}
+
+	private async movedParents(
+		space: string,
+		keys: readonly MessageKey[],
+		sources: readonly string[],
+	): Promise<{ rows: Map<string, MessageRow>; hidden: Set<string> }> {
+		const rows = new Map<string, MessageRow>();
+		const hidden = new Set<string>();
+
+		if (keys.length === 0) return { rows, hidden };
+
+		const wanted = new Set(keys.map((key) => messageRefKey(key.author, key.rkey)));
+
+		const moved = (await movedInto(this.ctx.database, space, sources)).filter((entry) =>
+			wanted.has(messageRefKey(entry.author, entry.rkey)),
+		);
+
+		for (const row of await this.fetchMoved(moved)) {
+			rows.set(messageRefKey(row.author, row.rkey), row);
+		}
+
+		const bySpace = new Map<string, MessageRow[]>();
+
+		for (const row of rows.values()) {
+			bySpace.set(row.space, [...(bySpace.get(row.space) ?? []), row]);
+		}
+
+		for (const [source, group] of bySpace) {
+			for (const key of hiddenFrom(
+				await messageLabels(this.ctx.database, source, sources, group),
+			)) {
+				hidden.add(key);
+			}
+		}
+
+		return { rows, hidden };
 	}
 
 	private async spaceNames(spaces: string[]): Promise<Map<string, string>> {
@@ -848,6 +954,14 @@ export class ChannelViews {
 		}
 
 		const parents = await this.fetchMessagesByKey(space, parentKeys);
+
+		const movedParents = await this.movedParents(
+			space,
+			parentKeys.filter((key) => !parents.has(messageRefKey(key.author, key.rkey))),
+			sources,
+		);
+
+		for (const [key, row] of movedParents.rows) parents.set(key, row);
 
 		const all = [...page, ...parents.values()];
 		const authors = [...new Set(all.map((row) => row.author))];
@@ -923,7 +1037,10 @@ export class ChannelViews {
 		};
 
 		const withheld = (row: MessageRow): boolean => {
-			if (!hidden.has(messageRefKey(row.author, row.rkey))) return false;
+			const key = messageRefKey(row.author, row.rkey);
+			const labelled = row.space === space ? hidden.has(key) : movedParents.hidden.has(key);
+
+			if (!labelled) return false;
 			if (seesHidden) return false;
 
 			return row.author !== viewer;
@@ -985,9 +1102,10 @@ export class ChannelViews {
 				: undefined;
 
 			return {
-				uri: asAtUri(spaceRecordUri(space, row.author, COLLECTIONS.message, row.rkey)),
+				uri: asAtUri(spaceRecordUri(row.space, row.author, COLLECTIONS.message, row.rkey)),
 				rkey: asRecordKey(row.rkey),
-				channel: asSpaceRef(space),
+				placement: asTid(row.placement),
+				channel: asSpaceRef(row.space),
 				author: this.actors.resolveMessageAuthor(
 					row,
 					profiles.get(row.author),
@@ -1080,31 +1198,67 @@ export class ChannelViews {
 		sources: readonly string[],
 		cursor?: string,
 	): Promise<boolean> {
+		if (await this.hasUnreadMovedIn(space, did, sources, cursor)) return true;
+
 		const table = this.ctx.database.tables.messages;
+		const gone = await movedOutOf(this.ctx.database, space, sources);
 		const batch = 100;
 		let after = cursor;
 
 		for (;;) {
 			const rows = await this.ctx.database.db
-				.select({ author: table.author, rkey: table.rkey })
+				.select({ author: table.author, rkey: table.rkey, placement: table.placement })
 				.from(table)
 				.where(
 					after
-						? and(eq(table.space, space), ne(table.author, did), gt(table.rkey, after))
+						? and(eq(table.space, space), ne(table.author, did), gt(table.placement, after))
 						: and(eq(table.space, space), ne(table.author, did)),
 				)
-				.orderBy(asc(table.rkey))
+				.orderBy(asc(table.placement))
 				.limit(batch);
 
 			if (rows.length === 0) return false;
 
 			const hidden = hiddenFrom(await messageLabels(this.ctx.database, space, sources, rows));
 
-			if (rows.some((row) => !hidden.has(messageRefKey(row.author, row.rkey)))) return true;
+			const unread = rows.some((row) => {
+				const key = messageRefKey(row.author, row.rkey);
+
+				return !hidden.has(key) && !gone.has(key);
+			});
+
+			if (unread) return true;
 			if (rows.length < batch) return false;
 
-			after = rows.at(-1)?.rkey;
+			after = rows.at(-1)?.placement;
 		}
+	}
+
+	private async hasUnreadMovedIn(
+		space: string,
+		did: string,
+		sources: readonly string[],
+		cursor: string | undefined,
+	): Promise<boolean> {
+		const arrived = await this.movedIn(space, sources);
+
+		const fresh = arrived.rows.filter((row) => {
+			const placement = arrived.placements.get(placementRefKey(row)) ?? row.placement;
+
+			return row.author !== did && (cursor === undefined || placement > cursor);
+		});
+
+		const bySpace = new Map<string, MessageRow[]>();
+
+		for (const row of fresh) bySpace.set(row.space, [...(bySpace.get(row.space) ?? []), row]);
+
+		for (const [source, group] of bySpace) {
+			const hidden = hiddenFrom(await messageLabels(this.ctx.database, source, sources, group));
+
+			if (group.some((row) => !hidden.has(messageRefKey(row.author, row.rkey)))) return true;
+		}
+
+		return false;
 	}
 
 	async countUnreadMentions(
@@ -1124,7 +1278,7 @@ export class ChannelViews {
 							eq(table.space, space),
 							eq(table.recipient, did),
 							inArray(table.kind, ["mention", "reply"]),
-							gt(table.messageRkey, cursor),
+							gt(sql`coalesce(${table.messagePlacement}, ${table.messageRkey})`, cursor),
 						)
 					: and(
 							eq(table.space, space),

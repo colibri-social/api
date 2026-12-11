@@ -144,6 +144,7 @@ const seed = async (community: string) => {
 		space: channel,
 		author: MEMBER,
 		rkey: "3lkmessage001",
+		placement: "3lkmessage001",
 		community,
 		text: "hello",
 		createdAt: NOW,

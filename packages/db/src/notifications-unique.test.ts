@@ -2,12 +2,13 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { sql } from "drizzle-orm";
 import { migrate as migrateLibsql } from "drizzle-orm/libsql/migrator";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "./client.js";
 import { runMigrations } from "./migrate.js";
-import { openTestDatabase, type TestDatabase } from "./testing.js";
+import { openTestDatabase, runRaw, type TestDatabase } from "./testing.js";
 
 type Journal = { entries: { tag: string }[] };
 
@@ -73,14 +74,17 @@ describe(MIGRATION, () => {
 	it("keeps the earliest notification per message and refuses new duplicates", async () => {
 		const { db, tables } = database;
 
-		await db
-			.insert(tables.notifications)
-			.values([
-				notification("b", "2026-11-27T12:00:02.000Z"),
-				notification("a", "2026-11-27T12:00:01.000Z"),
-				notification("c", "2026-11-27T12:00:01.000Z"),
-				notification("d", "2026-11-27T12:00:03.000Z", "3lkmessage002"),
-			]);
+		for (const row of [
+			notification("b", "2026-11-27T12:00:02.000Z"),
+			notification("a", "2026-11-27T12:00:01.000Z"),
+			notification("c", "2026-11-27T12:00:01.000Z"),
+			notification("d", "2026-11-27T12:00:03.000Z", "3lkmessage002"),
+		]) {
+			await runRaw(
+				database,
+				sql`insert into notifications (id, recipient, kind, community, space, author, message_author, message_rkey, indexed_at) values (${row.id}, ${row.recipient}, ${row.kind}, ${row.community}, ${row.space}, ${row.author}, ${row.messageAuthor}, ${row.messageRkey}, ${row.indexedAt})`,
+			);
+		}
 
 		await runMigrations(database);
 

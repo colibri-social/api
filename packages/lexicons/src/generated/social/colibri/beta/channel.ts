@@ -10,6 +10,7 @@ export * as listMessages from "./channel/listMessages.js";
 export * as listReactions from "./channel/listReactions.js";
 export * as listSummaries from "./channel/listSummaries.js";
 export * as listUnreadStatus from "./channel/listUnreadStatus.js";
+export * as placement from "./channel/placement.js";
 export * as putReadCursors from "./channel/putReadCursors.js";
 export * as read from "./channel/read.js";
 export * as reorder from "./channel/reorder.js";

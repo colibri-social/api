@@ -2,17 +2,15 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type SQL, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 import { migrate as migrateLibsql } from "drizzle-orm/libsql/migrator";
 import { migrate as migratePg } from "drizzle-orm/node-postgres/migrator";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "./client.js";
 import { runMigrations } from "./migrate.js";
-import { openTestDatabase, type TestDatabase } from "./testing.js";
+import { openTestDatabase, runRaw, type TestDatabase } from "./testing.js";
 
 type Journal = { entries: { tag: string }[] };
-type RawExecutor = { execute: (query: SQL) => Promise<unknown> };
-type RawRunner = { run: (query: SQL) => Promise<unknown> };
 
 const MIGRATION = "0043_prune_orphan_notifications";
 const COMMUNITY = "did:plc:communityxxxxxxxxxxxxxxxxxxx";
@@ -51,25 +49,17 @@ const migrateBefore = async (target: Database): Promise<void> => {
 };
 
 const insertMessage = (space: string, rkey: string) => {
-	return database.db.insert(database.tables.messages).values({
-		space,
-		author: AUTHOR,
-		rkey,
-		community: COMMUNITY,
-		text: "hi",
-		createdAt: NOW,
-		indexedAt: NOW,
-	});
+	return runRaw(
+		database,
+		sql`insert into messages (space, author, rkey, community, text, created_at, indexed_at) values (${space}, ${AUTHOR}, ${rkey}, ${COMMUNITY}, 'hi', ${NOW}, ${NOW})`,
+	);
 };
 
 const insertNotification = (id: string, space: string, messageAuthor: string, rkey: string) => {
-	const statement = sql`insert into notifications (id, recipient, kind, community, space, author, message_author, message_rkey, indexed_at) values (${id}, ${RECIPIENT}, 'mention', ${COMMUNITY}, ${space}, ${messageAuthor}, ${messageAuthor}, ${rkey}, ${NOW})`;
-
-	if (database.dialect === "postgres") {
-		return (database.primary as unknown as RawExecutor).execute(statement);
-	}
-
-	return (database.primary as unknown as RawRunner).run(statement);
+	return runRaw(
+		database,
+		sql`insert into notifications (id, recipient, kind, community, space, author, message_author, message_rkey, indexed_at) values (${id}, ${RECIPIENT}, 'mention', ${COMMUNITY}, ${space}, ${messageAuthor}, ${messageAuthor}, ${rkey}, ${NOW})`,
+	);
 };
 
 const notificationIds = async () => {

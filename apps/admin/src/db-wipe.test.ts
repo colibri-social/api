@@ -41,6 +41,7 @@ const fill = async (state: "maintenance" | "active") => {
 			space: "at://did:plc:space/social.colibri.beta.channel.text/a",
 			author: "did:plc:author",
 			rkey: `3lk${String(index).padStart(10, "0")}`,
+			placement: `3lk${String(index).padStart(10, "0")}`,
 			community: "did:plc:space",
 			text: `message ${index}`,
 			createdAt: AT,

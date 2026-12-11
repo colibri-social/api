@@ -39,6 +39,7 @@ export const COLLECTIONS = {
 	category: "social.colibri.beta.category",
 	channel: "social.colibri.beta.channel",
 	channelRead: "social.colibri.beta.channel.read",
+	messagePlacement: "social.colibri.beta.channel.placement",
 	clientPreferences: "social.colibri.beta.actor.clientPreferences",
 	community: "social.colibri.beta.community",
 	communityHost: "social.colibri.beta.community.host",

@@ -80,6 +80,7 @@ const putLinkMessage = async () => {
 		space: SPACE,
 		author: AUTHOR,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text: URI,
 		facets: [

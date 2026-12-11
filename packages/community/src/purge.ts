@@ -75,6 +75,7 @@ export const purgeCommunity = async (
 			{ table: tables.reactions, column: tables.reactions.space },
 			{ table: tables.threadFollows, column: tables.threadFollows.space },
 			{ table: tables.labels, column: tables.labels.space },
+			{ table: tables.messagePlacements, column: tables.messagePlacements.space },
 			{ table: tables.records, column: tables.records.space },
 			{ table: tables.spaceRepos, column: tables.spaceRepos.space },
 			{ table: tables.spaceCredentials, column: tables.spaceCredentials.space },

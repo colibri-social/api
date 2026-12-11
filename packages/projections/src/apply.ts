@@ -7,6 +7,7 @@ import * as bridge from "./mappers/bridge.js";
 import * as channel from "./mappers/channel.js";
 import * as community from "./mappers/community.js";
 import * as personal from "./mappers/personal.js";
+import * as placement from "./mappers/placement.js";
 import * as thread from "./mappers/thread.js";
 import { type ErasedProjector, erase, refusalFor } from "./projector.js";
 
@@ -21,6 +22,7 @@ const ALL: ErasedProjector[] = [
 	erase(channel.message),
 	erase(channel.reaction),
 	erase(channel.label),
+	erase(placement.placement),
 	erase(thread.thread),
 	erase(bridge.registration),
 	erase(thread.threadFollow),

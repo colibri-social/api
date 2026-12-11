@@ -145,6 +145,7 @@ const putMovedMessage = async (
 		space: SPACE,
 		author: AUTHOR,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text: "with a picture",
 		createdAt: NOW,

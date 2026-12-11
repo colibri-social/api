@@ -44,6 +44,7 @@ const putMessage = async (rkey: string) => {
 		space: SPACE,
 		author: AUTHOR,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text: "the message it started from",
 		createdAt: NOW,
@@ -314,10 +315,13 @@ describe("ThreadViews members", () => {
 	};
 
 	const postInThread = async (author: string, facets: unknown[] = []) => {
+		const rkey = nextTid();
+
 		await database.db.insert(database.tables.messages).values({
 			space: THREAD,
 			author,
-			rkey: nextTid(),
+			rkey,
+			placement: rkey,
 			community: COMMUNITY,
 			text: "in the thread",
 			facets,
@@ -439,6 +443,7 @@ describe("ThreadViews last message", () => {
 			space: THREAD,
 			author: AUTHOR,
 			rkey,
+			placement: rkey,
 			community: COMMUNITY,
 			text: "in the thread",
 			createdAt: NOW,

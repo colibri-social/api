@@ -21,7 +21,7 @@ export const $output = /*#__PURE__*/ l.jsonPayload({"cursor":/*#__PURE__*/ l.opt
 export type $Output<B = l.BinaryData> = l.InferPayload<typeof $output, B>;
 export type $OutputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $output, B>;
 
-/** Lists messages in a channel or in a thread, newest first by default. Messages from the repo-backed channel this one was migrated from are included and marked legacy. Messages moved in from another space are included in their move order, and messages moved out are absent. */
+/** Lists messages in a channel or in a thread, newest first by default. Messages read in placement order. Messages from the repo-backed channel this one was migrated from are included and marked legacy. Messages moved in from another space are included at the move, and messages moved out are absent. */
 const main = /*#__PURE__*/ l.query($nsid, $params, $output, ["AuthRequired","Forbidden","ChannelNotFound"]);
 
 export { main };

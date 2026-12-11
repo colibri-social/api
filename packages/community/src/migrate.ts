@@ -300,6 +300,7 @@ export type LegacyMessageRow = {
 	space: string;
 	author: string;
 	rkey: string;
+	placement: string;
 	community: string;
 	text: string;
 	facets: unknown[] | null;
@@ -354,6 +355,7 @@ export const legacyMessageRows = (
 			space,
 			author,
 			rkey,
+			placement: rkey,
 			community: spaceAuthority,
 			text: record.value.text as string,
 			facets: rewriteLegacyFacets(record.value.facets, community, channelSpaces),

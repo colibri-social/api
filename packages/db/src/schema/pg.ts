@@ -128,6 +128,8 @@ export type ClientPreferences = {
 	messagePreviews?: boolean;
 	linkEmbedsByDefault?: boolean;
 	reduceMotion?: string;
+	timeFormat?: string;
+	dateFormat?: string;
 	gifLoopLimit?: number;
 	autoplayGifs?: boolean;
 	soundVolume?: number;
@@ -414,6 +416,7 @@ export const messages = pgTable(
 		space: text("space").notNull(),
 		author: text("author").notNull(),
 		rkey: text("rkey").notNull(),
+		placement: text("placement").notNull(),
 		community: text("community").notNull(),
 		text: text("text").notNull(),
 		facets: json<unknown[]>("facets"),
@@ -432,8 +435,23 @@ export const messages = pgTable(
 	(t) => [
 		primaryKey({ columns: [t.space, t.author, t.rkey] }),
 		index("messages_channel_page_idx").on(t.space, t.rkey),
+		index("messages_placement_idx").on(t.space, t.placement),
 		index("messages_parent_idx").on(t.space, t.parentAuthor, t.parentRkey),
 		index("messages_author_rkey_idx").on(t.author, t.rkey),
+	],
+);
+
+export const messagePlacements = pgTable(
+	"message_placements",
+	{
+		space: text("space").notNull(),
+		placement: text("placement").notNull(),
+		subjectAuthor: text("subject_author").notNull(),
+		subjectRkey: text("subject_rkey").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.space, t.placement] }),
+		index("message_placements_subject_idx").on(t.space, t.subjectAuthor, t.subjectRkey),
 	],
 );
 
@@ -731,6 +749,7 @@ export const notifications = pgTable(
 		author: text("author").notNull(),
 		messageAuthor: text("message_author").notNull(),
 		messageRkey: text("message_rkey").notNull(),
+		messagePlacement: text("message_placement"),
 		mentionRole: text("mention_role"),
 		originAppview: text("origin_appview"),
 		view: json<Record<string, unknown>>("view"),
@@ -1279,6 +1298,7 @@ export const schema = {
 	roles,
 	members,
 	messages,
+	messagePlacements,
 	reactions,
 	labels,
 	moderationLog,

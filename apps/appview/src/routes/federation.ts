@@ -189,6 +189,7 @@ export const handleDeliverNotification = async (
 		author: notification.author.did,
 		messageAuthor,
 		messageRkey,
+		messagePlacement: notification.message?.placement ?? messageRkey,
 		mentionRole: notification.mentionRole ?? null,
 		originAppview: peer,
 		view: notification as unknown as Record<string, unknown>,

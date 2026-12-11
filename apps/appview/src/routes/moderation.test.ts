@@ -389,6 +389,7 @@ describe("hiding messages on ban", () => {
 			space,
 			author: MEMBER,
 			rkey,
+			placement: rkey,
 			community: COMMUNITY,
 			text: rkey,
 			createdAt: NOW.toISOString(),

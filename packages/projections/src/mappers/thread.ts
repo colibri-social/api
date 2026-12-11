@@ -21,7 +21,7 @@ export const thread: Projector<social.colibri.beta.thread.Main> = {
 			.select({ createdAt: deps.tables.messages.createdAt })
 			.from(deps.tables.messages)
 			.where(eq(deps.tables.messages.space, ref.space.uri))
-			.orderBy(desc(deps.tables.messages.rkey))
+			.orderBy(desc(deps.tables.messages.placement))
 			.limit(1);
 
 		const latestActivity = [existing?.lastActivityAt, latest?.createdAt, value.createdAt]

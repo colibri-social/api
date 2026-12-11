@@ -61,6 +61,7 @@ const addMessage = (
 		space: options.space ?? GENERAL,
 		author: options.author ?? MEMBER,
 		rkey,
+		placement: rkey,
 		community: options.community ?? COMMUNITY,
 		text: rkey,
 		createdAt,

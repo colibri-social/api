@@ -145,7 +145,7 @@ export class ThreadViews {
 			.select({ author: table.author })
 			.from(table)
 			.where(eq(table.space, space))
-			.orderBy(desc(table.rkey))
+			.orderBy(desc(table.placement))
 			.limit(PARTICIPANT_SCAN);
 
 		const seen: string[] = [];
@@ -311,7 +311,7 @@ export class ThreadViews {
 				.select({ author: messageTable.author, facets: messageTable.facets })
 				.from(messageTable)
 				.where(eq(messageTable.space, row.space))
-				.orderBy(desc(messageTable.rkey)),
+				.orderBy(desc(messageTable.placement)),
 			movedInto(this.ctx.database, row.space, sources),
 			this.ctx.database.db
 				.select({ did: followTable.did })

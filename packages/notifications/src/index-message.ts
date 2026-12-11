@@ -16,6 +16,7 @@ export type IndexMessageInput = {
 	community: string;
 	author: string;
 	rkey: string;
+	placement?: string;
 	facets: unknown[] | null;
 	parentAuthor: string | null;
 	parentRkey: string | null;
@@ -485,6 +486,7 @@ export const indexMessage = async (
 		author: message.author,
 		messageAuthor: message.author,
 		messageRkey: message.rkey,
+		messagePlacement: message.placement ?? message.rkey,
 		mentionRole: recipient.mentionRole,
 		originAppview: null,
 		view: null,

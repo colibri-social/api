@@ -24,3 +24,13 @@ export const tidTime = (value: string): number | null => {
 export const firstTidAt = (millis: number): string => {
 	return TID.fromTime(millis * 1000, 0).toString();
 };
+
+export const tidPlus = (value: string, micros: number): string => {
+	const tid = TID.fromStr(value);
+
+	return TID.fromTime(tid.timestamp() + micros, tid.clockid()).toString();
+};
+
+export const tidWithTimeOf = (time: string, clock: string): string => {
+	return TID.fromTime(TID.fromStr(time).timestamp(), TID.fromStr(clock).clockid()).toString();
+};

@@ -56,7 +56,8 @@
 						"social.colibri.beta.channel",
 						"social.colibri.beta.message",
 						"social.colibri.beta.reaction",
-						"social.colibri.beta.label"
+						"social.colibri.beta.label",
+						"social.colibri.beta.channel.placement"
 					],
 					"action": ["read", "create", "update", "delete"],
 					"manage": ["create", "update", "delete"]
@@ -70,7 +71,8 @@
 						"social.colibri.beta.channel",
 						"social.colibri.beta.message",
 						"social.colibri.beta.reaction",
-						"social.colibri.beta.label"
+						"social.colibri.beta.label",
+						"social.colibri.beta.channel.placement"
 					],
 					"action": ["read", "create", "update", "delete"],
 					"manage": ["create", "update", "delete"]
@@ -84,7 +86,8 @@
 						"social.colibri.beta.thread",
 						"social.colibri.beta.message",
 						"social.colibri.beta.reaction",
-						"social.colibri.beta.label"
+						"social.colibri.beta.label",
+						"social.colibri.beta.channel.placement"
 					],
 					"action": ["read", "create", "update", "delete"],
 					"manage": ["create", "update", "delete"]

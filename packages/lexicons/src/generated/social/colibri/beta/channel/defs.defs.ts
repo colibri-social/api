@@ -30,6 +30,11 @@ type MessageView = { $type?: "social.colibri.beta.channel.defs#messageView";
   "rkey":l.RecordKeyString;
 
   /**
+   * Where the message sits in the channel it is read in. Messages read in placement order, and read cursors and listMessages cursors are placements. A message moved in from another space sits at the move.
+   */
+  "placement"?:l.TidString;
+
+  /**
    * The channel space the message lives in.
    */
   "channel":l.SpaceRefString;
@@ -102,7 +107,7 @@ type MessageView = { $type?: "social.colibri.beta.channel.defs#messageView";
 export type { MessageView };
 
 /** A message as the AppView serves it, with its author, reactions and labels resolved. */
-const messageView = /*#__PURE__*/ l.typedObject<MessageView>($nsid, "messageView", /*#__PURE__*/ l.object({"uri":/*#__PURE__*/ l.string({"format":"at-uri"}),"rkey":/*#__PURE__*/ l.string({"format":"record-key"}),"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"author":/*#__PURE__*/ l.ref<ActorDefs.ProfileView>((() => ActorDefs.profileView) as any),"text":/*#__PURE__*/ l.string(),"facets":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<RichtextFacet.Main>((() => RichtextFacet.main) as any), )),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"updatedAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"parent":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.typedUnion([/*#__PURE__*/ l.typedRef<MessageView>((() => messageView) as any),/*#__PURE__*/ l.typedRef<DeletedMessageView>((() => deletedMessageView) as any)], false)),"attachments":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<AttachmentView>((() => attachmentView) as any), ),"reactions":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<ReactionView>((() => reactionView) as any), ),"labels":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<CommunityDefs.LabelView>((() => CommunityDefs.labelView) as any), ),"forward":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<ForwardView>((() => forwardView) as any)),"suppressedEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"uri"}), )),"embeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<EmbedDefs.LinkEmbed>((() => EmbedDefs.linkEmbed) as any), )),"legacy":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean())}));
+const messageView = /*#__PURE__*/ l.typedObject<MessageView>($nsid, "messageView", /*#__PURE__*/ l.object({"uri":/*#__PURE__*/ l.string({"format":"at-uri"}),"rkey":/*#__PURE__*/ l.string({"format":"record-key"}),"placement":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"tid"})),"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"author":/*#__PURE__*/ l.ref<ActorDefs.ProfileView>((() => ActorDefs.profileView) as any),"text":/*#__PURE__*/ l.string(),"facets":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<RichtextFacet.Main>((() => RichtextFacet.main) as any), )),"createdAt":/*#__PURE__*/ l.string({"format":"datetime"}),"updatedAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"parent":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.typedUnion([/*#__PURE__*/ l.typedRef<MessageView>((() => messageView) as any),/*#__PURE__*/ l.typedRef<DeletedMessageView>((() => deletedMessageView) as any)], false)),"attachments":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<AttachmentView>((() => attachmentView) as any), ),"reactions":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<ReactionView>((() => reactionView) as any), ),"labels":/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<CommunityDefs.LabelView>((() => CommunityDefs.labelView) as any), ),"forward":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<ForwardView>((() => forwardView) as any)),"suppressedEmbeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"uri"}), )),"embeds":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<EmbedDefs.LinkEmbed>((() => EmbedDefs.linkEmbed) as any), )),"legacy":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean())}));
 
 export { messageView };
 

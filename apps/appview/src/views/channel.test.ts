@@ -9,7 +9,7 @@ import {
 	social,
 	threadSpace,
 } from "@colibri-social/lexicons";
-import { nextTid } from "@colibri-social/space";
+import { nextTid, tidPlus } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AppContext } from "../context.js";
@@ -118,6 +118,7 @@ const putMessage = async (
 		space: SPACE,
 		author: AUTHOR_A,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text: "hello",
 		createdAt: NOW,
@@ -1465,6 +1466,65 @@ describe("ChannelViews.unreadStatus", () => {
 
 		expect(status[0]).toMatchObject({ unreadMentions: 1 });
 	});
+
+	it("counts a message whose key is below the cursor but whose placement is above it", async () => {
+		const read = nextTid();
+		const late = nextTid();
+		const skewed = tidPlus(read, -1);
+
+		await putMessage(read);
+		await putMessage(skewed, { placement: late });
+
+		await database.db.insert(database.tables.readCursors).values({
+			did: AUTHOR_B,
+			community: COMMUNITY,
+			channel: CHANNEL_SKEY,
+			cursor: read,
+		});
+
+		await database.db.insert(database.tables.notifications).values({
+			id: nextTid(),
+			recipient: AUTHOR_B,
+			kind: "mention",
+			community: COMMUNITY,
+			space: SPACE,
+			author: AUTHOR_A,
+			messageAuthor: AUTHOR_A,
+			messageRkey: skewed,
+			messagePlacement: late,
+			indexedAt: NOW,
+		});
+
+		const status = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
+		expect(status[0]).toMatchObject({ hasUnread: true, unreadMentions: 1 });
+	});
+
+	it("counts a message moved in after the read cursor", async () => {
+		const original = nextTid();
+
+		await putThread();
+		await putMessage(original, { space: THREAD });
+
+		const read = nextTid();
+
+		await database.db.insert(database.tables.readCursors).values({
+			did: AUTHOR_B,
+			community: COMMUNITY,
+			channel: CHANNEL_SKEY,
+			cursor: read,
+		});
+
+		const before = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
+		expect(before[0]).toMatchObject({ hasUnread: false });
+
+		await putMovedLabel(original, SPACE, nextTid(), { space: THREAD });
+
+		const after = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
+		expect(after[0]).toMatchObject({ hasUnread: true });
+	});
 });
 
 describe("ChannelViews.messages with moved messages", () => {
@@ -1481,7 +1541,7 @@ describe("ChannelViews.messages with moved messages", () => {
 		expect(page.messages.map((message) => message.rkey)).toEqual([rkeys[1]]);
 	});
 
-	it("serves a moved message in its destination at its own record key", async () => {
+	it("serves moved messages in their destination at the move, in their source order", async () => {
 		const older = nextTid();
 		const newer = nextTid();
 
@@ -1495,13 +1555,15 @@ describe("ChannelViews.messages with moved messages", () => {
 
 		const batch = nextTid();
 
-		await putMovedLabel(older, THREAD, batch);
 		await putMovedLabel(newer, THREAD, batch);
+		await putMovedLabel(older, THREAD, batch);
 
 		const page = await views.messages(THREAD, null, { limit: 10, reverse: true });
 
-		expect(page.messages.map((message) => message.rkey)).toEqual([older, newer, native]);
-		expect(page.messages.map((message) => message.channel)).toEqual([SPACE, SPACE, THREAD]);
+		expect(page.messages.map((message) => message.rkey)).toEqual([native, older, newer]);
+		expect(page.messages.map((message) => message.channel)).toEqual([THREAD, SPACE, SPACE]);
+		expect(page.messages[1]?.placement).toBe(batch);
+		expect(page.messages[2]?.placement).toBe(tidPlus(batch, 1));
 	});
 
 	it("pages a moved message that lands before the newest page", async () => {
@@ -1510,21 +1572,54 @@ describe("ChannelViews.messages with moved messages", () => {
 		await putMessage(older);
 		await putThread();
 
-		const natives = [nextTid(), nextTid(), nextTid()];
+		const first = nextTid();
+		const batch = nextTid();
+		const natives = [first, nextTid(), nextTid()];
+
+		for (const rkey of natives) await putMessage(rkey, { space: THREAD });
+
+		await putMovedLabel(older, THREAD, batch);
+
+		const newest = await views.messages(THREAD, null, { limit: 2 });
+
+		expect(newest.messages.map((message) => message.rkey)).toEqual([natives[2], natives[1]]);
+		expect(newest.cursor).toBe(natives[1]);
+
+		const next = await views.messages(THREAD, null, { limit: 2, cursor: newest.cursor });
+
+		expect(next.messages.map((message) => message.rkey)).toEqual([older, natives[0]]);
+		expect(next.cursor).toBeUndefined();
+	});
+
+	it("places a message moved after the newest message at the bottom", async () => {
+		const older = nextTid();
+
+		await putMessage(older);
+		await putThread();
+
+		const natives = [nextTid(), nextTid()];
 
 		for (const rkey of natives) await putMessage(rkey, { space: THREAD });
 
 		await putMovedLabel(older, THREAD, nextTid());
 
-		const first = await views.messages(THREAD, null, { limit: 2 });
+		const page = await views.messages(THREAD, null, { limit: 10 });
 
-		expect(first.messages.map((message) => message.rkey)).toEqual([natives[2], natives[1]]);
-		expect(first.cursor).toBe(natives[1]);
+		expect(page.messages.map((message) => message.rkey)).toEqual([older, natives[1], natives[0]]);
+	});
 
-		const second = await views.messages(THREAD, null, { limit: 2, cursor: first.cursor });
+	it("puts a message moved back at its original position", async () => {
+		const rkeys = [nextTid(), nextTid(), nextTid()];
 
-		expect(second.messages.map((message) => message.rkey)).toEqual([natives[0], older]);
-		expect(second.cursor).toBeUndefined();
+		for (const rkey of rkeys) await putMessage(rkey);
+
+		await putThread();
+		await putMovedLabel(rkeys[0] as string, THREAD, nextTid());
+		await putMovedLabel(rkeys[0] as string, THREAD, nextTid(), { negated: true });
+
+		const page = await views.messages(SPACE, null, { limit: 10 });
+
+		expect(page.messages.map((message) => message.rkey)).toEqual([...rkeys].reverse());
 	});
 
 	it("follows the newest move when a message is moved on to a second thread", async () => {
@@ -1564,6 +1659,50 @@ describe("ChannelViews.messages with moved messages", () => {
 		const destination = await views.messages(THREAD, null, { limit: 10 });
 
 		expect(destination.messages).toEqual([]);
+	});
+
+	it("resolves the parent of a reply to a message moved in", async () => {
+		const original = nextTid();
+
+		await putMessage(original, { text: "moved here" });
+		await putThread();
+		await putMovedLabel(original, THREAD, nextTid());
+
+		const reply = nextTid();
+
+		await putMessage(reply, {
+			space: THREAD,
+			author: AUTHOR_B,
+			parentAuthor: AUTHOR_A,
+			parentRkey: original,
+		});
+
+		const page = await views.messages(THREAD, null, { limit: 10 });
+		const answer = page.messages.find((message) => message.rkey === reply);
+
+		expect(answer?.parent).toMatchObject({
+			$type: "social.colibri.beta.channel.defs#messageView",
+			rkey: original,
+			text: "moved here",
+		});
+	});
+
+	it("centres a page on a moved message by its record key", async () => {
+		const original = nextTid();
+
+		await putMessage(original);
+		await putThread();
+
+		const natives = [nextTid(), nextTid()];
+
+		for (const rkey of natives) await putMessage(rkey, { space: THREAD });
+
+		await putMovedLabel(original, THREAD, nextTid());
+
+		const page = await views.messages(THREAD, null, { limit: 3, around: original });
+
+		expect(page.messages.map((message) => message.rkey)).toEqual([original, natives[1]]);
+		expect(page.forwardCursor).toBeUndefined();
 	});
 });
 

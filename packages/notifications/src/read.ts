@@ -20,7 +20,21 @@ import {
 	messageRefKey,
 } from "@colibri-social/projections";
 import { spaceRecordUri } from "@colibri-social/space";
-import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, type SQL } from "drizzle-orm";
+import {
+	and,
+	desc,
+	eq,
+	gt,
+	gte,
+	inArray,
+	isNull,
+	lt,
+	lte,
+	ne,
+	or,
+	type SQL,
+	sql,
+} from "drizzle-orm";
 import type { NotificationDeps } from "./deps.js";
 
 export type NotificationRow = Schema["notifications"]["$inferSelect"];
@@ -298,6 +312,12 @@ export const badgeCount = async (deps: NotificationDeps, recipient: string): Pro
 	return (await dropWithheld(deps, unmuted)).length;
 };
 
+const placementOf = (deps: NotificationDeps) => {
+	const table = deps.tables.notifications;
+
+	return sql<string>`coalesce(${table.messagePlacement}, ${table.messageRkey})`;
+};
+
 export const markSeenInSpaceThrough = async (
 	deps: NotificationDeps,
 	recipient: string,
@@ -309,7 +329,7 @@ export const markSeenInSpaceThrough = async (
 		eq(deps.tables.notifications.recipient, recipient),
 		eq(deps.tables.notifications.space, space),
 		isNull(deps.tables.notifications.seenAt),
-		lte(deps.tables.notifications.messageRkey, through),
+		lte(placementOf(deps), through),
 	);
 
 	const rows = await deps.db.select().from(deps.tables.notifications).where(condition);
@@ -335,7 +355,7 @@ export const hasNotificationsThrough = async (
 			and(
 				eq(deps.tables.notifications.recipient, recipient),
 				eq(deps.tables.notifications.space, space),
-				lte(deps.tables.notifications.messageRkey, through),
+				lte(placementOf(deps), through),
 				gte(deps.tables.notifications.indexedAt, since),
 			),
 		)

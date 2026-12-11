@@ -125,6 +125,7 @@ const insertMessage = async (space: string, rkey: string) => {
 		space,
 		author: AUTHOR,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text: "ship it",
 		facets: null,

@@ -11,6 +11,7 @@ export {
 	messageFutureRefusal,
 	messageTimeRefusal,
 } from "./mappers/channel.js";
+export * from "./placement.js";
 export * from "./preferences.js";
 export * from "./projector.js";
 export * from "./read-cursors.js";

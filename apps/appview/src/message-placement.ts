@@ -1,0 +1,24 @@
+import { COLLECTIONS } from "@colibri-social/lexicons";
+import { type PlacedMessage, recordedPlacement } from "@colibri-social/projections";
+import type { AppContext } from "./context.js";
+
+type NewMessage = PlacedMessage & { community: string; placement: string };
+
+const placementRecord = (message: Pick<NewMessage, "author" | "rkey">) => {
+	return {
+		$type: COLLECTIONS.messagePlacement,
+		subject: { did: message.author, rkey: message.rkey },
+	};
+};
+
+export const recordPlacement = async (ctx: AppContext, message: NewMessage): Promise<void> => {
+	if (await recordedPlacement(ctx.database, message)) return;
+	if (!(await ctx.credentials.has(message.community))) return;
+
+	await ctx.writer.put(message.community, {
+		space: message.space,
+		collection: COLLECTIONS.messagePlacement,
+		rkey: message.placement,
+		record: placementRecord(message),
+	});
+};

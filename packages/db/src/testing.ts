@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { SQL } from "drizzle-orm";
 import pg from "pg";
 import { type Database, openDatabase } from "./client.js";
 import { runMigrations } from "./migrate.js";
@@ -11,6 +12,10 @@ export type TestDatabase = Database & { url: string; destroy: () => Promise<void
 export type TestDatabaseOptions = {
 	migrate?: (database: Database) => Promise<void>;
 };
+
+type RawExecutor = { execute: (query: SQL) => Promise<unknown> };
+
+type RawRunner = { run: (query: SQL) => Promise<unknown> };
 
 const withAdmin = async (url: string, statement: string): Promise<void> => {
 	const admin = new pg.Client({ connectionString: url });
@@ -106,4 +111,14 @@ export const openTestDatabase = async ({
 	}
 
 	return openSqliteTestDatabase(migrate);
+};
+
+export const runRaw = async (database: Database, statement: SQL): Promise<void> => {
+	if (database.dialect === "postgres") {
+		await (database.primary as unknown as RawExecutor).execute(statement);
+
+		return;
+	}
+
+	await (database.primary as unknown as RawRunner).run(statement);
 };

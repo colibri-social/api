@@ -21,6 +21,7 @@ const insertMessage = (space: string, rkey: string, createdAt: string) => {
 		space,
 		author: MEMBER,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text: "hi",
 		createdAt,

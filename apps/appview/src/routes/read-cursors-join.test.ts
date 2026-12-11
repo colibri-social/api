@@ -88,6 +88,7 @@ const post = (skey: string, rkey: string) => {
 		space: space(skey),
 		author: AUTHOR,
 		rkey,
+		placement: rkey,
 		community: COMMUNITY,
 		text: "hello",
 		createdAt: NOW.toISOString(),

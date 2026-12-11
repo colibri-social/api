@@ -44,6 +44,7 @@ const fill = async (database: Database) => {
 			space: "at://did:plc:space/social.colibri.beta.channel.text/a",
 			author: "did:plc:author",
 			rkey: `3lk${String(index).padStart(10, "0")}`,
+			placement: `3lk${String(index).padStart(10, "0")}`,
 			community: "did:plc:space",
 			text: `message ${index}`,
 			facets: index % 2 === 0 ? [{ index: { byteStart: 0, byteEnd: 7 } }] : null,

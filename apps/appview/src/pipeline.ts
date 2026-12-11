@@ -49,6 +49,7 @@ import type { AppContext } from "./context.js";
 import { republishWhenPreviewsSettle } from "./embed-republish.js";
 import { ensureEmojiTracked } from "./emoji.js";
 import { announceLibrary } from "./emoji-library.js";
+import { recordPlacement } from "./message-placement.js";
 import { count, observe, record } from "./metrics.js";
 import { notificationDeps as buildNotificationDeps } from "./notification-deps.js";
 import { pushDelivery } from "./push-delivery.js";
@@ -853,6 +854,16 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 				const wasEdited = published ? Boolean(published.updatedAt) : Boolean(put.value.updatedAt);
 
+				if (published?.placement && !wasEdited) {
+					void recordPlacement(ctx, {
+						community: space.community,
+						space: change.space,
+						author: change.author,
+						rkey: put.rkey,
+						placement: published.placement,
+					}).catch((error: unknown) => ctx.log.warn({ err: error }, "placement.recordFailed"));
+				}
+
 				if (isThreadSpace(space)) {
 					if (!wasEdited) {
 						await reopenOnPost(change.space, space.community, String(put.value.createdAt ?? ""));
@@ -878,6 +889,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 							community,
 							author: change.author,
 							rkey: put.rkey,
+							placement: published?.placement,
 							facets: (put.value.facets as unknown[] | undefined) ?? null,
 							parentAuthor: parent?.did ?? null,
 							parentRkey: parent?.rkey ?? null,

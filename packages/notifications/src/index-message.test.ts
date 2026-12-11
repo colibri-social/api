@@ -359,6 +359,7 @@ describe("indexMessage", () => {
 				space: THREAD,
 				author: did,
 				rkey,
+				placement: rkey,
 				community: COMMUNITY,
 				text: "hello",
 				createdAt: NOW,
