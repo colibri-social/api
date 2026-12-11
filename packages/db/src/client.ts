@@ -7,7 +7,7 @@ import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import pg from "pg";
 import { FollowingPool } from "./following.js";
 import { isMultiHost } from "./hosts.js";
-import { type AdvisoryLock, grantedLock, postgresAdvisoryLock } from "./lock.js";
+import { type AdvisoryLock, createLockPools, grantedLock, postgresAdvisoryLock } from "./lock.js";
 import { schema as pgTables } from "./schema/pg.js";
 import { type Schema, schema as sqliteTables } from "./schema/sqlite.js";
 
@@ -102,6 +102,8 @@ const openPostgres = ({
 
 	readPool?.on("error", onPoolError);
 
+	const lockPools = createLockPools();
+
 	const db = readPool
 		? withReplicas(primary, [drizzlePg(readPool, { schema: pgTables })])
 		: primary;
@@ -115,7 +117,7 @@ const openPostgres = ({
 			await primary.execute(sql`select 1`);
 		},
 		advisoryLock: (key) =>
-			postgresAdvisoryLock(following ? () => following.primaryUrl() : url, key),
+			postgresAdvisoryLock(following ? () => following.primaryUrl() : url, key, lockPools),
 		primaryUrl: async () => (following ? following.primaryUrl() : url),
 		onPrimaryChange: (listener) => following?.onSwitch(listener) ?? (() => {}),
 		waitForReplay: (lsn, timeoutMs) => {
@@ -131,6 +133,7 @@ const openPostgres = ({
 		close: async () => {
 			await pool.end();
 			await readPool?.end();
+			await lockPools.close();
 		},
 	};
 };

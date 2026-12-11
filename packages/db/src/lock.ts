@@ -11,6 +11,11 @@ export type LockHolder = {
 	stop: () => Promise<void>;
 };
 
+export type LockPools = {
+	poolFor: (url: string) => pg.Pool;
+	close: () => Promise<void>;
+};
+
 export type HoldLockOptions = {
 	lock: AdvisoryLock;
 	retryMs?: number;
@@ -40,12 +45,54 @@ export const grantedLock = (): AdvisoryLock => {
 	};
 };
 
+const LOCK_POOL_MAX = 32;
+const LOCK_POOL_IDLE_MS = 30_000;
+const LOCK_POOL_WAIT_MS = 10_000;
+
+export const createLockPools = (): LockPools => {
+	const pools = new Map<string, pg.Pool>();
+
+	return {
+		poolFor: (url) => {
+			const existing = pools.get(url);
+
+			if (existing) {
+				return existing;
+			}
+
+			const pool = new pg.Pool({
+				connectionString: url,
+				max: LOCK_POOL_MAX,
+				idleTimeoutMillis: LOCK_POOL_IDLE_MS,
+				connectionTimeoutMillis: LOCK_POOL_WAIT_MS,
+				allowExitOnIdle: true,
+			});
+
+			pool.on("error", () => {});
+			pools.set(url, pool);
+
+			return pool;
+		},
+		close: async () => {
+			const open = [...pools.values()];
+
+			pools.clear();
+
+			await Promise.all(open.map((pool) => pool.end().catch(() => {})));
+		},
+	};
+};
+
+const sharedLockPools = createLockPools();
+
 export const postgresAdvisoryLock = (
 	url: string | (() => Promise<string>),
 	key: number,
+	pools: LockPools = sharedLockPools,
 ): AdvisoryLock => {
 	const listeners = new Set<(error: unknown) => void>();
-	let client: pg.Client | null = null;
+	let client: pg.PoolClient | null = null;
+	let detach: (() => void) | null = null;
 	let held = false;
 
 	const lose = (error: unknown) => {
@@ -53,12 +100,35 @@ export const postgresAdvisoryLock = (
 			return;
 		}
 
+		const current = client;
+
 		held = false;
 		client = null;
+		detach?.();
+		detach = null;
+		current?.release(error instanceof Error ? error : true);
 
 		for (const listener of listeners) {
 			listener(error);
 		}
+	};
+
+	const watch = (candidate: pg.PoolClient) => {
+		const onError = (error: unknown) => {
+			return lose(error);
+		};
+
+		const onEnd = () => {
+			return lose(new Error("lock connection closed"));
+		};
+
+		candidate.on("error", onError);
+		candidate.on("end", onEnd);
+
+		return () => {
+			candidate.off("error", onError);
+			candidate.off("end", onEnd);
+		};
 	};
 
 	return {
@@ -70,11 +140,8 @@ export const postgresAdvisoryLock = (
 				return true;
 			}
 
-			const candidate = new pg.Client({
-				connectionString: typeof url === "string" ? url : await url(),
-			});
-
-			await candidate.connect();
+			const pool = pools.poolFor(typeof url === "string" ? url : await url());
+			const candidate = await pool.connect();
 
 			try {
 				const result = await candidate.query<{ locked: boolean }>(
@@ -83,18 +150,17 @@ export const postgresAdvisoryLock = (
 				);
 
 				if (!result.rows[0]?.locked) {
-					await candidate.end();
+					candidate.release();
 
 					return false;
 				}
 			} catch (error) {
-				await candidate.end().catch(() => {});
+				candidate.release(true);
 
 				throw error;
 			}
 
-			candidate.on("error", (error) => lose(error));
-			candidate.on("end", () => lose(new Error("lock connection closed")));
+			detach = watch(candidate);
 			client = candidate;
 			held = true;
 
@@ -105,13 +171,19 @@ export const postgresAdvisoryLock = (
 
 			held = false;
 			client = null;
+			detach?.();
+			detach = null;
 
 			if (!current) {
 				return;
 			}
 
-			await current.query("select pg_advisory_unlock($1)", [key]).catch(() => {});
-			await current.end().catch(() => {});
+			const unlocked = await current
+				.query<{ unlocked: boolean }>("select pg_advisory_unlock($1) as unlocked", [key])
+				.then((result) => result.rows[0]?.unlocked === true)
+				.catch(() => false);
+
+			current.release(!unlocked);
 		},
 		onLost: (listener) => {
 			listeners.add(listener);

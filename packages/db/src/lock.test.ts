@@ -1,6 +1,12 @@
 import pg from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type AdvisoryLock, grantedLock, holdLock, postgresAdvisoryLock } from "./lock.js";
+import {
+	type AdvisoryLock,
+	createLockPools,
+	grantedLock,
+	holdLock,
+	postgresAdvisoryLock,
+} from "./lock.js";
 
 const adminUrl = process.env.TEST_DATABASE_URL;
 
@@ -149,5 +155,45 @@ describe.skipIf(!adminUrl)("postgresAdvisoryLock", () => {
 		await vi.waitFor(() => expect(lost).toHaveBeenCalledTimes(1));
 
 		expect(lock.held).toBe(false);
+	});
+
+	it("reuses one pooled connection across acquire and release", async () => {
+		const pools = createLockPools();
+		const lock = postgresAdvisoryLock(adminUrl as string, KEY, pools);
+		const pool = pools.poolFor(adminUrl as string);
+
+		try {
+			for (let round = 0; round < 3; round += 1) {
+				expect(await lock.tryAcquire()).toBe(true);
+
+				await lock.release();
+			}
+
+			expect(pool.totalCount).toBe(1);
+			expect(pool.idleCount).toBe(1);
+		} finally {
+			await pools.close();
+		}
+	});
+
+	it("returns the connection when the lock is taken", async () => {
+		const pools = createLockPools();
+		const first = lockFor();
+		const second = postgresAdvisoryLock(adminUrl as string, KEY, pools);
+		const pool = pools.poolFor(adminUrl as string);
+
+		try {
+			expect(await first.tryAcquire()).toBe(true);
+			expect(await second.tryAcquire()).toBe(false);
+			expect(pool.idleCount).toBe(pool.totalCount);
+
+			await first.release();
+
+			expect(await second.tryAcquire()).toBe(true);
+
+			await second.release();
+		} finally {
+			await pools.close();
+		}
 	});
 });

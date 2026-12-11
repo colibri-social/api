@@ -93,6 +93,8 @@ const finishAdopt = async (
 
 	let provisioned: ProvisionedCommunity;
 
+	const startedAt = Date.now();
+
 	try {
 		provisioned = await ctx.provisioner.adoptAuthorized(signIn.host, {
 			did,
@@ -118,6 +120,8 @@ const finishAdopt = async (
 
 		return { failure: "failed" };
 	}
+
+	ctx.log.info({ community: did, durationMs: Date.now() - startedAt }, "hostSignIn.adopted");
 
 	await announceCommunityCreated(
 		ctx,
