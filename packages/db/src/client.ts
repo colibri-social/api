@@ -27,6 +27,7 @@ export type Database = {
 	primaryUrl: () => Promise<string | null>;
 	onPrimaryChange: (listener: (url: string) => void) => () => void;
 	waitForReplay: (lsn: string, timeoutMs: number) => Promise<boolean>;
+	writeLsn: () => Promise<string | null>;
 	close: () => Promise<void>;
 };
 
@@ -63,6 +64,7 @@ const openSqlite = ({ url, authToken }: DatabaseOptions): Database => {
 		primaryUrl: async () => null,
 		onPrimaryChange: () => () => {},
 		waitForReplay: async () => true,
+		writeLsn: async () => null,
 		close: async () => client.close(),
 	};
 };
@@ -118,6 +120,13 @@ const openPostgres = ({
 		onPrimaryChange: (listener) => following?.onSwitch(listener) ?? (() => {}),
 		waitForReplay: (lsn, timeoutMs) => {
 			return readPool ? waitForReplay(readPool, lsn, timeoutMs) : Promise.resolve(true);
+		},
+		writeLsn: async () => {
+			if (!readPool) return null;
+
+			const result = await pool.query<{ lsn: string }>("select pg_current_wal_lsn()::text as lsn");
+
+			return result.rows[0]?.lsn ?? null;
 		},
 		close: async () => {
 			await pool.end();

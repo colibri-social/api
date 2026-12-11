@@ -67,7 +67,10 @@ const proxies: WriteProxy[] = [];
 const startSub = async (
 	mainUrl: string,
 	windowMs = 2_000,
-	extra: Pick<WriteProxyDeps, "bodyLimits" | "queueMaxBytes" | "forwarding" | "ownUrl"> = {},
+	extra: Pick<
+		WriteProxyDeps,
+		"bodyLimits" | "queueMaxBytes" | "forwarding" | "ownUrl" | "awaitReplica"
+	> = {},
 ) => {
 	const modes: WriteMode[] = [];
 
@@ -430,6 +433,70 @@ describe("WriteProxy", () => {
 		await startMain(ok, port);
 
 		expect((await first).status).toBe(200);
+	});
+
+	it("answers a write only after its replica has caught up", async () => {
+		const main = await startMain(ok);
+		let release = () => {};
+
+		const awaitReplica = vi.fn(
+			() =>
+				new Promise<void>((resolve) => {
+					release = resolve;
+				}),
+		);
+
+		const { write } = await startSub(main.url, 2_000, { awaitReplica });
+		let answered = false;
+
+		const pending = write("a.b.c", { n: 1 }).then((answer) => {
+			answered = true;
+
+			return answer;
+		});
+
+		await vi.waitFor(() => expect(awaitReplica).toHaveBeenCalledOnce());
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		expect(answered).toBe(false);
+
+		release();
+
+		expect((await pending).status).toBe(200);
+	});
+
+	it("waits for the replica after a rejected write too", async () => {
+		const main = await startMain((_request, response) => {
+			response.writeHead(400, { "content-type": "application/json" });
+			response.end(JSON.stringify({ error: "InvalidRequest" }));
+		});
+
+		const awaitReplica = vi.fn(async () => {});
+		const { write } = await startSub(main.url, 2_000, { awaitReplica });
+
+		expect((await write("a.b.c", {})).status).toBe(400);
+		expect(awaitReplica).toHaveBeenCalledOnce();
+	});
+
+	it("skips the replica wait when the main node did not answer", async () => {
+		const main = await startMain((request) => request.socket.destroy());
+		const awaitReplica = vi.fn(async () => {});
+		const { write } = await startSub(main.url, 2_000, { awaitReplica });
+
+		expect((await write("a.b.c", {})).status).toBe(502);
+		expect(awaitReplica).not.toHaveBeenCalled();
+	});
+
+	it("answers anyway when the replica wait fails", async () => {
+		const main = await startMain(ok);
+
+		const awaitReplica = vi.fn(async () => {
+			throw new Error("replica gone");
+		});
+
+		const { write } = await startSub(main.url, 2_000, { awaitReplica });
+
+		expect((await write("a.b.c", { n: 1 })).status).toBe(200);
 	});
 
 	it("gives larger bodies more time to reach the main node", () => {

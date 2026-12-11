@@ -1,4 +1,7 @@
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -121,6 +124,41 @@ describe.skipIf(!adminUrl)("a database with a read replica", () => {
 
 	it("pings the primary", async () => {
 		await expect(database.ping()).resolves.toBeUndefined();
+	});
+
+	it("reports the primary's write position", async () => {
+		expect(await database.writeLsn()).toMatch(/^[0-9A-F]+\/[0-9A-F]+$/);
+	});
+});
+
+describe.skipIf(!adminUrl)("a database without a read replica", () => {
+	it("reports no write position", async () => {
+		const name = `colibri_test_single_${randomBytes(6).toString("hex")}`;
+
+		await admin(`create database ${name}`);
+
+		const database = openDatabase({ url: urlFor(name), maxConnections: 1 });
+
+		try {
+			expect(await database.writeLsn()).toBeNull();
+		} finally {
+			await database.close();
+			await admin(`drop database if exists ${name} with (force)`);
+		}
+	});
+});
+
+describe("a SQLite database", () => {
+	it("reports no write position", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "colibri-db-"));
+		const database = openDatabase({ url: `file:${join(directory, "local.db")}` });
+
+		try {
+			expect(await database.writeLsn()).toBeNull();
+		} finally {
+			await database.close();
+			rmSync(directory, { recursive: true, force: true });
+		}
 	});
 });
 

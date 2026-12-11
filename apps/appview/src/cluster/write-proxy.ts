@@ -64,6 +64,7 @@ export type WriteProxyDeps = {
 	now?: () => number;
 	retryMs?: number;
 	probeMs?: number;
+	awaitReplica?: () => Promise<void>;
 };
 
 type Forward = {
@@ -226,6 +227,8 @@ export class WriteProxy {
 			() => jsonAnswer(413, "PayloadTooLarge", "the request body is too large"),
 		);
 
+		if (answer.status < 500) await this.awaitReplica();
+
 		response.writeHead(answer.status, answer.headers);
 		response.end(answer.body);
 	}
@@ -245,6 +248,14 @@ export class WriteProxy {
 
 		for (const held of this.queue.splice(0)) {
 			held.settle(readOnlyAnswer());
+		}
+	}
+
+	private async awaitReplica(): Promise<void> {
+		try {
+			await this.deps.awaitReplica?.();
+		} catch (error) {
+			this.deps.log.warn({ err: error }, "writes.replicaWaitFailed");
 		}
 	}
 

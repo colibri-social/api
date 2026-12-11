@@ -13,6 +13,7 @@ import {
 import { social } from "@colibri-social/lexicons";
 import { eq } from "drizzle-orm";
 import pg from "pg";
+import { REPLAY_WAIT_MS } from "../bus.js";
 import type { AppContext } from "../context.js";
 import { POLYFILL_BLOB_MAX_BYTES } from "../polyfill/blobs.js";
 import { resolveVersion } from "../routes/server.js";
@@ -282,6 +283,15 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 			onMode: deps.onWriteMode,
 			forwarding: () => !deps.isMain(),
 			bodyLimits: FORWARDED_BODY_LIMITS,
+			awaitReplica: async () => {
+				const lsn = await ctx.database.writeLsn();
+
+				if (!lsn) return;
+
+				const caughtUp = await ctx.database.waitForReplay(lsn, REPLAY_WAIT_MS);
+
+				if (!caughtUp) log.warn({ lsn }, "writes.replicaBehind");
+			},
 		});
 	}
 
