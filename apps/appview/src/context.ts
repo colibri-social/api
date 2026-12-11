@@ -486,7 +486,6 @@ export const createContext = async (config: Config) => {
 	});
 
 	const remoteCommunities = createRemoteCommunities({
-		enabled: config.FEDERATION_ENABLED,
 		hosts: spaceHosts,
 		forward: forwarder,
 	});

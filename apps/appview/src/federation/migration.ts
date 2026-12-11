@@ -19,8 +19,6 @@ export const beginRemoteMigrations = async (
 	ctx: Pick<AppContext, "config" | "database" | "identity" | "forwarder" | "log">,
 	did: string,
 ): Promise<string[]> => {
-	if (!ctx.config.FEDERATION_ENABLED) return [];
-
 	const table = ctx.database.tables.remoteSpaces;
 
 	const rows = await ctx.database.db

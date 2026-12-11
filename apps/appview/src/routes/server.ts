@@ -29,10 +29,10 @@ export const describeServer = (ctx: AppContext): ServerDescription => {
 	const features: string[] = [];
 
 	if (ctx.config.VOICE_ENABLED) features.push("voice");
-	if (ctx.config.FEDERATION_ENABLED) features.push("federation");
 	if (ctx.config.pushProviders.length > 0) features.push("push");
 	if (ctx.config.gifsEnabled) features.push("gifs");
 
+	features.push("federation");
 	features.push("embeds");
 	features.push("emoji");
 

@@ -535,7 +535,7 @@ export const describeConfig = (config: Config): Record<string, string> => {
 		pushActions: config.PUSH_ACTION_SECRET ? "enabled" : "disabled, no PUSH_ACTION_SECRET",
 		gifs: config.gifsEnabled ? "enabled" : "disabled",
 		hostSignIn: config.HOST_OAUTH_PRIVATE_KEY ? "enabled" : "disabled, no HOST_OAUTH_PRIVATE_KEY",
-		federation: config.FEDERATION_ENABLED ? "enabled" : "disabled",
+		federation: config.FEDERATION_ENABLED ? "enabled" : "outbound only",
 		voice: config.VOICE_ENABLED ? "enabled" : "disabled",
 		polyfillBlobs: describePolyfillBlobs(config),
 		cors: config.corsOrigins.length ? config.corsOrigins.join(" ") : "no browser origin allowed",

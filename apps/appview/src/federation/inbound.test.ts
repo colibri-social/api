@@ -23,12 +23,8 @@ const deps = (overrides: Partial<InboundDeps> = {}): InboundDeps => {
 };
 
 describe("admitPeer", () => {
-	it("lets a known peer through and refuses one that is off, blocked or over its limit", async () => {
+	it("lets a known peer through and refuses one that is blocked or over its limit", async () => {
 		await expect(admitPeer(deps(), PEER)).resolves.toBeUndefined();
-
-		await expect(admitPeer(deps({ enabled: false }), PEER)).rejects.toMatchObject({
-			customErrorName: "FederationDisabled",
-		});
 
 		await expect(
 			admitPeer(deps({ isBlocked: vi.fn(async () => true) }), PEER),
@@ -37,6 +33,10 @@ describe("admitPeer", () => {
 		await expect(admitPeer(deps({ limiter: { take: () => false } }), PEER)).rejects.toMatchObject({
 			customErrorName: "RateLimitExceeded",
 		});
+	});
+
+	it("lets a peer deliver to this AppView's users when forwarded requests are off", async () => {
+		await expect(admitPeer(deps({ enabled: false }), PEER)).resolves.toBeUndefined();
 	});
 });
 

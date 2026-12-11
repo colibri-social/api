@@ -272,7 +272,6 @@ describe.skipIf(!routed)(
 			managing = await startAppview({ port: routedPort, publicUrl: routedUrl });
 
 			home.ctx.remoteCommunities = createRemoteCommunities({
-				enabled: true,
 				hosts: home.ctx.spaceHosts,
 				forward: home.ctx.forwarder,
 				cacheMs: 0,

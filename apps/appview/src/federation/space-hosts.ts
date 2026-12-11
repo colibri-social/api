@@ -26,7 +26,7 @@ const hostIsGone = (error: unknown): boolean => {
 	return error instanceof TypeError;
 };
 
-export const localManagingApp = (database: Database) => {
+const localManagingApp = (database: Database) => {
 	const { db, tables } = database;
 
 	return async (authority: string): Promise<string | null | undefined> => {

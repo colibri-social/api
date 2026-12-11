@@ -35,19 +35,15 @@ describe("describeServer", () => {
 	});
 
 	it("lists only the features that are actually configured", () => {
-		expect(describeServer(contextWith()).features).toEqual(["embeds", "emoji"]);
+		expect(describeServer(contextWith()).features).toEqual(["federation", "embeds", "emoji"]);
 
 		expect(
 			describeServer(contextWith({ VOICE_ENABLED: true, gifsEnabled: true })).features,
-		).toEqual(["voice", "gifs", "embeds", "emoji"]);
+		).toEqual(["voice", "gifs", "federation", "embeds", "emoji"]);
 	});
 
-	it("advertises federation unless the operator opted out", () => {
-		expect(describeServer(contextWith({ FEDERATION_ENABLED: true })).features).toContain(
-			"federation",
-		);
-
-		expect(describeServer(contextWith({ FEDERATION_ENABLED: false })).features).not.toContain(
+	it("advertises federation when it doesn't accept forwarded requests", () => {
+		expect(describeServer(contextWith({ FEDERATION_ENABLED: false })).features).toContain(
 			"federation",
 		);
 	});

@@ -91,16 +91,14 @@ describe("beginRemoteMigrations", () => {
 		});
 	});
 
-	it("asks no other AppView when federation is off", async () => {
-		const forwarder = vi.fn();
+	it("asks other AppViews even when it doesn't accept forwarded requests", async () => {
+		const forwarder = vi.fn(async () => answer(200, { spaces: [] }));
 
-		await expect(
-			beginRemoteMigrations(
-				contextWith(forwarder as unknown as AppContext["forwarder"], false),
-				USER,
-			),
-		).resolves.toEqual([]);
+		await beginRemoteMigrations(
+			contextWith(forwarder as unknown as AppContext["forwarder"], false),
+			USER,
+		);
 
-		expect(forwarder).not.toHaveBeenCalled();
+		expect(forwarder).toHaveBeenCalled();
 	});
 });

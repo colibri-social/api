@@ -34,11 +34,7 @@ const start = async (overrides: Partial<RouterDeps> = {}) => {
 	const forwarded: Array<{ target: ForwardTarget; request: ForwardRequest }> = [];
 
 	const deps: RouterDeps = {
-		enabled: true,
-		self: ["did:web:us"],
-		localManagingApp: vi.fn(async (authority: string) =>
-			authority === REMOTE ? THEIRS.managingApp : undefined,
-		),
+		acceptsForwarded: true,
 		hosts: {
 			resolve: vi.fn(async (authority: string) =>
 				authority === REMOTE ? THEIRS : { local: true as const, managingApp: "did:web:us" },
@@ -171,8 +167,8 @@ describe("createFederationRouter", () => {
 		expect(forwarded).toHaveLength(0);
 	});
 
-	it("refuses both directions when federation is off", async () => {
-		const { base, forwarded } = await start({ enabled: false });
+	it("still forwards outbound when it doesn't accept forwarded requests", async () => {
+		const { base, forwarded } = await start({ acceptsForwarded: false });
 
 		const outbound = await fetch(`${base}${xrpc("community.getCommunity")}?community=${REMOTE}`);
 
@@ -180,21 +176,11 @@ describe("createFederationRouter", () => {
 			headers: { "colibri-acting-for": USER },
 		});
 
-		expect(await outbound.json()).toMatchObject({ error: "FederationDisabled" });
+		expect(await outbound.json()).toEqual({ from: "remote" });
+		expect(inbound.status).toBe(403);
 		expect(await inbound.json()).toMatchObject({ error: "FederationDisabled" });
-		expect(forwarded).toHaveLength(0);
-	});
-
-	it("decides from the local communities alone when federation is off", async () => {
-		const { base, deps, handled, forwarded } = await start({ enabled: false });
-		const unknown = "did:plc:unknownxxxxxxxxxxxxxxxxxxx";
-
-		const response = await fetch(`${base}${xrpc("community.getCommunity")}?community=${unknown}`);
-
-		expect(await response.text()).toBe("local");
-		expect(handled).toHaveLength(1);
-		expect(forwarded).toHaveLength(0);
-		expect(deps.hosts.resolve).not.toHaveBeenCalled();
+		expect(forwarded).toHaveLength(1);
+		expect(forwarded[0]?.target).toBe(THEIRS);
 	});
 
 	it("looks the community up again and retries once when it moved", async () => {

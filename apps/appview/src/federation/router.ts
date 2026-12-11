@@ -35,9 +35,7 @@ export type BufferedRequest = IncomingMessage & {
 };
 
 export type RouterDeps = {
-	enabled: boolean;
-	self: readonly string[];
-	localManagingApp: (authority: string) => Promise<string | null | undefined>;
+	acceptsForwarded: boolean;
 	hosts: Pick<SpaceHostResolver, "resolve" | "forget">;
 	forward: Forwarder;
 	verifyUser: (token: string, lxm: string) => Promise<string>;
@@ -138,7 +136,7 @@ export const createFederationRouter = (deps: RouterDeps) => {
 			request.headers[FORWARDED_HEADER] !== undefined ||
 			request.headers[ACTING_FOR_HEADER] !== undefined;
 
-		if (forwarded && !deps.enabled) {
+		if (forwarded && !deps.acceptsForwarded) {
 			return reply(response, 403, {
 				error: "FederationDisabled",
 				message: "this AppView doesn't federate",
@@ -154,17 +152,6 @@ export const createFederationRouter = (deps: RouterDeps) => {
 		const authority = spaceAuthority(routed, query, body);
 
 		if (!authority) return next();
-
-		if (!deps.enabled) {
-			const managingApp = await deps.localManagingApp(authority);
-
-			if (!managingApp || deps.self.includes(managingApp)) return next();
-
-			return reply(response, 403, {
-				error: "FederationDisabled",
-				message: "this AppView doesn't reach communities on other AppViews",
-			});
-		}
 
 		let host: RemoteHost | undefined;
 

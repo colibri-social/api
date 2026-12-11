@@ -23,7 +23,6 @@ const answer = (status: number, body: unknown): ForwardAnswer => {
 };
 
 const setup = (options: {
-	enabled?: boolean;
 	host?: SpaceHost | undefined | Error;
 	forward?: Forwarder;
 	now?: () => number;
@@ -33,7 +32,6 @@ const setup = (options: {
 	const host = "host" in options ? options.host : REMOTE;
 
 	const remote = createRemoteCommunities({
-		enabled: options.enabled ?? true,
 		hosts: {
 			resolve: async () => {
 				if (host instanceof Error) throw host;
@@ -153,16 +151,6 @@ describe("createRemoteCommunities", () => {
 		});
 
 		await expect(remote.fetch(USER, [ROW])).resolves.toEqual([{ kind: "gone" }]);
-		expect(forward).not.toHaveBeenCalled();
-	});
-
-	it("reaches no other AppView when federation is off", async () => {
-		const { remote, forward } = setup({ enabled: false });
-
-		await expect(remote.fetch(USER, [ROW])).resolves.toEqual([
-			{ kind: "unavailable", did: SPACE, managingApp: THEIRS },
-		]);
-
 		expect(forward).not.toHaveBeenCalled();
 	});
 });

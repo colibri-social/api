@@ -18,7 +18,6 @@ export type RemoteCommunity =
 	| { kind: "gone" };
 
 export type RemoteCommunityDeps = {
-	enabled: boolean;
 	hosts: Pick<SpaceHostResolver, "resolve" | "forget">;
 	forward: Forwarder;
 	timeoutMs?: number;
@@ -78,8 +77,6 @@ export const createRemoteCommunities = (deps: RemoteCommunityDeps) => {
 		const unavailable = (managingApp: string): RemoteCommunity => {
 			return { kind: "unavailable", did: row.community, managingApp };
 		};
-
-		if (!deps.enabled) return unavailable(row.managingApp);
 
 		const key = `${callerDid} ${row.community}`;
 		const hit = cached(key);

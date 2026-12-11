@@ -70,13 +70,9 @@ export const createBlockCache = (
 };
 
 export const admitPeer = async (
-	deps: Pick<InboundDeps, "enabled" | "isBlocked" | "limiter">,
+	deps: Pick<InboundDeps, "isBlocked" | "limiter">,
 	peer: string,
 ): Promise<void> => {
-	if (!deps.enabled) {
-		throw new ForbiddenError("this AppView doesn't federate", "FederationDisabled");
-	}
-
 	if (await deps.isBlocked(peer)) {
 		throw new ForbiddenError(`${peer} is blocked here`, "PeerBlocked");
 	}
@@ -95,7 +91,10 @@ export const verifyForwarded = async (
 	request: { token: string; lxm: string | null; actingFor: string },
 ): Promise<ForwardedCaller> => {
 	if (!deps.enabled) {
-		throw new ForbiddenError("this AppView doesn't federate", "FederationDisabled");
+		throw new ForbiddenError(
+			"this AppView doesn't accept requests from other AppViews",
+			"FederationDisabled",
+		);
 	}
 
 	if (!DID_PATTERN.test(request.actingFor)) {
