@@ -1,4 +1,5 @@
 import type { AddressInfo } from "node:net";
+import { OAuthResolverError } from "@atproto/oauth-client-node";
 import { createServer, InvalidRequestError } from "@atproto/xrpc-server";
 import { XrpcError } from "@colibri-social/space";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -39,6 +40,22 @@ const serve = async () => {
 
 	app.get("/xrpc/test.blobMissing", (_req, _res, next) => {
 		next(new XrpcError(400, "InvalidRequest", "Could not find blob: bafkreiabc", "putRecord"));
+	});
+
+	app.get("/xrpc/test.blobTooLarge", (_req, _res, next) => {
+		next(new XrpcError(413, "UpstreamFailure", "request entity too large", "uploadBlob"));
+	});
+
+	app.get("/xrpc/test.upstreamDown", (_req, _res, next) => {
+		next(new XrpcError(502, "UpstreamFailure", "Bad Gateway", "putRecord"));
+	});
+
+	app.get("/xrpc/test.oauthServerDown", (_req, _res, next) => {
+		next(
+			new OAuthResolverError(
+				"Failed to resolve OAuth server metadata for issuer: https://pds.example.com",
+			),
+		);
 	});
 
 	app.get("/xrpc/test.retryLater", (_req, _res, next) => {
@@ -131,6 +148,42 @@ describe("respondWithError", () => {
 		expect(response.status).toBe(400);
 		expect(await response.json()).toMatchObject({ error: "BlobNotFound" });
 		expect(log.error).not.toHaveBeenCalled();
+	});
+
+	it("answers a blob the upstream rejects as too large with a 400 BlobTooLarge", async () => {
+		const { log, request } = await serve();
+
+		const response = await request("/xrpc/test.blobTooLarge");
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ error: "BlobTooLarge" });
+		expect(log.error).not.toHaveBeenCalled();
+	});
+
+	it("answers a failing upstream as 502 without reporting it", async () => {
+		const { log, request } = await serve();
+
+		const response = await request("/xrpc/test.upstreamDown");
+
+		expect(response.status).toBe(502);
+		expect(await response.json()).toMatchObject({ error: "UpstreamFailure" });
+		expect(log.error).not.toHaveBeenCalled();
+
+		expect(log.warn).toHaveBeenCalledWith(
+			expect.objectContaining({ method: "putRecord" }),
+			"route.upstreamFailure",
+		);
+	});
+
+	it("answers an unreachable OAuth server as 502 without reporting it", async () => {
+		const { log, request } = await serve();
+
+		const response = await request("/xrpc/test.oauthServerDown");
+
+		expect(response.status).toBe(502);
+		expect(await response.json()).toMatchObject({ error: "UpstreamFailure" });
+		expect(log.error).not.toHaveBeenCalled();
+		expect(log.warn).toHaveBeenCalledOnce();
 	});
 
 	it("rounds the retry hint of a retry-later error up", async () => {

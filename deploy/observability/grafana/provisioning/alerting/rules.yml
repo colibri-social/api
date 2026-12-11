@@ -138,7 +138,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'sum by (node) (rate(colibri_xrpc_duration_seconds_count{status=~"5.."}[5m])) / clamp_min(sum by (node) (rate(colibri_xrpc_duration_seconds_count[5m])), 0.1)'
+              expr: 'sum by (node) (increase(colibri_xrpc_duration_seconds_count{status=~"500|503"}[15m])) / clamp_min(sum by (node) (increase(colibri_xrpc_duration_seconds_count[15m])), 500)'
           - refId: C
             datasourceUid: __expr__
             model:
@@ -155,7 +155,7 @@ groups:
         labels:
           severity: warning
         annotations:
-          summary: 'Over 2% of XRPC requests on {{ $labels.node }} fail with a 5xx.'
+          summary: '{{ humanizePercentage $values.A.Value }} of XRPC requests on {{ $labels.node }} failed with a 500 or 503 in the last 15 minutes.'
       - uid: colibri-read-only
         title: Read-only mode
         condition: C
@@ -323,7 +323,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'absent_over_time(colibri_bridge_up[3m])'
+              expr: 'max(max_over_time(colibri_bridge_up[3m])) or vector(0)'
           - refId: C
             datasourceUid: __expr__
             model:
@@ -332,15 +332,15 @@ groups:
               expression: A
               conditions:
                 - evaluator:
-                    type: gt
-                    params: [0]
+                    type: lt
+                    params: [1]
         for: 2m
-        noDataState: Alerting
+        noDataState: OK
         execErrState: Error
         labels:
           severity: critical
         annotations:
-          summary: 'The bridge process hasn''t reported metrics for 5 minutes. Check the bridge container on hel-1.'
+          summary: 'The bridge process hasn''t reported itself up for 5 minutes. Check the bridge container on hel-1.'
       - uid: colibri-bridge-stream-disconnected
         title: Bridge event stream disconnected
         condition: C
@@ -653,7 +653,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: 'sum by (method) (increase(colibri_xrpc_duration_seconds_count{method=~"social.colibri.beta.bridge.+", status=~"5.."}[15m])) / clamp_min(sum by (method) (increase(colibri_xrpc_duration_seconds_count{method=~"social.colibri.beta.bridge.+"}[15m])), 20)'
+              expr: 'sum by (method) (increase(colibri_xrpc_duration_seconds_count{method=~"social.colibri.beta.bridge.+", status=~"500|503"}[15m])) / clamp_min(sum by (method) (increase(colibri_xrpc_duration_seconds_count{method=~"social.colibri.beta.bridge.+"}[15m])), 20)'
           - refId: C
             datasourceUid: __expr__
             model:

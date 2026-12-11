@@ -1,3 +1,4 @@
+import { OAuthResolverError } from "@atproto/oauth-client-node";
 import { InvalidRequestError, ResponseType, XRPCError } from "@atproto/xrpc-server";
 import { XrpcError } from "@colibri-social/space";
 import type { ErrorRequestHandler } from "express";
@@ -35,6 +36,35 @@ const asMissingBlob = (error: unknown): XRPCError | null => {
 	return new InvalidRequestError(BLOB_MISSING, "BlobNotFound");
 };
 
+const BLOB_TOO_LARGE = "This file is too big for the Space's host. Pick a smaller one.";
+
+const asPayloadTooLarge = (error: unknown): XRPCError | null => {
+	if (!(error instanceof XrpcError) || error.status !== 413) return null;
+
+	return new InvalidRequestError(BLOB_TOO_LARGE, "BlobTooLarge");
+};
+
+const UPSTREAM_FAILED = "This Space's host isn't working right now. Try again later.";
+
+const isUpstreamFailure = (error: unknown): boolean => {
+	if (error instanceof OAuthResolverError) return true;
+
+	return error instanceof XrpcError && error.status === 502;
+};
+
+const asUpstreamFailure = (error: unknown): XRPCError | null => {
+	if (!isUpstreamFailure(error)) return null;
+
+	return new XRPCError(ResponseType.UpstreamFailure, UPSTREAM_FAILED, "UpstreamFailure");
+};
+
+const upstreamFailureContext = (error: unknown) => {
+	return {
+		method: error instanceof XrpcError ? error.method : undefined,
+		reason: error instanceof Error ? error.message : String(error),
+	};
+};
+
 const asRetryLater = (error: unknown): RetryLaterError | null => {
 	if (error instanceof RetryLaterError) return error;
 
@@ -49,12 +79,20 @@ export const respondWithError = (log: Pick<Logger, "error" | "warn">): ErrorRequ
 	return (error: unknown, _req, res, next) => {
 		const retryLater = asRetryLater(error);
 		const upstreamTimeout = asUpstreamTimeout(error);
+		const upstreamFailure = asUpstreamFailure(error);
 
 		const xrpcError =
-			retryLater ?? upstreamTimeout ?? asMissingBlob(error) ?? XRPCError.fromError(error);
+			retryLater ??
+			upstreamTimeout ??
+			upstreamFailure ??
+			asMissingBlob(error) ??
+			asPayloadTooLarge(error) ??
+			XRPCError.fromError(error);
 
 		if (upstreamTimeout && error instanceof XrpcError) {
 			log.warn({ method: error.method }, "route.upstreamTimeout");
+		} else if (upstreamFailure) {
+			log.warn(upstreamFailureContext(error), "route.upstreamFailure");
 		} else if (xrpcError.statusCode >= 500 && !isClientAbort(error)) {
 			reportFailure(error, { stage: "route", status: xrpcError.statusCode });
 
