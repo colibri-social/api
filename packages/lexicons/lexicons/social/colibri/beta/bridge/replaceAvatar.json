@@ -29,7 +29,7 @@
 						"avatar": {
 							"type": "blob",
 							"accept": ["image/png", "image/jpeg", "image/gif", "image/webp"],
-							"maxSize": 1000000,
+							"maxSize": 5242880,
 							"description": "The new avatar, uploaded with uploadBlob. Leave it out to remove the avatar."
 						}
 					}

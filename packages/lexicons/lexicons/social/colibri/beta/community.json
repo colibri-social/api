@@ -30,13 +30,13 @@
 						"type": "blob",
 						"accept": ["image/jpeg", "image/png", "image/gif", "image/webp"],
 						"description": "Square image shown as the community's icon.",
-						"maxSize": 1048576
+						"maxSize": 5242880
 					},
 					"banner": {
 						"type": "blob",
 						"accept": ["image/jpeg", "image/png", "image/gif", "image/webp"],
 						"description": "Wide image shown at the top of the community.",
-						"maxSize": 4194304
+						"maxSize": 10485760
 					},
 					"migratedFrom": {
 						"type": "string",

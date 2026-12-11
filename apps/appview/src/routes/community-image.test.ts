@@ -251,18 +251,36 @@ describe("community images", () => {
 		expect(uploads).toHaveLength(0);
 	});
 
-	it("refuses an image over the size cap for its kind", async () => {
+	const pngOfSize = (bytes: number) => {
+		const image = new Uint8Array(bytes);
+
+		image.set(PNG, 0);
+
+		return image;
+	};
+
+	it.each([
+		["picture", 5 * 1024 * 1024],
+		["banner", 10 * 1024 * 1024],
+	] as const)("refuses a %s over its size cap", async (kind, cap) => {
 		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
 
-		const tooBig = new Uint8Array(1024 * 1024 + 1);
-
-		tooBig.set(PNG, 0);
-
 		await expect(
-			handlePutCommunityImage(ctx, OWNER, { community: COMMUNITY, kind: "picture" }, tooBig),
-		).rejects.toThrow(/exceed/);
+			handlePutCommunityImage(ctx, OWNER, { community: COMMUNITY, kind }, pngOfSize(cap + 1)),
+		).rejects.toMatchObject({ customErrorName: "ImageTooLarge" });
 
 		expect(uploads).toHaveLength(0);
+	});
+
+	it.each([
+		["picture", 5 * 1024 * 1024],
+		["banner", 10 * 1024 * 1024],
+	] as const)("accepts a %s at its size cap", async (kind, cap) => {
+		await setRecord({ $type: COLLECTIONS.community, name: "Test Community" });
+
+		await handlePutCommunityImage(ctx, OWNER, { community: COMMUNITY, kind }, pngOfSize(cap));
+
+		expect(uploads[0]?.bytes.byteLength).toBe(cap);
 	});
 
 	it("accepts a streamed body and caps it while streaming", async () => {

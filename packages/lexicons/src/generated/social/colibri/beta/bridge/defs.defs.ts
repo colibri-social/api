@@ -51,7 +51,7 @@ type Attribution = { $type?: "social.colibri.beta.bridge.defs#attribution";
 export type { Attribution };
 
 /** Who wrote a record on another service. The community writes every bridged record, and the AppView honours this attribution only on records the community itself wrote. */
-const attribution = /*#__PURE__*/ l.typedObject<Attribution>($nsid, "attribution", /*#__PURE__*/ l.object({"registration":/*#__PURE__*/ l.string({"format":"tid"}),"platform":/*#__PURE__*/ l.string({"maxLength":64}),"remoteId":/*#__PURE__*/ l.string({"maxLength":256}),"name":/*#__PURE__*/ l.string({"maxLength":128}),"avatar":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.blob({"accept":["image/png","image/jpeg","image/gif","image/webp"],"maxSize":1000000})),"remoteMessage":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"imported":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean())}));
+const attribution = /*#__PURE__*/ l.typedObject<Attribution>($nsid, "attribution", /*#__PURE__*/ l.object({"registration":/*#__PURE__*/ l.string({"format":"tid"}),"platform":/*#__PURE__*/ l.string({"maxLength":64}),"remoteId":/*#__PURE__*/ l.string({"maxLength":256}),"name":/*#__PURE__*/ l.string({"maxLength":128}),"avatar":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.blob({"accept":["image/png","image/jpeg","image/gif","image/webp"],"maxSize":5242880})),"remoteMessage":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"imported":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean())}));
 
 export { attribution };
 
@@ -76,7 +76,7 @@ type RemoteAuthor = { $type?: "social.colibri.beta.bridge.defs#remoteAuthor";
 export type { RemoteAuthor };
 
 /** The person on the other service a bridge is writing for. */
-const remoteAuthor = /*#__PURE__*/ l.typedObject<RemoteAuthor>($nsid, "remoteAuthor", /*#__PURE__*/ l.object({"id":/*#__PURE__*/ l.string({"maxLength":256}),"name":/*#__PURE__*/ l.string({"maxLength":128}),"avatar":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.blob({"accept":["image/png","image/jpeg","image/gif","image/webp"],"maxSize":1000000}))}));
+const remoteAuthor = /*#__PURE__*/ l.typedObject<RemoteAuthor>($nsid, "remoteAuthor", /*#__PURE__*/ l.object({"id":/*#__PURE__*/ l.string({"maxLength":256}),"name":/*#__PURE__*/ l.string({"maxLength":128}),"avatar":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.blob({"accept":["image/png","image/jpeg","image/gif","image/webp"],"maxSize":5242880}))}));
 
 export { remoteAuthor };
 

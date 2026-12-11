@@ -24,8 +24,8 @@ type ImageBlob = {
 const IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 
 const MAX_IMAGE_BYTES: Record<CommunityImageKind, number> = {
-	picture: 1024 * 1024,
-	banner: 4 * 1024 * 1024,
+	picture: 5 * 1024 * 1024,
+	banner: 10 * 1024 * 1024,
 };
 
 const COMMUNITY_IMAGE_KINDS: readonly CommunityImageKind[] = ["picture", "banner"];

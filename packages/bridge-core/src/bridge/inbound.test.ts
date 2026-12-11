@@ -282,7 +282,7 @@ describe("avatars", () => {
 
 	it("posts without an avatar that is over the size limit", async () => {
 		client.fetchBytes.mockResolvedValueOnce({
-			bytes: new Uint8Array(1_000_001),
+			bytes: new Uint8Array(5 * 1024 * 1024 + 1),
 			mimeType: "image/gif",
 		});
 
@@ -303,14 +303,14 @@ describe("avatars", () => {
 			$type: "blob",
 			ref: { $link: "bafyhuge" },
 			mimeType: "image/gif",
-			size: 1_252_508,
+			size: 6_252_508,
 		});
 
 		withAvatar("m1", "https://cdn.test/a.gif");
 		await bridge.idle();
 
 		client.fetchBytes.mockResolvedValueOnce({
-			bytes: new Uint8Array(1_252_508),
+			bytes: new Uint8Array(6_252_508),
 			mimeType: "image/gif",
 		});
 

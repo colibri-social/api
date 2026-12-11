@@ -4,7 +4,7 @@ import type { BridgeCore } from "./core.js";
 
 type UploadedAvatar = { url: string; blob: BlobRef };
 
-const MAX_AVATAR_BYTES = 1_000_000;
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 const failedWith = (error: unknown, code: string): boolean => {
 	return error instanceof ColibriRequestError && error.error === code;
