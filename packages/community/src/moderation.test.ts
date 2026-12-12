@@ -594,6 +594,46 @@ describe("hierarchy", () => {
 			failure: "hierarchy",
 		});
 	});
+
+	describe("for a non-owner with role.manage", () => {
+		const MANAGER = "did:plc:manager";
+		const PEER = "did:plc:peer";
+
+		beforeEach(async () => {
+			await addRole("manager", 50, false, ["role.manage"]);
+			await addRole("helper", 10);
+			await addMember(MANAGER, ["manager"]);
+			await addMember(PEER, ["manager"]);
+		});
+
+		it("grants and revokes a lower role for a lower member", async () => {
+			await membership.setRoles(COMMUNITY, MANAGER, MEMBER, ["helper"]);
+			expect(await rolesOf(MEMBER)).toEqual(["helper"]);
+
+			await membership.setRoles(COMMUNITY, MANAGER, MEMBER, []);
+			expect(await rolesOf(MEMBER)).toEqual([]);
+		});
+
+		it("adds a second lower role next to one the member holds", async () => {
+			await addMember("did:plc:lower", ["helper"]);
+			await addRole("badge", 5);
+
+			await membership.setRoles(COMMUNITY, MANAGER, "did:plc:lower", ["helper", "badge"]);
+			expect(await rolesOf("did:plc:lower")).toEqual(["helper", "badge"]);
+		});
+
+		it("refuses changing roles for a member of equal rank", async () => {
+			await expect(
+				membership.setRoles(COMMUNITY, MANAGER, PEER, ["manager", "helper"]),
+			).rejects.toMatchObject({ failure: "hierarchy" });
+		});
+
+		it("refuses changing roles for a higher member", async () => {
+			await expect(
+				membership.setRoles(COMMUNITY, MANAGER, MOD, ["mod", "helper"]),
+			).rejects.toMatchObject({ failure: "hierarchy" });
+		});
+	});
 });
 
 describe("banning", () => {

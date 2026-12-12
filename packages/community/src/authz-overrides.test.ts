@@ -66,7 +66,7 @@ describe("permission overrides", () => {
 		expect(canPost(holder("did:plc:b", everyone, admins), readOnly)).toBe(true);
 	});
 
-	it("lets a higher role's Deny beat a lower role's Allow", () => {
+	it("lets any role's Allow beat another role's Deny, whatever their rank", () => {
 		const state = channel({
 			overrides: [
 				{ role: "mods", allow: ["message.send"], deny: [] },
@@ -75,7 +75,32 @@ describe("permission overrides", () => {
 		});
 
 		expect(canPost(holder("did:plc:a", everyone, mods), state)).toBe(true);
-		expect(canPost(holder("did:plc:b", everyone, mods, admins), state)).toBe(false);
+		expect(canPost(holder("did:plc:b", everyone, admins), state)).toBe(false);
+		expect(canPost(holder("did:plc:c", everyone, mods, admins), state)).toBe(true);
+	});
+
+	it("applies the default role's override before every other role's", () => {
+		const state = channel({
+			overrides: [
+				{ role: "everyone", allow: ["message.send"], deny: [] },
+				{ role: "mods", allow: [], deny: ["message.send"] },
+			],
+		});
+
+		expect(canPost(holder("did:plc:a", everyone), state)).toBe(true);
+		expect(canPost(holder("did:plc:b", everyone, mods), state)).toBe(false);
+	});
+
+	it("lets a channel's role Allow lift a category's role Deny", () => {
+		const state = channel({
+			overrides: [{ role: "mods", allow: ["message.send"], deny: [] }],
+			category: category({
+				overrides: [{ role: "admins", allow: [], deny: ["message.send"] }],
+			}),
+		});
+
+		expect(canPost(holder("did:plc:a", everyone, admins), state)).toBe(false);
+		expect(canPost(holder("did:plc:b", everyone, mods, admins), state)).toBe(true);
 	});
 
 	it("lets a member override beat every role override", () => {

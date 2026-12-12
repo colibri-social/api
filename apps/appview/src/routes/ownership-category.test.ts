@@ -316,6 +316,40 @@ describe("category permissions", () => {
 		});
 	});
 
+	it("adds the creator to a private category that leaves them out", async () => {
+		await database.db
+			.update(database.tables.members)
+			.set({ roles: ["mod", "members"] })
+			.where(eq(database.tables.members.did, MOD));
+
+		const { category } = await handleCreateCategory(ctx, writer, communities, COMMUNITY, MOD, {
+			name: "Staff",
+			permissionOverrides: HIDDEN,
+		});
+
+		expect(category.permissionOverrides).toEqual([
+			...HIDDEN,
+			{ member: MOD, allow: ["channel.view"], deny: [] },
+		]);
+	});
+
+	it("refuses an update that hides the category from the caller", async () => {
+		await database.db
+			.update(database.tables.members)
+			.set({ roles: ["mod", "members"] })
+			.where(eq(database.tables.members.did, MOD));
+
+		const { category } = await handleCreateCategory(ctx, writer, communities, COMMUNITY, MOD, {
+			name: "Staff",
+		});
+
+		await expect(
+			handleUpdateCategory(ctx, writer, communities, COMMUNITY, MOD, category.rkey, {
+				permissionOverrides: HIDDEN,
+			}),
+		).rejects.toMatchObject({ error: "SelfLockout" });
+	});
+
 	it("hides channels in a private category from members outside it", async () => {
 		const { category } = await handleCreateCategory(ctx, writer, communities, COMMUNITY, MOD, {
 			name: "Staff",

@@ -121,14 +121,6 @@ const holdsAny = (authz: ActorAuthz, roles: string[]): boolean => {
 	return authz.roles.some((role) => roles.includes(role.rkey));
 };
 
-const byRank = (roles: readonly RoleState[]) => {
-	return [...roles].sort((left, right) => {
-		if (left.isDefault !== right.isDefault) return left.isDefault ? 1 : -1;
-
-		return right.position - left.position;
-	});
-};
-
 const answerOf = (override: PermissionOverride, permission: string): Answer => {
 	if (override.deny.includes(permission)) return "deny";
 	if (override.allow.includes(permission)) return "allow";
@@ -136,24 +128,41 @@ const answerOf = (override: PermissionOverride, permission: string): Answer => {
 	return null;
 };
 
-const overrideAnswer = (
-	authz: ActorAuthz,
+const applyAnswer = (inherited: boolean, answer: Answer): boolean => {
+	return answer ? answer === "allow" : inherited;
+};
+
+const roleAnswer = (
+	roles: readonly RoleState[],
 	overrides: readonly PermissionOverride[],
 	permission: string,
 ): Answer => {
-	const own = overrides.find((override) => override.member === authz.actor);
-	const personal = own ? answerOf(own, permission) : null;
-
-	if (personal) return personal;
-
-	for (const role of byRank(authz.roles)) {
+	const answers = roles.map((role) => {
 		const override = overrides.find((entry) => entry.role === role.rkey);
-		const answer = override ? answerOf(override, permission) : null;
 
-		if (answer) return answer;
-	}
+		return override ? answerOf(override, permission) : null;
+	});
+
+	if (answers.includes("allow")) return "allow";
+	if (answers.includes("deny")) return "deny";
 
 	return null;
+};
+
+const layerOverrides = (
+	authz: ActorAuthz,
+	overrides: readonly PermissionOverride[],
+	permission: string,
+	inherited: boolean,
+): boolean => {
+	const everyone = authz.roles.filter((role) => role.isDefault);
+	const others = authz.roles.filter((role) => !role.isDefault);
+	const own = overrides.find((override) => override.member === authz.actor);
+
+	const afterEveryone = applyAnswer(inherited, roleAnswer(everyone, overrides, permission));
+	const afterRoles = applyAnswer(afterEveryone, roleAnswer(others, overrides, permission));
+
+	return applyAnswer(afterRoles, own ? answerOf(own, permission) : null);
 };
 
 const LEGACY_TEXT_POSTING: readonly ChannelPermission[] = ["message.send"];
@@ -200,28 +209,19 @@ const legacyRoleAnswer = (authz: ActorAuthz, skey: string, permission: string): 
 	return allowed ? "allow" : null;
 };
 
-const scopeAnswer = (
+const scopeAllows = (
 	authz: ActorAuthz,
 	scope: ScopeState,
 	permission: string,
 	posting: readonly string[],
+	inherited: boolean,
 	skey?: string,
-): Answer => {
-	if (scope.overrides) return overrideAnswer(authz, scope.overrides, permission);
+): boolean => {
+	if (scope.overrides) return layerOverrides(authz, scope.overrides, permission, inherited);
 
 	const role = skey ? legacyRoleAnswer(authz, skey, permission) : null;
 
-	return role ?? legacyAudienceAnswer(authz, scope, permission, posting);
-};
-
-const resolveInChannel = (authz: ActorAuthz, permission: string, channel: ChannelState): Answer => {
-	const posting = legacyPostingKeys(channel);
-	const own = scopeAnswer(authz, channel, permission, posting, channel.skey);
-
-	if (own) return own;
-	if (!channel.category) return null;
-
-	return scopeAnswer(authz, channel.category, permission, posting);
+	return applyAnswer(inherited, role ?? legacyAudienceAnswer(authz, scope, permission, posting));
 };
 
 const holdsBase = (authz: ActorAuthz, permission: string): boolean => {
@@ -231,11 +231,14 @@ const holdsBase = (authz: ActorAuthz, permission: string): boolean => {
 };
 
 const allowedIn = (authz: ActorAuthz, permission: string, channel: ChannelState): boolean => {
-	const answer = resolveInChannel(authz, permission, channel);
+	const posting = legacyPostingKeys(channel);
+	const base = holdsBase(authz, permission);
 
-	if (answer) return answer === "allow";
+	const inherited = channel.category
+		? scopeAllows(authz, channel.category, permission, posting, base)
+		: base;
 
-	return holdsBase(authz, permission);
+	return scopeAllows(authz, channel, permission, posting, inherited, channel.skey);
 };
 
 export type HasOptions = {

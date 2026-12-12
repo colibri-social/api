@@ -1,6 +1,12 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import { CommunityLoader, type CommunityWriter, type RecordWrite } from "@colibri-social/community";
-import { COLLECTIONS, channelSpace, communitySpaces, SPACE_TYPES } from "@colibri-social/lexicons";
+import {
+	COLLECTIONS,
+	channelSpace,
+	communitySpaces,
+	type PermissionOverrideShape,
+	SPACE_TYPES,
+} from "@colibri-social/lexicons";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { silentAnnouncer } from "../announce.js";
@@ -48,6 +54,13 @@ const setStoredLinkEmbeds = (linkEmbeds: boolean | null) => {
 		.update(database.tables.channels)
 		.set({ linkEmbeds })
 		.where(eq(database.tables.channels.space, SPACE));
+};
+
+const setAdminRoles = (roles: string[]) => {
+	return database.db
+		.update(database.tables.members)
+		.set({ roles })
+		.where(eq(database.tables.members.did, ADMIN));
 };
 
 const update = (input: Parameters<typeof handleUpdateChannel>[5]) => {
@@ -452,6 +465,37 @@ describe("updating a channel's permission overrides", () => {
 			update({ permissionOverrides: [{ member: ADMIN, allow: [], deny: ["message.send"] }] }),
 		).rejects.toMatchObject({ customErrorName: "Forbidden" });
 	});
+
+	it("refuses overrides that take the caller's own view away", async () => {
+		await expect(
+			update({
+				permissionOverrides: [{ member: ADMIN, allow: [], deny: ["channel.view"] }],
+			}),
+		).rejects.toMatchObject({ customErrorName: "SelfLockout" });
+	});
+
+	it("allows overrides that hide the channel from others while the caller keeps it", async () => {
+		await setAdminRoles(["admin", "members"]);
+
+		const { channel } = await update({
+			permissionOverrides: [
+				{ role: "members", allow: [], deny: ["channel.view"] },
+				{ member: ADMIN, allow: ["channel.view"], deny: [] },
+			],
+		});
+
+		expect(channel).toMatchObject({ private: true });
+	});
+
+	it("refuses a default role deny that hides the channel from the caller too", async () => {
+		await setAdminRoles(["admin", "members"]);
+
+		await expect(
+			update({
+				permissionOverrides: [{ role: "members", allow: [], deny: ["channel.view"] }],
+			}),
+		).rejects.toMatchObject({ customErrorName: "SelfLockout" });
+	});
 });
 
 describe("creating a channel", () => {
@@ -515,6 +559,77 @@ describe("creating a channel", () => {
 	it("rejects a category that does not exist", async () => {
 		await expect(create(OTHER_CATEGORY)).rejects.toMatchObject({
 			customErrorName: "CategoryNotFound",
+		});
+	});
+
+	describe("with an audience", () => {
+		const createFor = (permissionOverrides: PermissionOverrideShape[]) => {
+			return handleCreateChannel(ctx, fakeWriter(), communities, COMMUNITY, ADMIN, {
+				type: SPACE_TYPES.channelText,
+				name: "new",
+				permissionOverrides,
+			});
+		};
+
+		const channelOverrides = () => {
+			const write = writes.find((entry) => entry.collection === COLLECTIONS.channel);
+
+			return (write?.record as { permissionOverrides?: unknown[] } | undefined)
+				?.permissionOverrides;
+		};
+
+		beforeEach(async () => {
+			await database.db
+				.update(database.tables.roles)
+				.set({ permissions: ["channel.create", "role.manage"] })
+				.where(eq(database.tables.roles.rkey, "admin"));
+
+			await database.db.insert(database.tables.roles).values([
+				{
+					community: COMMUNITY,
+					rkey: "members",
+					name: "Members",
+					permissions: [],
+					position: 0,
+					isDefault: true,
+				},
+				{
+					community: COMMUNITY,
+					rkey: "staff",
+					name: "Staff",
+					permissions: [],
+					position: 10,
+				},
+			]);
+
+			await setAdminRoles(["admin", "members"]);
+		});
+
+		it("adds the creator when the audience leaves them out", async () => {
+			const { channel } = await createFor([
+				{ role: "members", allow: [], deny: ["channel.view"] },
+				{ role: "staff", allow: ["channel.view"], deny: [] },
+			]);
+
+			expect(channelOverrides()).toContainEqual({
+				member: ADMIN,
+				allow: ["channel.view"],
+				deny: [],
+			});
+
+			expect(channel).toMatchObject({ private: true });
+		});
+
+		it("leaves the audience alone when it already includes the creator", async () => {
+			await createFor([
+				{ role: "members", allow: [], deny: ["channel.view"] },
+				{ member: ADMIN, allow: ["channel.view"], deny: [] },
+			]);
+
+			expect(channelOverrides()).toEqual([
+				{ role: "members", allow: [], deny: ["channel.view"] },
+				{ member: ADMIN, allow: ["channel.view"], deny: [] },
+			]);
 		});
 	});
 });

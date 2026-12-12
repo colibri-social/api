@@ -1,5 +1,10 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
-import { type ActorAuthz, type CommunityWriter, has } from "@colibri-social/community";
+import {
+	type ActorAuthz,
+	type CommunityWriter,
+	has,
+	toChannelState,
+} from "@colibri-social/community";
 import {
 	COLLECTIONS,
 	type PermissionOverrideShape,
@@ -24,8 +29,10 @@ import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
 import { type ChannelScopeContext, type ChannelView, CommunityViews } from "../views/community.js";
 import {
+	assertKeepsView,
 	authorizeOverrideWrite,
 	currentOverrides,
+	keepCreatorView,
 	overridesRecordFields,
 } from "./permission-overrides.js";
 import { currentUncategorizedOrder, writeCommunitySettings } from "./settings.js";
@@ -217,9 +224,15 @@ export const handleCreateChannel = async (
 
 		if (input.category && !category) throw categoryNotFound();
 
-		const permissionOverrides = input.permissionOverrides
+		const requested = input.permissionOverrides
 			? await authorizeOverrideWrite(ctx, community, authz, [], input.permissionOverrides)
 			: [];
+
+		const permissionOverrides = keepCreatorView(
+			authz,
+			requested,
+			await ctx.loader.categoryScope(community, category?.rkey ?? null),
+		);
 
 		const host = await ctx.credentials.connect(community);
 
@@ -321,6 +334,20 @@ export const handleUpdateChannel = async (
 					input.permissionOverrides,
 				)
 			: (existing.permissionOverrides ?? null);
+
+		const nextCategory = input.removeCategory ? null : (input.category ?? existing.category);
+
+		if (input.permissionOverrides || nextCategory !== existing.category) {
+			const [scopeBefore, scopeAfter] = await Promise.all([
+				ctx.loader.categoryScope(community, existing.category),
+				ctx.loader.categoryScope(community, nextCategory),
+			]);
+
+			assertKeepsView(authz, toChannelState(existing, scopeBefore), {
+				...toChannelState(existing, scopeAfter),
+				overrides: permissionOverrides,
+			});
+		}
 
 		let category = existing.category;
 

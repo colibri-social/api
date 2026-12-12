@@ -1,6 +1,8 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
 import {
 	type ActorAuthz,
+	type CategoryScope,
+	type ChannelState,
 	has,
 	type LegacyConversion,
 	type LegacyScope,
@@ -22,6 +24,14 @@ const forbidden = (message: string) => {
 
 const invalid = (message: string) => {
 	return new InvalidRequestError(message, "InvalidRequest");
+};
+
+const NO_LEGACY = {
+	ownerOnly: false,
+	allowedRoles: [],
+	allowedMembers: [],
+	visibleToRoles: [],
+	visibleToMembers: [],
 };
 
 const targetOf = (override: PermissionOverride) => {
@@ -150,4 +160,57 @@ export const overridesRecordFields = (
 		...(legacy.visibleToRoles.length ? { visibleToRoles: legacy.visibleToRoles } : {}),
 		...(legacy.visibleToMembers.length ? { visibleToMembers: legacy.visibleToMembers } : {}),
 	};
+};
+
+export const draftChannel = (
+	overrides: PermissionOverride[] | null,
+	category: CategoryScope | null,
+): ChannelState => {
+	return {
+		...NO_LEGACY,
+		space: "",
+		skey: "",
+		overrides,
+		category,
+	};
+};
+
+const withMemberView = (overrides: PermissionOverride[], actor: string) => {
+	const own = overrides.find((override) => override.member === actor);
+	const rest = overrides.filter((override) => override !== own);
+
+	return [
+		...rest,
+		{
+			member: actor,
+			allow: [...new Set([...(own?.allow ?? []), "channel.view"])],
+			deny: (own?.deny ?? []).filter((permission) => permission !== "channel.view"),
+		},
+	];
+};
+
+export const keepCreatorView = (
+	authz: ActorAuthz,
+	overrides: PermissionOverride[],
+	category: CategoryScope | null,
+): PermissionOverride[] => {
+	if (has(authz, "channel.view", draftChannel(overrides, category))) return overrides;
+
+	return withMemberView(overrides, authz.actor);
+};
+
+export const keepCategoryCreatorView = (authz: ActorAuthz, scope: CategoryScope): CategoryScope => {
+	if (has(authz, "channel.view", draftChannel([], scope))) return scope;
+
+	return { ...scope, overrides: withMemberView(scope.overrides ?? [], authz.actor) };
+};
+
+export const assertKeepsView = (authz: ActorAuthz, before: ChannelState, after: ChannelState) => {
+	if (!has(authz, "channel.view", before)) return;
+	if (has(authz, "channel.view", after)) return;
+
+	throw new InvalidRequestError(
+		"this change would remove your own access to the channel",
+		"SelfLockout",
+	);
 };

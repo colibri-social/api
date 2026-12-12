@@ -16,7 +16,13 @@ import { ActorViews } from "../views/actor.js";
 import type { CategoryView } from "../views/community.js";
 import { CommunityViews } from "../views/community.js";
 import { type CategoryFields, categoryFields, categoryRecord } from "./category-record.js";
-import { authorizeOverrideWrite, currentOverrides } from "./permission-overrides.js";
+import {
+	assertKeepsView,
+	authorizeOverrideWrite,
+	currentOverrides,
+	draftChannel,
+	keepCategoryCreatorView,
+} from "./permission-overrides.js";
 import { currentCategoryOrder, writeCommunitySettings } from "./settings.js";
 import type { RouteDeps } from "./types.js";
 
@@ -115,7 +121,7 @@ export const handleCreateCategory = async (
 		const rkey = nextTid();
 		const order = await currentCategoryOrder(ctx, community);
 
-		const fields = await applyPermissions(
+		const requested = await applyPermissions(
 			ctx,
 			community,
 			authz,
@@ -131,6 +137,8 @@ export const handleCreateCategory = async (
 			},
 			input,
 		);
+
+		const fields = { ...requested, ...keepCategoryCreatorView(authz, requested) };
 
 		await writer.put(community, {
 			space: writer.spaces(community).configuration,
@@ -172,13 +180,17 @@ export const handleUpdateCategory = async (
 
 		if (!existing) throw categoryNotFound();
 
+		const previous = categoryFields(existing);
+
 		const fields = await applyPermissions(
 			ctx,
 			community,
 			authz,
-			{ ...categoryFields(existing), name: input.name ?? existing.name },
+			{ ...previous, name: input.name ?? existing.name },
 			input,
 		);
+
+		assertKeepsView(authz, draftChannel([], previous), draftChannel([], fields));
 
 		await writer.put(community, {
 			space: writer.spaces(community).configuration,
