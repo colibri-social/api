@@ -18,6 +18,7 @@ import {
 	honoredLabelers,
 	messageLabels,
 	messageRefKey,
+	movedDestinations,
 } from "@colibri-social/projections";
 import { spaceRecordUri } from "@colibri-social/space";
 import {
@@ -645,6 +646,36 @@ const parentChannels = async (
 	return new Map(rows.map((row) => [row.space, { channel: row.channel, name: row.name }]));
 };
 
+const movedPlaces = async (
+	deps: NotificationDeps,
+	rows: readonly NotificationRow[],
+): Promise<Map<string, string>> => {
+	const communities = new Map<string, string>();
+
+	for (const row of rows) communities.set(row.space, row.community);
+
+	const places = new Map<string, string>();
+
+	await Promise.all(
+		[...communities].map(async ([space, community]) => {
+			const destinations = await movedDestinations(deps, space, [community]);
+
+			for (const [ref, destination] of destinations) {
+				places.set(`${space}${KEY_SEP}${ref}`, destination);
+			}
+		}),
+	);
+
+	return places;
+};
+
+const placeOf = (places: Map<string, string>, row: NotificationRow): string => {
+	return (
+		places.get(`${row.space}${KEY_SEP}${messageRefKey(row.messageAuthor, row.messageRkey)}`) ??
+		row.space
+	);
+};
+
 const deliveredView = (row: NotificationRow): NotificationView | undefined => {
 	if (!row.originAppview || !row.view) return undefined;
 
@@ -695,14 +726,16 @@ export const hydrateNotifications = async (
 
 	const authorDids = [...new Set(servable.map((row) => row.author))];
 
-	const [profiles, messages, channels] = await Promise.all([
+	const [profiles, messages, places] = await Promise.all([
 		authors.hydrate(authorDids),
 		loadMessages(deps, servable),
-		parentChannels(
-			deps,
-			servable.map((row) => row.space),
-		),
+		movedPlaces(deps, servable),
 	]);
+
+	const channels = await parentChannels(
+		deps,
+		servable.map((row) => placeOf(places, row)),
+	);
 
 	return servable.map((row) => {
 		const profile = profiles.get(row.author) ?? fallbackProfile(row.author);
@@ -716,14 +749,15 @@ export const hydrateNotifications = async (
 		const messageLabelsForRow =
 			labels.get(row.space)?.get(messageRefKey(row.messageAuthor, row.messageRkey)) ?? [];
 
-		const parent = channels.get(row.space);
+		const place = placeOf(places, row);
+		const parent = channels.get(place);
 
 		return {
 			id: row.id,
 			kind: row.kind,
 			author,
-			channel: asSpaceRef(parent?.channel ?? row.space),
-			thread: parent ? asSpaceRef(row.space) : undefined,
+			channel: asSpaceRef(parent?.channel ?? place),
+			thread: parent ? asSpaceRef(place) : undefined,
 			threadName: parent?.name,
 			community: asDid(row.community),
 			message: messageRow ? toMessageView(messageRow, author, messageLabelsForRow) : undefined,

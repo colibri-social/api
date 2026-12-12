@@ -1,5 +1,5 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
-import { COLLECTIONS, channelSpace } from "@colibri-social/lexicons";
+import { COLLECTIONS, channelSpace, LABEL_VALUES, threadSpace } from "@colibri-social/lexicons";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { NotificationDeps } from "./deps.js";
 import { nextId } from "./id.js";
@@ -17,6 +17,8 @@ import {
 
 const COMMUNITY = "did:plc:community0000000000000000";
 const CHANNEL = channelSpace(COMMUNITY, "social.colibri.beta.channel.text", "3lkchannel1");
+const OTHER_CHANNEL = channelSpace(COMMUNITY, "social.colibri.beta.channel.text", "3lkchannel2");
+const THREAD = threadSpace(COMMUNITY, "3lkthread1");
 const AUTHOR = "did:plc:author00000000000000000000";
 const RECIPIENT = "did:plc:recipient000000000000000";
 
@@ -312,6 +314,83 @@ describe("hidden messages", () => {
 		expect(view?.message?.labels).toEqual([
 			expect.objectContaining({ src: COMMUNITY, val: "spoiler" }),
 		]);
+	});
+});
+
+describe("moved messages", () => {
+	const move = async (subjectRkey: string, destination: string, negated = false) => {
+		await database.db.insert(database.tables.labels).values({
+			space: CHANNEL,
+			src: COMMUNITY,
+			rkey: nextId(),
+			subjectDid: AUTHOR,
+			subjectCollection: COLLECTIONS.message,
+			subjectRkey,
+			val: LABEL_VALUES.moved,
+			negated,
+			destination,
+			batch: "3lkbatch0001",
+			createdAt: "2026-08-23T00:00:00.000Z",
+		});
+	};
+
+	const hydrateOne = async () => {
+		const rows = await database.db.select().from(database.tables.notifications);
+		const [view] = await hydrateNotifications(deps, rows, { hydrate: async () => new Map() });
+
+		return view;
+	};
+
+	beforeEach(async () => {
+		await insertMessage("3lkmsg1");
+		await insertNotification({ kind: "mention", messageRkey: "3lkmsg1" });
+	});
+
+	it("points a ping at the channel its message moved to", async () => {
+		await move("3lkmsg1", OTHER_CHANNEL);
+
+		const view = await hydrateOne();
+
+		expect(view?.channel).toBe(OTHER_CHANNEL);
+		expect(view?.thread).toBeUndefined();
+		expect(view?.message?.text).toBe("hello world");
+	});
+
+	it("points a ping at the thread its message moved to", async () => {
+		await database.db.insert(database.tables.threads).values({
+			space: THREAD,
+			community: COMMUNITY,
+			channel: CHANNEL,
+			skey: "3lkthread1",
+			name: "Launch plans",
+			createdBy: AUTHOR,
+			createdAt: "2026-08-23T00:00:00.000Z",
+			visibleToRoles: [],
+			visibleToMembers: [],
+			lastActivityAt: "2026-08-23T00:00:00.000Z",
+			indexedAt: "2026-08-23T00:00:00.000Z",
+		});
+
+		await move("3lkmsg1", THREAD);
+
+		const view = await hydrateOne();
+
+		expect(view?.channel).toBe(CHANNEL);
+		expect(view?.thread).toBe(THREAD);
+		expect(view?.threadName).toBe("Launch plans");
+	});
+
+	it("keeps a ping in its channel once the move is undone", async () => {
+		await move("3lkmsg1", OTHER_CHANNEL);
+		await move("3lkmsg1", OTHER_CHANNEL, true);
+
+		expect((await hydrateOne())?.channel).toBe(CHANNEL);
+	});
+
+	it("keeps a ping in its channel when another message moved", async () => {
+		await move("3lkmsg2", OTHER_CHANNEL);
+
+		expect((await hydrateOne())?.channel).toBe(CHANNEL);
 	});
 });
 

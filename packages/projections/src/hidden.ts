@@ -168,22 +168,30 @@ const movedLabelsIn = async (
 		.orderBy(asc(table.rkey));
 };
 
+export const movedDestinations = async (
+	deps: SuppressionDeps,
+	space: string,
+	sources: readonly string[],
+): Promise<Map<string, string>> => {
+	const destinations = new Map<string, string>();
+
+	if (sources.length === 0) return destinations;
+
+	for (const row of latestPerSubject(await movedLabelsIn(deps, space, sources)).values()) {
+		if (row.negated || !row.destination) continue;
+
+		destinations.set(messageRefKey(row.subjectDid, row.subjectRkey), row.destination);
+	}
+
+	return destinations;
+};
+
 export const movedOutOf = async (
 	deps: SuppressionDeps,
 	space: string,
 	sources: readonly string[],
 ): Promise<Set<string>> => {
-	const gone = new Set<string>();
-
-	if (sources.length === 0) return gone;
-
-	for (const row of latestPerSubject(await movedLabelsIn(deps, space, sources)).values()) {
-		if (row.negated || !row.destination) continue;
-
-		gone.add(messageRefKey(row.subjectDid, row.subjectRkey));
-	}
-
-	return gone;
+	return new Set((await movedDestinations(deps, space, sources)).keys());
 };
 
 export const movedInto = async (
