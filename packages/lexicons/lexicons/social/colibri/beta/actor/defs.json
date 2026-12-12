@@ -568,8 +568,8 @@
 			"properties": {
 				"swipeLeftAction": {
 					"type": "string",
-					"knownValues": ["members", "reply"],
-					"description": "What swiping left on a message does."
+					"knownValues": ["members", "threads", "reply"],
+					"description": "What swiping left in a channel does."
 				},
 				"doubleTapEnabled": {
 					"type": "boolean",

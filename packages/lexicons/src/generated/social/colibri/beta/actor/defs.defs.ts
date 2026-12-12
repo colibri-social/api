@@ -598,9 +598,9 @@ export { clientPreferences };
 type Controls = { $type?: "social.colibri.beta.actor.defs#controls";
 
   /**
-   * What swiping left on a message does.
+   * What swiping left in a channel does.
    */
-  "swipeLeftAction"?:"members" | "reply" | l.UnknownString;
+  "swipeLeftAction"?:"members" | "threads" | "reply" | l.UnknownString;
 
   /**
    * Whether double tapping a message does anything.
@@ -625,7 +625,7 @@ type Controls = { $type?: "social.colibri.beta.actor.defs#controls";
 export type { Controls };
 
 /** Touch gestures in a channel. */
-const controls = /*#__PURE__*/ l.typedObject<Controls>($nsid, "controls", /*#__PURE__*/ l.object({"swipeLeftAction":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["members","reply"]}>()),"doubleTapEnabled":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"doubleTapAction":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["react","editOrReply"]}>()),"doubleTapReactionEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":64,"maxGraphemes":1})),"doubleTapReactionCustomEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"at-uri"}))}));
+const controls = /*#__PURE__*/ l.typedObject<Controls>($nsid, "controls", /*#__PURE__*/ l.object({"swipeLeftAction":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["members","threads","reply"]}>()),"doubleTapEnabled":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.boolean()),"doubleTapAction":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["react","editOrReply"]}>()),"doubleTapReactionEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":64,"maxGraphemes":1})),"doubleTapReactionCustomEmoji":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"at-uri"}))}));
 
 export { controls };
 
