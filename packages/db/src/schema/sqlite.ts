@@ -50,7 +50,7 @@ export type HostAuthorizationIntent = "adopt" | "reconnect";
 export type NodeRole = "main" | "failover" | "api" | "live" | "voice";
 export type NodeState = "joining" | "active" | "draining" | "maintenance" | "retired" | "down";
 export type WriteMode = "normal" | "queued" | "readOnly";
-export type HostAuthorizationStatus = "pending" | "done" | "failed";
+export type HostAuthorizationStatus = "pending" | "signedIn" | "done" | "failed";
 
 export type HostAuthorizationInput = {
 	name?: string;

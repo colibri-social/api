@@ -14,7 +14,7 @@ export const $params = /*#__PURE__*/ l.params({"request":/*#__PURE__*/ l.string(
 
 export type $Params = l.InferOutput<typeof $params>;
 
-export const $output = /*#__PURE__*/ l.jsonPayload({"status":/*#__PURE__*/ l.string<{"knownValues":["pending","done","failed"]}>(),"community":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"did"})),"failure":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["cancelled","wrongAccount","spacesUnsupported","alreadyHosts","failed"]}>()),"signedInAs":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string())});
+export const $output = /*#__PURE__*/ l.jsonPayload({"status":/*#__PURE__*/ l.string<{"knownValues":["pending","signedIn","done","failed"]}>(),"community":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"did"})),"failure":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["cancelled","wrongAccount","spacesUnsupported","alreadyHosts","failed"]}>()),"signedInAs":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string())});
 
 export type $Output<B = l.BinaryData> = l.InferPayload<typeof $output, B>;
 export type $OutputBody<B = l.BinaryData> = l.InferPayloadBody<typeof $output, B>;

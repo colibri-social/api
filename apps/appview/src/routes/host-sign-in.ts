@@ -23,7 +23,7 @@ import { isAbandonedAdoption, leftoverIsOurs } from "./abandoned-adoption.js";
 import { asyncHandler } from "./async-handler.js";
 import { announceCommunityCreated } from "./community-provision.js";
 import { rollBackAdoption } from "./host-adopt-rollback.js";
-import { appReturnLink, type HostSignInFailure, settle } from "./hosting-access.js";
+import { appReturnLink, type HostSignInFailure, markSignedIn, settle } from "./hosting-access.js";
 
 const CALLBACK_LOCK_WAIT_MS = 90_000;
 
@@ -182,7 +182,7 @@ export const finishSignIn = async (
 		.where(eq(table.id, signIn.request))
 		.limit(1);
 
-	if (row?.status !== "pending") {
+	if (row?.status !== "pending" && row?.status !== "signedIn") {
 		return { id: signIn.request, failure: "failed" };
 	}
 
@@ -253,22 +253,27 @@ const storedReturnLink = async (
 	return appReturnLink(row?.input?.returnTo);
 };
 
+type CallbackOutcome =
+	| { status: "signedIn"; id: string }
+	| { status: "failed"; id?: string; failure: HostSignInFailure };
+
 const returnTo = (
 	ctx: AppContext,
 	res: Response,
-	outcome: { id?: string; failure?: HostSignInFailure },
+	outcome: CallbackOutcome,
 	appLink?: string,
 ): void => {
 	const target = appLink ?? ctx.config.HOST_OAUTH_RETURN_URL;
+	const failure = outcome.status === "failed" ? outcome.failure : undefined;
 
 	if (target) {
 		const url = new URL(target);
 
 		if (outcome.id) url.searchParams.set("hostRequest", outcome.id);
 
-		url.searchParams.set("hostStatus", outcome.failure ? "failed" : "done");
+		url.searchParams.set("hostStatus", outcome.status);
 
-		if (outcome.failure) url.searchParams.set("hostFailure", outcome.failure);
+		if (failure) url.searchParams.set("hostFailure", failure);
 
 		res.redirect(303, url.toString());
 
@@ -276,10 +281,10 @@ const returnTo = (
 	}
 
 	res
-		.status(outcome.failure ? 400 : 200)
+		.status(failure ? 400 : 200)
 		.type("html")
 		.send(
-			outcome.failure
+			failure
 				? RETURN_PAGE("Signing in didn't work", "Go back to Colibri to see what happened.")
 				: RETURN_PAGE("You're signed in", "Go back to Colibri. You can close this tab."),
 		);
@@ -341,21 +346,26 @@ const completeCallback = async (
 		returnTo(
 			ctx,
 			res,
-			{ id: request ?? undefined, failure },
+			{ status: "failed", id: request ?? undefined, failure },
 			await storedReturnLink(ctx, request ?? undefined),
 		);
 
 		return;
 	}
 
-	const outcome = await finishSignIn(ctx, signIn).catch(async (error: unknown) => {
+	await markSignedIn(ctx, signIn.request);
+
+	returnTo(
+		ctx,
+		res,
+		{ status: "signedIn", id: signIn.request },
+		await storedReturnLink(ctx, signIn.request),
+	);
+
+	await finishSignIn(ctx, signIn).catch(async (error: unknown) => {
 		ctx.log.warn({ err: error }, "hostSignIn.finishFailed");
 		await settle(ctx, signIn.request, { status: "failed", failure: "failed" });
-
-		return { id: signIn.request, failure: "failed" as const };
 	});
-
-	returnTo(ctx, res, outcome, await storedReturnLink(ctx, outcome.id));
 };
 
 const readingOwnWrites = (ctx: AppContext): AppContext => {
@@ -391,7 +401,7 @@ export const mountHostOAuthRoutes = (shared: AppContext, app: Router): void => {
 			const hostOAuth = ctx.hostOAuth;
 
 			if (!hostOAuth) {
-				returnTo(ctx, res, { failure: "failed" });
+				returnTo(ctx, res, { status: "failed", failure: "failed" });
 
 				return;
 			}
@@ -427,7 +437,7 @@ export const mountHostOAuthRoutes = (shared: AppContext, app: Router): void => {
 				returnTo(
 					ctx,
 					res,
-					{ id: request, failure: "failed" },
+					{ status: "failed", id: request, failure: "failed" },
 					await storedReturnLink(ctx, request),
 				);
 			}

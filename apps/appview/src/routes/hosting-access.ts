@@ -1,6 +1,6 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
 import { type CredentialRecord, isAdmin } from "@colibri-social/community";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 
 export type HostSignInFailure =
@@ -59,6 +59,15 @@ export const appReturnLink = (value: string | undefined): string | undefined => 
 	if (url.pathname !== APP_RETURN_PATH || url.host) return undefined;
 
 	return `${url.protocol}${APP_RETURN_PATH}`;
+};
+
+export const markSignedIn = async (ctx: AppContext, id: string): Promise<void> => {
+	const table = ctx.database.tables.hostAuthorizations;
+
+	await ctx.database.db
+		.update(table)
+		.set({ status: "signedIn", updatedAt: new Date().toISOString() })
+		.where(and(eq(table.id, id), eq(table.status, "pending")));
 };
 
 export const settle = async (

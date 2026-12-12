@@ -22,6 +22,8 @@ import type { RouteDeps } from "./types.js";
 
 type HostingView = social.colibri.beta.community.getHosting.HostingView;
 
+const SIGNED_IN_TIMEOUT_MS = 5 * 60 * 1000;
+
 const resolveAccount = async (ctx: AppContext, identifier: string): Promise<string> => {
 	const trimmed = identifier.trim().replace(/^@/, "");
 
@@ -155,6 +157,13 @@ export const handleGetHostAuthorization = async (
 
 	if (!row) {
 		throw new InvalidRequestError("no sign-in exists with that request", "RequestNotFound");
+	}
+
+	if (row.status === "signedIn" && Date.now() - Date.parse(row.updatedAt) > SIGNED_IN_TIMEOUT_MS) {
+		ctx.log.warn({ community: row.community }, "hostSignIn.setupTimedOut");
+		await settle(ctx, row.id, { status: "failed", failure: "failed" });
+
+		return { status: "failed", failure: "failed" };
 	}
 
 	const wrongAccount = row.failure?.startsWith("wrongAccount:");
