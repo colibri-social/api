@@ -4,6 +4,7 @@ import { asDatetime, social } from "@colibri-social/lexicons";
 import type { NotificationAuthors } from "@colibri-social/notifications";
 import {
 	clearNotifications,
+	deliverSeen,
 	hydrateNotifications,
 	isApnsDeviceToken,
 	listNotifications,
@@ -25,6 +26,7 @@ import { isChannelSpace, isThreadSpace, spaceContextFor } from "@colibri-social/
 import { seenEvent } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { mayReadStates, notificationDeps } from "../notification-deps.js";
+import { pushDelivery } from "../push-delivery.js";
 import { publicRoute, route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
 import { moveReadCursors } from "./read-cursors.js";
@@ -116,13 +118,23 @@ export const handleUpdateSeenForMessage = async (
 ) => {
 	const seenAt = new Date().toISOString();
 
-	const unread = await markSeenForMessage(
-		notificationDeps(ctx),
+	const deps = notificationDeps(ctx);
+
+	const { unread, rows } = await markSeenForMessage(
+		deps,
 		callerDid,
 		messageAuthor,
 		messageRkey,
 		seenAt,
 	);
+
+	const push = pushDelivery(ctx);
+
+	if (push.enabled && rows.length > 0) {
+		void deliverSeen(deps, push.senders, callerDid, rows).catch((error: unknown) =>
+			ctx.log.warn({ error }, "push.seenDeliveryFailed"),
+		);
+	}
 
 	ctx.announce.toUser(
 		callerDid,

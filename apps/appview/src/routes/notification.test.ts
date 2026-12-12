@@ -2,11 +2,17 @@ import { l } from "@atproto/lex-schema";
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import { CommunityLoader } from "@colibri-social/community";
 import { channelSpace, SPACE_TYPES, social, threadSpace } from "@colibri-social/lexicons";
-import { issueReadToken, type NotificationAuthors } from "@colibri-social/notifications";
+import {
+	issueReadToken,
+	type NotificationAuthors,
+	type PushPayload,
+	registerApns,
+} from "@colibri-social/notifications";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { silentAnnouncer } from "../announce.js";
 import type { AppContext } from "../context.js";
+import { notificationDeps } from "../notification-deps.js";
 import type { ServerFrame } from "../ws/events.js";
 import {
 	handleClear,
@@ -19,8 +25,24 @@ import {
 
 const readMoved = vi.fn();
 
+const pushed: { payload: PushPayload }[] = [];
+
+const push = {
+	enabled: false,
+	senders: {
+		apns: {
+			send: async (_subscription: unknown, payload: PushPayload) => {
+				pushed.push({ payload });
+
+				return "delivered" as const;
+			},
+		},
+	},
+	readMoved,
+};
+
 vi.mock("../push-delivery.js", () => ({
-	pushDelivery: () => ({ readMoved }),
+	pushDelivery: () => push,
 }));
 
 const NOW = "2026-09-22T00:00:00.000Z";
@@ -171,6 +193,8 @@ beforeEach(async () => {
 	database = await openTestDatabase();
 	announced = [];
 	readMoved.mockClear();
+	push.enabled = false;
+	pushed.length = 0;
 
 	ctx = {
 		announce: {
@@ -375,6 +399,45 @@ describe("updateSeenForMessage", () => {
 
 		expect(result.unread).toBe(0);
 		expect(await seenAtFor("n1")).not.toBeNull();
+	});
+
+	it("pushes the new badge to the caller's devices", async () => {
+		push.enabled = true;
+
+		await registerApns(notificationDeps(ctx), {
+			actor: MEMBER,
+			platform: "ios",
+			token: "a".repeat(64),
+			environment: "production",
+		});
+
+		await insertMessage(CHANNEL, "3lkmessagex1");
+		await insertNotification("n1", CHANNEL, "3lkmessagex1");
+
+		await handleUpdateSeenForMessage(ctx, MEMBER, CHANNEL, AUTHOR, "3lkmessagex1");
+
+		await vi.waitFor(() => expect(pushed).toHaveLength(1));
+
+		expect(pushed[0]?.payload).toEqual({
+			type: "read",
+			data: { type: "read", channelUri: CHANNEL, through: "3lkmessagex1", badge: "0" },
+		});
+	});
+
+	it("pushes nothing when the message was already seen", async () => {
+		push.enabled = true;
+
+		await registerApns(notificationDeps(ctx), {
+			actor: MEMBER,
+			platform: "ios",
+			token: "a".repeat(64),
+			environment: "production",
+		});
+
+		await handleUpdateSeenForMessage(ctx, MEMBER, CHANNEL, AUTHOR, "3lkmessagex1");
+		await new Promise((resolve) => setTimeout(resolve, 20));
+
+		expect(pushed).toEqual([]);
 	});
 
 	it("tells the caller's other sessions which message was seen", async () => {

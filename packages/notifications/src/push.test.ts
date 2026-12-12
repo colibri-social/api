@@ -13,6 +13,7 @@ import {
 	deliverMessageEdited,
 	deliverNotification,
 	deliverRead,
+	deliverSeen,
 	fcmMessage,
 	nullPushSender,
 	type PushPayload,
@@ -769,5 +770,47 @@ describe("delivery with place, badge and read action", () => {
 		expect(
 			await deliverRead(deps, senders(), ACTOR, { channel: CHANNEL, through: "3lkmsg9" }),
 		).toBe(false);
+	});
+
+	it("sends one read per place with the badge left after the seen update", async () => {
+		const channelRow = await insertNotification({ messageRkey: "3lkmsg1", seenAt: NOW });
+		const laterRow = await insertNotification({ messageRkey: "3lkmsg3", seenAt: NOW });
+
+		const threadRow = await insertNotification({
+			space: THREAD,
+			kind: "reply",
+			messageRkey: "3lkmsg2",
+			seenAt: NOW,
+		});
+
+		await insertNotification({ messageRkey: "3lkmsg4" });
+
+		const count = await deliverSeen(deps, senders(), ACTOR, [channelRow, laterRow, threadRow]);
+
+		expect(count).toBe(2);
+
+		expect(sent.filter((entry) => entry.provider === "apns").map((entry) => entry.payload)).toEqual(
+			expect.arrayContaining([
+				{
+					type: "read",
+					data: { type: "read", channelUri: CHANNEL, through: "3lkmsg3", badge: "1" },
+				},
+				{
+					type: "read",
+					data: {
+						type: "read",
+						channelUri: CHANNEL,
+						threadUri: THREAD,
+						through: "3lkmsg2",
+						badge: "1",
+					},
+				},
+			]),
+		);
+	});
+
+	it("sends nothing when no notification was marked seen", async () => {
+		expect(await deliverSeen(deps, senders(), ACTOR, [])).toBe(0);
+		expect(sent).toEqual([]);
 	});
 });

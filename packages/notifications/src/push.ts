@@ -14,7 +14,12 @@ import {
 	resolvePlace,
 } from "./place.js";
 import { isAlertPush, type PushPayload, pushDataStrings } from "./push-data.js";
-import { badgeCount, hasNotificationsThrough, notificationsForMessage } from "./read.js";
+import {
+	badgeCount,
+	hasNotificationsThrough,
+	type NotificationRow,
+	notificationsForMessage,
+} from "./read.js";
 import { issueReadToken } from "./read-token.js";
 import {
 	listSubscriptionsForActor,
@@ -500,4 +505,38 @@ export const deliverRead = async (
 	);
 
 	return true;
+};
+
+export const deliverSeen = async (
+	deps: NotificationDeps,
+	senders: Senders,
+	recipient: string,
+	rows: readonly Pick<NotificationRow, "space" | "messageRkey">[],
+): Promise<number> => {
+	const through = new Map<string, string>();
+
+	for (const row of rows) {
+		const latest = through.get(row.space);
+
+		if (!latest || row.messageRkey > latest) through.set(row.space, row.messageRkey);
+	}
+
+	await Promise.all(
+		[...through].map(([space, rkey]) =>
+			sendToActor(deps, senders, recipient, async () => {
+				const place = await resolvePlace(deps, space);
+
+				return buildReadPayload(
+					{
+						channel: place.channel,
+						...(place.thread ? { thread: place.thread } : {}),
+						through: rkey,
+					},
+					await badgeCount(deps, recipient),
+				);
+			}),
+		),
+	);
+
+	return through.size;
 };

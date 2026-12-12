@@ -40,6 +40,8 @@ import type { NotificationDeps } from "./deps.js";
 export type NotificationRow = Schema["notifications"]["$inferSelect"];
 export type MessageRow = Schema["messages"]["$inferSelect"];
 
+export type MarkedSeen = { unread: number; rows: NotificationRow[] };
+
 export type ProfileView = social.colibri.beta.actor.defs.ProfileView;
 export type NotificationView = social.colibri.beta.notification.defs.NotificationView;
 export type MessageView = social.colibri.beta.channel.defs.MessageView;
@@ -492,20 +494,21 @@ export const markSeenForMessage = async (
 	messageAuthor: string,
 	messageRkey: string,
 	seenAt: string,
-): Promise<number> => {
-	await deps.db
-		.update(deps.tables.notifications)
-		.set({ seenAt })
-		.where(
-			and(
-				eq(deps.tables.notifications.recipient, recipient),
-				eq(deps.tables.notifications.messageAuthor, messageAuthor),
-				eq(deps.tables.notifications.messageRkey, messageRkey),
-				isNull(deps.tables.notifications.seenAt),
-			),
-		);
+): Promise<MarkedSeen> => {
+	const condition = and(
+		eq(deps.tables.notifications.recipient, recipient),
+		eq(deps.tables.notifications.messageAuthor, messageAuthor),
+		eq(deps.tables.notifications.messageRkey, messageRkey),
+		isNull(deps.tables.notifications.seenAt),
+	);
 
-	return unreadCount(deps, recipient);
+	const rows = await deps.db.select().from(deps.tables.notifications).where(condition);
+
+	if (rows.length > 0) {
+		await deps.db.update(deps.tables.notifications).set({ seenAt }).where(condition);
+	}
+
+	return { unread: await unreadCount(deps, recipient), rows };
 };
 
 const fallbackProfile = (did: string): ProfileView => {

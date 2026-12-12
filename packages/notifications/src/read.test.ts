@@ -140,7 +140,7 @@ describe("markSeenForMessage", () => {
 		await insertNotification({ kind: "mention", messageRkey: "3lkmsg1" });
 		await insertNotification({ kind: "reply", messageRkey: "3lkmsg2" });
 
-		const remaining = await markSeenForMessage(
+		const marked = await markSeenForMessage(
 			deps,
 			RECIPIENT,
 			AUTHOR,
@@ -148,7 +148,23 @@ describe("markSeenForMessage", () => {
 			"2026-08-23T00:01:00.000Z",
 		);
 
-		expect(remaining).toBe(1);
+		expect(marked.unread).toBe(1);
+		expect(marked.rows.map((row) => row.messageRkey)).toEqual(["3lkmsg1"]);
+	});
+
+	it("returns no rows when the message was already seen", async () => {
+		await insertNotification({ kind: "mention", messageRkey: "3lkmsg1" });
+		await markSeenForMessage(deps, RECIPIENT, AUTHOR, "3lkmsg1", "2026-08-23T00:01:00.000Z");
+
+		const again = await markSeenForMessage(
+			deps,
+			RECIPIENT,
+			AUTHOR,
+			"3lkmsg1",
+			"2026-08-23T00:02:00.000Z",
+		);
+
+		expect(again.rows).toEqual([]);
 	});
 });
 
