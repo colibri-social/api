@@ -139,7 +139,7 @@ export const authorizeOverrideWrite = async (
 			continue;
 		}
 
-		if (!outranksPosition(authz, role.position, known)) {
+		if (!outranksPosition(authz, role.position)) {
 			throw forbidden(`you may not change overrides for the role ${role.name}`);
 		}
 	}

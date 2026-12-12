@@ -102,32 +102,31 @@ describe("administrator permission", () => {
 		expect(canReadThread(holder("did:plc:a", everyone), channel(), privateThread)).toBe(false);
 	});
 
-	it("acts on every role below the owner role", () => {
+	it("acts only on roles below its own highest role", () => {
 		const admin = holder("did:plc:admin", everyone, admins);
-		const roles = [everyone, mods, admins, owner];
 
-		expect(outranksPosition(admin, 5, roles)).toBe(true);
-		expect(outranksPosition(admin, 999, roles)).toBe(true);
-		expect(outranksPosition(admin, 1000, roles)).toBe(false);
+		expect(outranksPosition(admin, 3)).toBe(true);
+		expect(outranksPosition(admin, 5)).toBe(false);
+		expect(outranksPosition(admin, 999)).toBe(false);
 	});
 
-	it("acts on members at the same level, never on owner role holders", () => {
+	it("never acts on members at the same level or owner role holders", () => {
 		const admin = holder("did:plc:admin", everyone, admins);
 		const peer = holder("did:plc:peer", everyone, admins);
+		const moderator = holder("did:plc:mod", everyone, mods);
 		const coOwner = holder("did:plc:co-owner", everyone, owner);
-		const roles = [everyone, mods, admins, owner];
 
-		expect(outranks(admin, peer, roles)).toBe(true);
-		expect(outranks(admin, coOwner, roles)).toBe(false);
+		expect(outranks(admin, moderator)).toBe(true);
+		expect(outranks(admin, peer)).toBe(false);
+		expect(outranks(admin, coOwner)).toBe(false);
 	});
 
 	it("keeps the strict hierarchy for members without the permission", () => {
 		const moderator = holder("did:plc:mod", everyone, mods);
 		const peer = holder("did:plc:peer", everyone, mods);
-		const roles = [everyone, mods, admins, owner];
 
-		expect(outranks(moderator, peer, roles)).toBe(false);
-		expect(outranksPosition(moderator, 3, roles)).toBe(false);
+		expect(outranks(moderator, peer)).toBe(false);
+		expect(outranksPosition(moderator, 3)).toBe(false);
 	});
 
 	it("does nothing for a banned member", () => {

@@ -169,15 +169,15 @@ describe("hierarchy", () => {
 	it("puts the community above every role", () => {
 		expect(highestPosition(authz({ isOwner: true }))).toBe(Number.POSITIVE_INFINITY);
 
-		expect(
-			outranks(authz({ isOwner: true }), authz({ roles: [role({ position: 9999 })] }), []),
-		).toBe(true);
+		expect(outranks(authz({ isOwner: true }), authz({ roles: [role({ position: 9999 })] }))).toBe(
+			true,
+		);
 	});
 
 	it("refuses to let anyone outrank the community", () => {
-		expect(
-			outranks(authz({ roles: [role({ position: 9999 })] }), authz({ isOwner: true }), []),
-		).toBe(false);
+		expect(outranks(authz({ roles: [role({ position: 9999 })] }), authz({ isOwner: true }))).toBe(
+			false,
+		);
 	});
 
 	it("requires a strictly higher position to act on someone", () => {
@@ -185,22 +185,20 @@ describe("hierarchy", () => {
 		const same = authz({ actor: OTHER, roles: [role({ rkey: "b", position: 5 })] });
 		const low = authz({ actor: OTHER, roles: [role({ rkey: "c", position: 4 })] });
 
-		expect(outranks(high, same, [])).toBe(false);
-		expect(outranks(high, low, [])).toBe(true);
+		expect(outranks(high, same)).toBe(false);
+		expect(outranks(high, low)).toBe(true);
 	});
 
 	it("lets anyone with a role outrank someone with none", () => {
-		expect(outranks(authz({ roles: [role({ position: 1 })] }), authz({ actor: OTHER }), [])).toBe(
-			true,
-		);
+		expect(outranks(authz({ roles: [role({ position: 1 })] }), authz({ actor: OTHER }))).toBe(true);
 
-		expect(outranks(authz(), authz({ actor: OTHER }), [])).toBe(false);
+		expect(outranks(authz(), authz({ actor: OTHER }))).toBe(false);
 	});
 
 	it("compares against a bare position for role edits", () => {
-		expect(outranksPosition(authz({ roles: [role({ position: 5 })] }), 4, [])).toBe(true);
-		expect(outranksPosition(authz({ roles: [role({ position: 5 })] }), 5, [])).toBe(false);
-		expect(outranksPosition(authz(), 0, [])).toBe(false);
+		expect(outranksPosition(authz({ roles: [role({ position: 5 })] }), 4)).toBe(true);
+		expect(outranksPosition(authz({ roles: [role({ position: 5 })] }), 5)).toBe(false);
+		expect(outranksPosition(authz(), 0)).toBe(false);
 	});
 });
 

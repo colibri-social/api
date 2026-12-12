@@ -447,6 +447,60 @@ describe("deleting a role", () => {
 	});
 });
 
+describe("an administrator's own role", () => {
+	const ADMIN = "did:plc:admin";
+
+	beforeEach(async () => {
+		await addRole("admin", 500, false, ["community.admin"]);
+		await addRole("helper", 10, false, []);
+		await addMember(ADMIN, ["admin"]);
+	});
+
+	it("refuses removing the administrator permission from it", async () => {
+		await expect(
+			handleUpdateRole(ctx, fakeWriter(), communities, COMMUNITY, ADMIN, "admin", {
+				permissions: [],
+			}),
+		).rejects.toMatchObject({ customErrorName: "RoleHierarchy" });
+	});
+
+	it("refuses deleting it", async () => {
+		await expect(
+			handleDeleteRole(ctx, fakeWriter(), COMMUNITY, ADMIN, "admin"),
+		).rejects.toMatchObject({ customErrorName: "RoleHierarchy" });
+	});
+
+	it("refuses editing a role between it and the owner role", async () => {
+		await addRole("senior", 700, false, []);
+
+		await expect(
+			handleUpdateRole(ctx, fakeWriter(), communities, COMMUNITY, ADMIN, "senior", {
+				name: "Renamed",
+			}),
+		).rejects.toMatchObject({ customErrorName: "RoleHierarchy" });
+	});
+
+	it("edits and deletes a role below it", async () => {
+		const result = await handleUpdateRole(
+			ctx,
+			fakeWriter(),
+			communities,
+			COMMUNITY,
+			ADMIN,
+			"helper",
+			{
+				name: "Helper renamed",
+			},
+		);
+
+		expect(result.role.name).toBe("Helper renamed");
+
+		await handleDeleteRole(ctx, fakeWriter(), COMMUNITY, ADMIN, "helper");
+
+		expect(removals.some((entry) => entry.rkey === "helper")).toBe(true);
+	});
+});
+
 describe("announcing role changes", () => {
 	it("tells the community when a role is created, changed and deleted", async () => {
 		const { role } = await handleCreateRole(ctx, fakeWriter(), communities, COMMUNITY, OWNER, {

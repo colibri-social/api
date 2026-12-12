@@ -231,15 +231,14 @@ export class Membership {
 	}
 
 	async kick(community: string, actor: string, subject: string): Promise<void> {
-		const [acting, target, roles] = await Promise.all([
+		const [acting, target] = await Promise.all([
 			this.deps.loader.authz(community, actor),
 			this.deps.loader.authz(community, subject),
-			this.deps.loader.roles(community),
 		]);
 
 		if (!target.member) throw new MembershipError("notMember", `${subject} is not a member`);
 
-		if (!outranks(acting, target, roles)) {
+		if (!outranks(acting, target)) {
 			throw new MembershipError("hierarchy", "you do not outrank that member");
 		}
 
@@ -338,7 +337,7 @@ export class Membership {
 
 		if (!target.member) throw new MembershipError("notMember", `${subject} is not a member`);
 
-		if (subject !== actor && !outranks(acting, target, known)) {
+		if (subject !== actor && !outranks(acting, target)) {
 			throw new MembershipError("hierarchy", "you do not outrank that member");
 		}
 
@@ -361,7 +360,7 @@ export class Membership {
 			if (!role) throw new MembershipError("roleNotFound", `no role ${rkey} in this community`);
 			if (role.isDefault) continue;
 
-			if (!acting.isOwner && !outranksPosition(acting, role.position, known)) {
+			if (!acting.isOwner && !outranksPosition(acting, role.position)) {
 				throw new MembershipError("hierarchy", `you do not outrank the role ${role.name}`);
 			}
 		}

@@ -634,6 +634,49 @@ describe("hierarchy", () => {
 			).rejects.toMatchObject({ failure: "hierarchy" });
 		});
 	});
+
+	describe("for an administrator", () => {
+		const ADMIN = "did:plc:admin";
+		const PEER = "did:plc:peer-admin";
+
+		beforeEach(async () => {
+			await addRole("admin", 500, false, ["community.admin"]);
+			await addRole("helper", 10);
+			await addMember(ADMIN, ["admin", "helper"]);
+			await addMember(PEER, ["admin"]);
+		});
+
+		it("refuses dropping the role that makes it an administrator", async () => {
+			await expect(membership.setRoles(COMMUNITY, ADMIN, ADMIN, ["helper"])).rejects.toMatchObject({
+				failure: "hierarchy",
+			});
+
+			expect(await rolesOf(ADMIN)).toEqual(["admin", "helper"]);
+		});
+
+		it("revokes a lower role from itself", async () => {
+			await membership.setRoles(COMMUNITY, ADMIN, ADMIN, ["admin"]);
+			expect(await rolesOf(ADMIN)).toEqual(["admin"]);
+		});
+
+		it("refuses granting a role above its own", async () => {
+			await expect(membership.setRoles(COMMUNITY, ADMIN, MEMBER, ["admin"])).rejects.toMatchObject({
+				failure: "hierarchy",
+			});
+		});
+
+		it("refuses changing roles for an administrator of equal rank", async () => {
+			await expect(
+				membership.setRoles(COMMUNITY, ADMIN, PEER, ["admin", "helper"]),
+			).rejects.toMatchObject({ failure: "hierarchy" });
+		});
+
+		it("refuses kicking an administrator of equal rank", async () => {
+			await expect(membership.kick(COMMUNITY, ADMIN, PEER)).rejects.toMatchObject({
+				failure: "hierarchy",
+			});
+		});
+	});
 });
 
 describe("banning", () => {

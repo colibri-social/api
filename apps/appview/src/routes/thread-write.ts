@@ -78,7 +78,7 @@ const assertVisibilityHierarchy = async (
 
 		if (!role) continue;
 
-		if (!outranksPosition(authz, role.position, roles)) {
+		if (!outranksPosition(authz, role.position)) {
 			throw new InvalidRequestError(
 				`you may not grant visibility to the role ${role.name}`,
 				"RoleHierarchy",
