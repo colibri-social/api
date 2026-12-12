@@ -1,5 +1,25 @@
 # @colibri-social/notifications
 
+## 1.13.19
+
+### Patch Changes
+
+- 8e0db2a: A notification for a message that a moderator moved now names the channel or thread the message moved to. Opening it goes to the message in its new place.
+- 350e223: Messages read in the order their Space's host received them. A reply always sits below the message it answers, even when the sender's clock runs behind. Moved messages show up at the bottom of the channel they were moved to and return to their old position when moved back. Replies to a moved message show the message they answer. The Space's host records each message's position in the Space, so another AppView rebuilds the same order. Message views carry the position as `placement`, and read cursors and unread counts follow it.
+- e71d390: Marking a notification seen with `updateSeenForMessage` sends a read push to your devices with the new badge count. The iOS app badge no longer stays after you read a reply.
+- Updated dependencies [4ecb498]
+- Updated dependencies [df3300a]
+- Updated dependencies [8e0db2a]
+- Updated dependencies [350e223]
+- Updated dependencies [b8aa336]
+- Updated dependencies [463e463]
+- Updated dependencies [350e223]
+- Updated dependencies [13bb1f1]
+  - @colibri-social/appview-db@0.29.8
+  - @colibri-social/lexicons@2.52.0
+  - @colibri-social/projections@1.19.12
+  - @colibri-social/space@0.13.6
+
 ## 1.13.18
 
 ### Patch Changes

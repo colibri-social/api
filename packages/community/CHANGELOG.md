@@ -1,5 +1,27 @@
 # @colibri-social/community
 
+## 2.21.22
+
+### Patch Changes
+
+- b106e1b: Administrators follow the same role hierarchy as everyone else. They can only edit, delete, grant or revoke roles below their own highest role, and only kick, ban or moderate members below them. An administrator can no longer remove their own Administrator permission.
+- a4ab307: Creating a private channel or category always keeps it visible to you. When the audience you pick leaves you out, your account is added to it. Changing a channel's or category's overrides, or moving a channel into another category, fails with `SelfLockout` when it would hide the channel from you.
+  
+  Permission overrides now combine the way Discord's do. Within a channel or category, the default role's override applies first, then the other roles' overrides together, where any role's Allow beats any role's Deny, then your member override. A higher role's Deny no longer hides a lower role's Allow.
+- 350e223: Messages read in the order their Space's host received them. A reply always sits below the message it answers, even when the sender's clock runs behind. Moved messages show up at the bottom of the channel they were moved to and return to their old position when moved back. Replies to a moved message show the message they answer. The Space's host records each message's position in the Space, so another AppView rebuilds the same order. Message views carry the position as `placement`, and read cursors and unread counts follow it.
+- Updated dependencies [4ecb498]
+- Updated dependencies [df3300a]
+- Updated dependencies [8e0db2a]
+- Updated dependencies [350e223]
+- Updated dependencies [b8aa336]
+- Updated dependencies [463e463]
+- Updated dependencies [350e223]
+- Updated dependencies [13bb1f1]
+  - @colibri-social/appview-db@0.29.8
+  - @colibri-social/lexicons@2.52.0
+  - @colibri-social/projections@1.19.12
+  - @colibri-social/space@0.13.6
+
 ## 2.21.21
 
 ### Patch Changes

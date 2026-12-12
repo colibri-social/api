@@ -1,5 +1,14 @@
 # @colibri-social/bridge-discord
 
+## 0.5.9
+
+### Patch Changes
+
+- 95c111e: History imports for large Spaces cover the last 7 days at most. A Space counts as large when the remote server has more than 1,000 members, or when any linked channel has more than 10,000 messages in its requested range. The limits are configurable through the `historyCap` bridge option, and the bridge reports capped Spaces in the `colibri_bridge_backfills_capped` metric.
+- Updated dependencies [95c111e]
+- Updated dependencies [b8aa336]
+  - @colibri-social/bridge-core@0.6.12
+
 ## 0.5.8
 
 ### Patch Changes

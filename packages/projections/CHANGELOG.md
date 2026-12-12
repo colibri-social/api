@@ -1,5 +1,23 @@
 # @colibri-social/projections
 
+## 1.19.12
+
+### Patch Changes
+
+- 8e0db2a: A notification for a message that a moderator moved now names the channel or thread the message moved to. Opening it goes to the message in its new place.
+- 350e223: Messages read in the order their Space's host received them. A reply always sits below the message it answers, even when the sender's clock runs behind. Moved messages show up at the bottom of the channel they were moved to and return to their old position when moved back. Replies to a moved message show the message they answer. The Space's host records each message's position in the Space, so another AppView rebuilds the same order. Message views carry the position as `placement`, and read cursors and unread counts follow it.
+- 350e223: Client preferences can hold a time format (auto, 12-hour or 24-hour) and a date format (auto, ISO 8601, day first or month first). The AppView stores both and returns them with the rest of the user's preferences.
+- Updated dependencies [4ecb498]
+- Updated dependencies [df3300a]
+- Updated dependencies [350e223]
+- Updated dependencies [b8aa336]
+- Updated dependencies [463e463]
+- Updated dependencies [350e223]
+- Updated dependencies [13bb1f1]
+  - @colibri-social/appview-db@0.29.8
+  - @colibri-social/lexicons@2.52.0
+  - @colibri-social/space@0.13.6
+
 ## 1.19.11
 
 ### Patch Changes

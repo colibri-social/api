@@ -1,5 +1,14 @@
 # @colibri-social/appview-db
 
+## 0.29.8
+
+### Patch Changes
+
+- 4ecb498: Sub nodes answer a write they pass on to the main node only once their read replica has replayed it, for up to 2 seconds. The next read on the same node then sees the write. A newly created Space no longer shows `CommunityNotFound` in its channel list.
+- 350e223: Messages read in the order their Space's host received them. A reply always sits below the message it answers, even when the sender's clock runs behind. Moved messages show up at the bottom of the channel they were moved to and return to their old position when moved back. Replies to a moved message show the message they answer. The Space's host records each message's position in the Space, so another AppView rebuilds the same order. Message views carry the position as `placement`, and read cursors and unread counts follow it.
+- 350e223: Client preferences can hold a time format (auto, 12-hour or 24-hour) and a date format (auto, ISO 8601, day first or month first). The AppView stores both and returns them with the rest of the user's preferences.
+- 13bb1f1: Creating a Space on your own account finishes faster. Cluster locks reuse pooled database connections, so each call to the account's server no longer opens two new connections to the primary database. Successful adoptions log `hostSignIn.adopted` with their duration.
+
 ## 0.29.7
 
 ### Patch Changes
