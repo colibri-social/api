@@ -1,5 +1,18 @@
 # @colibri-social/bridge-core
 
+## 0.6.12
+
+### Patch Changes
+
+- 95c111e: History imports for large Spaces cover the last 7 days at most. A Space counts as large when the remote server has more than 1,000 members, or when any linked channel has more than 10,000 messages in its requested range. The limits are configurable through the `historyCap` bridge option, and the bridge reports capped Spaces in the `colibri_bridge_backfills_capped` metric.
+- b8aa336: Space icons can be up to 5 MiB and Space banners up to 10 MiB. Bridged author avatars can be up to 5 MiB.
+- Updated dependencies [df3300a]
+- Updated dependencies [350e223]
+- Updated dependencies [b8aa336]
+- Updated dependencies [463e463]
+- Updated dependencies [350e223]
+  - @colibri-social/lexicons@2.52.0
+
 ## 0.6.11
 
 ### Patch Changes

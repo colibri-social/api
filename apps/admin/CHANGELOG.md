@@ -1,5 +1,26 @@
 # @colibri-social/admin
 
+## 0.5.31
+
+### Patch Changes
+
+- 350e223: Messages read in the order their Space's host received them. A reply always sits below the message it answers, even when the sender's clock runs behind. Moved messages show up at the bottom of the channel they were moved to and return to their old position when moved back. Replies to a moved message show the message they answer. The Space's host records each message's position in the Space, so another AppView rebuilds the same order. Message views carry the position as `placement`, and read cursors and unread counts follow it.
+- Updated dependencies [4ecb498]
+- Updated dependencies [b106e1b]
+- Updated dependencies [a4ab307]
+- Updated dependencies [df3300a]
+- Updated dependencies [350e223]
+- Updated dependencies [22e06dd]
+- Updated dependencies [e71d390]
+- Updated dependencies [b8aa336]
+- Updated dependencies [350e223]
+- Updated dependencies [661026f]
+- Updated dependencies [13bb1f1]
+  - @colibri-social/appview@2.49.17
+  - @colibri-social/appview-db@0.29.8
+  - @colibri-social/community@2.21.22
+  - @colibri-social/blobs@0.5.7
+
 ## 0.5.30
 
 ### Patch Changes

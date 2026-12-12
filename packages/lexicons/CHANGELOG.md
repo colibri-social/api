@@ -1,5 +1,18 @@
 # @colibri-social/lexicons
 
+## 2.52.0
+
+### Minor Changes
+
+- 350e223: Client preferences can hold a time format (auto, 12-hour or 24-hour) and a date format (auto, ISO 8601, day first or month first). The AppView stores both and returns them with the rest of the user's preferences.
+
+### Patch Changes
+
+- df3300a: Signing in to your own account for a Space now returns you to Colibri right away. Colibri finishes setting up the Space in the background, and `getHostAuthorization` reports `signedIn` meanwhile. A setup that hasn't finished after five minutes reads as failed.
+- 350e223: Messages read in the order their Space's host received them. A reply always sits below the message it answers, even when the sender's clock runs behind. Moved messages show up at the bottom of the channel they were moved to and return to their old position when moved back. Replies to a moved message show the message they answer. The Space's host records each message's position in the Space, so another AppView rebuilds the same order. Message views carry the position as `placement`, and read cursors and unread counts follow it.
+- b8aa336: Space icons can be up to 5 MiB and Space banners up to 10 MiB. Bridged author avatars can be up to 5 MiB.
+- 463e463: The `swipeLeftAction` control accepts `threads`, which opens the channel's threads list.
+
 ## 2.51.5
 
 ### Patch Changes

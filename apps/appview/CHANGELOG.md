@@ -1,5 +1,41 @@
 # @colibri-social/appview
 
+## 2.49.17
+
+### Patch Changes
+
+- 4ecb498: Sub nodes answer a write they pass on to the main node only once their read replica has replayed it, for up to 2 seconds. The next read on the same node then sees the write. A newly created Space no longer shows `CommunityNotFound` in its channel list.
+- b106e1b: Administrators follow the same role hierarchy as everyone else. They can only edit, delete, grant or revoke roles below their own highest role, and only kick, ban or moderate members below them. An administrator can no longer remove their own Administrator permission.
+- a4ab307: Creating a private channel or category always keeps it visible to you. When the audience you pick leaves you out, your account is added to it. Changing a channel's or category's overrides, or moving a channel into another category, fails with `SelfLockout` when it would hide the channel from you.
+  
+  Permission overrides now combine the way Discord's do. Within a channel or category, the default role's override applies first, then the other roles' overrides together, where any role's Allow beats any role's Deny, then your member override. A higher role's Deny no longer hides a lower role's Allow.
+- df3300a: Signing in to your own account for a Space now returns you to Colibri right away. Colibri finishes setting up the Space in the background, and `getHostAuthorization` reports `signedIn` meanwhile. A setup that hasn't finished after five minutes reads as failed.
+- 350e223: Messages read in the order their Space's host received them. A reply always sits below the message it answers, even when the sender's clock runs behind. Moved messages show up at the bottom of the channel they were moved to and return to their old position when moved back. Replies to a moved message show the message they answer. The Space's host records each message's position in the Space, so another AppView rebuilds the same order. Message views carry the position as `placement`, and read cursors and unread counts follow it.
+- 22e06dd: Answers a blob the Space's host rejects as too large with a 400 `BlobTooLarge`, and a failing upstream host or OAuth server with a 502 `UpstreamFailure`. The Grafana "Bridge down" alert fires only when the bridge stops reporting itself up, and the "XRPC errors" alert counts only 500 and 503 responses, with a floor of 500 requests per 15 minutes.
+- e71d390: Marking a notification seen with `updateSeenForMessage` sends a read push to your devices with the new badge count. The iOS app badge no longer stays after you read a reply.
+- b8aa336: Space icons can be up to 5 MiB and Space banners up to 10 MiB. Bridged author avatars can be up to 5 MiB.
+- 661026f: `FEDERATION_ENABLED=false` now only stops other AppViews from acting for their users here. Your users still join and use Spaces on other AppViews, and other AppViews still deliver those Spaces' notifications to them. `describeServer` always lists `federation`.
+- 13bb1f1: Creating a Space on your own account finishes faster. Cluster locks reuse pooled database connections, so each call to the account's server no longer opens two new connections to the primary database. Successful adoptions log `hostSignIn.adopted` with their duration.
+- Updated dependencies [4ecb498]
+- Updated dependencies [b106e1b]
+- Updated dependencies [a4ab307]
+- Updated dependencies [df3300a]
+- Updated dependencies [8e0db2a]
+- Updated dependencies [350e223]
+- Updated dependencies [e71d390]
+- Updated dependencies [b8aa336]
+- Updated dependencies [463e463]
+- Updated dependencies [350e223]
+- Updated dependencies [13bb1f1]
+  - @colibri-social/appview-db@0.29.8
+  - @colibri-social/community@2.21.22
+  - @colibri-social/lexicons@2.52.0
+  - @colibri-social/projections@1.19.12
+  - @colibri-social/notifications@1.13.19
+  - @colibri-social/space@0.13.6
+  - @colibri-social/blobs@0.5.7
+  - @colibri-social/space-sync@0.10.13
+
 ## 2.49.16
 
 ### Patch Changes
