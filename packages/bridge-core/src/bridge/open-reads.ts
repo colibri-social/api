@@ -79,7 +79,7 @@ export class OpenReads {
 
 	async lookup(ref: OpenChannelInfo): Promise<OpenChannelMessage | null> {
 		const core = this.core;
-		const target = this.channels.targetFor(ref);
+		const target = await this.channels.resolve(ref);
 
 		const { messages } = await core.retrying(
 			() =>
@@ -99,7 +99,7 @@ export class OpenReads {
 
 	async history(request: OpenHistoryRequest): Promise<OpenChannelMessage[]> {
 		const core = this.core;
-		const target = this.channels.targetFor(request);
+		const target = await this.channels.resolve(request);
 		const space = target.thread ?? target.channel;
 
 		const limit = Math.min(

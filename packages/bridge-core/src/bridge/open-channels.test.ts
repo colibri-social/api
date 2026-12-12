@@ -920,6 +920,78 @@ describe("open channels", () => {
 			expect(client.postMessage).not.toHaveBeenCalled();
 		});
 
+		it("waits for the first configuration before posting", async () => {
+			let release: ((registrations: RegistrationView[]) => void) | undefined;
+
+			client.getConfiguration.mockImplementationOnce(
+				() =>
+					new Promise<RegistrationView[]>((resolve) => {
+						release = resolve;
+					}),
+			);
+
+			const waiting = new FakeOpenConnector();
+			const starting = startOpen(waiting);
+
+			const posted = waiting.context?.openEmit({
+				...ref,
+				type: "message",
+				author: { id: "bot", name: "Helper" },
+				markdown: "early",
+			});
+
+			await vi.waitFor(() => expect(release).toBeDefined());
+			release?.([openRegistration()]);
+			await starting;
+
+			await expect(posted).resolves.toEqual({
+				rkey: expect.stringMatching(/^3lkposted/),
+				dropped: [],
+			});
+		});
+
+		it("refreshes once when a channel is missing from a stale configuration", async () => {
+			current = [openRegistration({ channels: [] })];
+			await openBridge.stop();
+			openBridge = await startOpen();
+			current = [openRegistration()];
+
+			const calls = client.getConfiguration.mock.calls.length;
+
+			const result = await open.context?.openEmit({
+				...ref,
+				type: "message",
+				author: { id: "bot", name: "Helper" },
+				markdown: "late",
+			});
+
+			expect(result?.rkey).toMatch(/^3lkposted/);
+			expect(client.getConfiguration).toHaveBeenCalledTimes(calls + 1);
+		});
+
+		it("refreshes for a missing channel at most once per cooldown", async () => {
+			const miss = () => {
+				return open.context?.openEmit({
+					...ref,
+					channel: CHANNEL,
+					type: "message",
+					author: { id: "bot", name: "Helper" },
+					markdown: "hi",
+				});
+			};
+
+			const calls = client.getConfiguration.mock.calls.length;
+
+			await expect(miss()).rejects.toThrow(/is not an open channel/);
+			await expect(miss()).rejects.toThrow(/is not an open channel/);
+			expect(client.getConfiguration).toHaveBeenCalledTimes(calls + 1);
+
+			vi.setSystemTime(Date.now() + 10_000);
+
+			await expect(miss()).rejects.toThrow(/is not an open channel/);
+			expect(client.getConfiguration).toHaveBeenCalledTimes(calls + 2);
+		});
+
 		it("throws what the AppView refuses after retrying rate limits", async () => {
 			client.deleteMessage
 				.mockRejectedValueOnce(new ColibriRequestError(429, "RateLimited", "slow down", 1))

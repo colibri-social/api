@@ -67,6 +67,7 @@ export class Bridge {
 		const threads = new InboundThreads(core, avatars);
 		const preparer = new MessagePreparer(core, avatars);
 
+		core.refresh = () => this.refresh();
 		this.core = core;
 		this.inbound = new Inbound(core, avatars, threads, preparer);
 		this.backfills = new Backfills(core, avatars, threads, preparer);
@@ -140,6 +141,7 @@ export class Bridge {
 
 	async stop(): Promise<void> {
 		this.core.stopped = true;
+		this.core.settleConfiguration();
 		this.stream.stop();
 		await this.backfills.stop();
 		await this.core.queues.drain();
@@ -336,6 +338,7 @@ export class Bridge {
 		core.openThreads = await this.open.collectThreads();
 		core.subscribe();
 		this.open.announce();
+		core.settleConfiguration();
 		this.backfills.start();
 
 		for (const registration of core.registrations) {

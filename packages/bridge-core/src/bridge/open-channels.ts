@@ -13,9 +13,11 @@ import type { OpenChannel, OpenSnapshot, OpenTarget } from "./types.js";
 type TaskTarget = RegistrationRef & { channel?: string };
 
 const ECHO_CAPACITY = 1000;
+const MISS_REFRESH_COOLDOWN_MS = 10_000;
 
 export class OpenChannels {
 	private snapshot: OpenSnapshot | null = null;
+	private readonly missRefreshes = new Map<string, number>();
 
 	readonly deleted = new BoundedSet(ECHO_CAPACITY);
 	readonly hidden = new BoundedSet(ECHO_CAPACITY);
@@ -138,7 +140,21 @@ export class OpenChannels {
 		];
 	}
 
-	targetFor(ref: OpenChannelRef): OpenTarget {
+	async resolve(ref: OpenChannelRef): Promise<OpenTarget> {
+		await this.core.configured;
+
+		try {
+			return this.targetFor(ref);
+		} catch (error) {
+			if (!this.mayRefreshFor(ref)) throw error;
+		}
+
+		await this.core.refresh();
+
+		return this.targetFor(ref);
+	}
+
+	private targetFor(ref: OpenChannelRef): OpenTarget {
 		const open = this.core.openChannels
 			.get(ref.channel)
 			?.find((held) => held.community === ref.community && held.registration === ref.registration);
@@ -225,6 +241,30 @@ export class OpenChannels {
 		else this.core.openThreads.delete(space);
 
 		this.core.subscribe();
+	}
+
+	private mayRefreshFor(ref: OpenChannelRef): boolean {
+		const key = [
+			registrationKey(ref.community, ref.registration),
+			ref.channel,
+			...(ref.thread ? [ref.thread] : []),
+		].join(" ");
+
+		const now = Date.now();
+		const last = this.missRefreshes.get(key);
+
+		if (last !== undefined && now - last < MISS_REFRESH_COOLDOWN_MS) return false;
+
+		this.missRefreshes.delete(key);
+		this.missRefreshes.set(key, now);
+
+		for (const oldest of this.missRefreshes.keys()) {
+			if (this.missRefreshes.size <= ECHO_CAPACITY) break;
+
+			this.missRefreshes.delete(oldest);
+		}
+
+		return true;
 	}
 
 	private sameRegistration(a: RegistrationRef, b: RegistrationRef): boolean {

@@ -24,6 +24,9 @@ const silentMetrics: BridgeMetrics = {
 };
 
 export class BridgeCore {
+	private markConfigured: () => void = () => {};
+
+	readonly configured: Promise<void>;
 	readonly log: BridgeLogger;
 	readonly metrics: BridgeMetrics;
 	readonly queues = new SerialQueues();
@@ -36,15 +39,24 @@ export class BridgeCore {
 	openChannels = new Map<string, OpenChannel[]>();
 	openThreads = new Map<string, OpenTarget[]>();
 	stopped = false;
+	refresh: () => Promise<void> = async () => {};
 
 	constructor(
 		readonly options: BridgeOptions,
 		readonly store: BridgeStore,
 		private readonly stream: () => StreamChannels,
 	) {
+		this.configured = new Promise((resolve) => {
+			this.markConfigured = resolve;
+		});
+
 		this.log = options.log ?? silentLogger;
 		this.metrics = options.metrics ?? silentMetrics;
 		this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+	}
+
+	settleConfiguration(): void {
+		this.markConfigured();
 	}
 
 	get platform(): string {

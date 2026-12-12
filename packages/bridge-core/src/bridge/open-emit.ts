@@ -22,7 +22,7 @@ export class OpenEmitter {
 	async emit(event: OpenInboundEvent): Promise<OpenEmitResult> {
 		const core = this.core;
 		const channels = this.channels;
-		const target = channels.targetFor(event);
+		const target = await channels.resolve(event);
 		const ref = { community: target.community, registration: target.registration };
 		const space = target.thread ?? target.channel;
 		const client = core.options.client;
