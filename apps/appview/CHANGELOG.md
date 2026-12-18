@@ -1,5 +1,13 @@
 # @colibri-social/appview
 
+## 2.49.19
+
+### Patch Changes
+
+- 79b3f82: A newly registered Space, channel or thread syncs in the urgent lane, ahead of any sweep backlog. New Spaces show their channels right after creation even while a sweep fills the sync queue.
+- Updated dependencies [79b3f82]
+  - @colibri-social/space-sync@0.10.14
+
 ## 2.49.18
 
 ### Patch Changes
