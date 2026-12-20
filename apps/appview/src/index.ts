@@ -203,6 +203,14 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 
 	observe("buildInfo", () => [{ value: 1, attributes: { version } }]);
 
+	observe("dbPoolClients", () => {
+		return ctx.database.poolStats().flatMap(({ pool, total, idle, waiting }) => [
+			{ value: total, attributes: { pool, state: "total" } },
+			{ value: idle, attributes: { pool, state: "idle" } },
+			{ value: waiting, attributes: { pool, state: "waiting" } },
+		]);
+	});
+
 	observe("connections", () => [
 		{ value: events.connectionCount, attributes: { kind: "events" } },
 		{ value: voice.connectionCount, attributes: { kind: "voice" } },

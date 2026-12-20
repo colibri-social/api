@@ -12,6 +12,18 @@ const adminUrl = process.env.TEST_DATABASE_URL;
 
 const KEY = 424_242;
 
+describe("createLockPools", () => {
+	it("counts no clients before any lock is taken", async () => {
+		const pools = createLockPools();
+
+		pools.poolFor("postgres://user:pass@127.0.0.1:1/colibri");
+
+		expect(pools.counts()).toEqual({ total: 0, idle: 0, waiting: 0 });
+
+		await pools.close();
+	});
+});
+
 describe("grantedLock", () => {
 	it("is granted at once and released on demand", async () => {
 		const lock = grantedLock();

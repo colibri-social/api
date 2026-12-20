@@ -11,9 +11,20 @@ export type LockHolder = {
 	stop: () => Promise<void>;
 };
 
+export type PoolCounts = {
+	total: number;
+	idle: number;
+	waiting: number;
+};
+
 export type LockPools = {
 	poolFor: (url: string) => pg.Pool;
+	counts: () => PoolCounts;
 	close: () => Promise<void>;
+};
+
+export const countsOf = (pool: pg.Pool): PoolCounts => {
+	return { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount };
 };
 
 export type HoldLockOptions = {
@@ -72,6 +83,16 @@ export const createLockPools = (): LockPools => {
 			pools.set(url, pool);
 
 			return pool;
+		},
+		counts: () => {
+			return [...pools.values()].map(countsOf).reduce(
+				(sum, next) => ({
+					total: sum.total + next.total,
+					idle: sum.idle + next.idle,
+					waiting: sum.waiting + next.waiting,
+				}),
+				{ total: 0, idle: 0, waiting: 0 },
+			);
 		},
 		close: async () => {
 			const open = [...pools.values()];

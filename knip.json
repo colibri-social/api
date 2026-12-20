@@ -6,7 +6,7 @@
 			"ignore": ["docker/plc/server.mjs"]
 		},
 		"apps/appview": {
-			"entry": ["scripts/*.ts"],
+			"entry": ["scripts/*.ts", "src/preload.ts"],
 			"ignoreDependencies": ["pino-pretty"]
 		},
 		"apps/*": {},

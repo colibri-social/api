@@ -97,4 +97,4 @@ HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=6 \
 	CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["node", "apps/appview/dist/index.js"]
+CMD ["node", "--import", "./apps/appview/dist/preload.js", "apps/appview/dist/index.js"]

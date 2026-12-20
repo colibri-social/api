@@ -1,5 +1,6 @@
 import pg from "pg";
 import { hostUrls, pickPrimary, probeHost } from "./hosts.js";
+import { countsOf, type PoolCounts } from "./lock.js";
 
 export const RECHECK_MS = 10_000;
 
@@ -79,6 +80,10 @@ export class FollowingPool extends pg.Pool {
 		this.switchListeners.add(listener);
 
 		return () => this.switchListeners.delete(listener);
+	}
+
+	counts(): PoolCounts {
+		return this.current ? countsOf(this.current.pool) : { total: 0, idle: 0, waiting: 0 };
 	}
 
 	async primaryUrl(): Promise<string> {

@@ -129,6 +129,16 @@ describe.skipIf(!adminUrl)("a database with a read replica", () => {
 	it("reports the primary's write position", async () => {
 		expect(await database.writeLsn()).toMatch(/^[0-9A-F]+\/[0-9A-F]+$/);
 	});
+
+	it("reports client counts for every pool", async () => {
+		await database.ping();
+
+		const stats = database.poolStats();
+
+		expect(stats.map((entry) => entry.pool)).toEqual(["primary", "replica", "lock"]);
+		expect(stats[0]).toMatchObject({ waiting: 0 });
+		expect(stats[0]?.total).toBeGreaterThan(0);
+	});
 });
 
 describe.skipIf(!adminUrl)("a database without a read replica", () => {
@@ -155,6 +165,18 @@ describe("a SQLite database", () => {
 
 		try {
 			expect(await database.writeLsn()).toBeNull();
+		} finally {
+			await database.close();
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
+
+	it("reports no pools", async () => {
+		const directory = mkdtempSync(join(tmpdir(), "colibri-db-"));
+		const database = openDatabase({ url: `file:${join(directory, "local.db")}` });
+
+		try {
+			expect(database.poolStats()).toEqual([]);
 		} finally {
 			await database.close();
 			rmSync(directory, { recursive: true, force: true });

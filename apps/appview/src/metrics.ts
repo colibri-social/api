@@ -41,6 +41,7 @@ export type GaugeName =
 	| "busQueue"
 	| "busListenerAge"
 	| "eventLoopLag"
+	| "dbPoolClients"
 	| "bridgeRegistrations"
 	| "bridgeRegistrationsWithoutRooms"
 	| "bridgeBackfills"
@@ -171,6 +172,11 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 	eventLoopLag: {
 		name: "colibri_event_loop_lag_seconds",
 		description: "p99 event loop delay over the last sample window, in seconds",
+	},
+	dbPoolClients: {
+		name: "colibri_db_pool_clients",
+		description:
+			"Database pool clients, by pool (primary, replica, lock) and state (total, idle, waiting)",
 	},
 	bridgeRegistrations: {
 		name: "colibri_bridge_registrations",

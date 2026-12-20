@@ -7,13 +7,24 @@ import type { BaseSQLiteDatabase } from "drizzle-orm/sqlite-core";
 import pg from "pg";
 import { FollowingPool } from "./following.js";
 import { isMultiHost } from "./hosts.js";
-import { type AdvisoryLock, createLockPools, grantedLock, postgresAdvisoryLock } from "./lock.js";
+import {
+	type AdvisoryLock,
+	countsOf,
+	createLockPools,
+	grantedLock,
+	type PoolCounts,
+	postgresAdvisoryLock,
+} from "./lock.js";
 import { schema as pgTables } from "./schema/pg.js";
 import { type Schema, schema as sqliteTables } from "./schema/sqlite.js";
 
 const POOL_WAIT_MS = 10_000;
 
 export type Dialect = "sqlite" | "postgres";
+
+export type PoolStats = PoolCounts & {
+	pool: "primary" | "replica" | "lock";
+};
 
 export type Db = LibSQLDatabase<Schema>;
 
@@ -28,6 +39,7 @@ export type Database = {
 	onPrimaryChange: (listener: (url: string) => void) => () => void;
 	waitForReplay: (lsn: string, timeoutMs: number) => Promise<boolean>;
 	writeLsn: () => Promise<string | null>;
+	poolStats: () => PoolStats[];
 	close: () => Promise<void>;
 };
 
@@ -65,6 +77,7 @@ const openSqlite = ({ url, authToken }: DatabaseOptions): Database => {
 		onPrimaryChange: () => () => {},
 		waitForReplay: async () => true,
 		writeLsn: async () => null,
+		poolStats: () => [],
 		close: async () => client.close(),
 	};
 };
@@ -129,6 +142,16 @@ const openPostgres = ({
 			const result = await pool.query<{ lsn: string }>("select pg_current_wal_lsn()::text as lsn");
 
 			return result.rows[0]?.lsn ?? null;
+		},
+		poolStats: () => {
+			const primaryCounts = following ? following.counts() : countsOf(pool);
+			const stats: PoolStats[] = [{ pool: "primary", ...primaryCounts }];
+
+			if (readPool) stats.push({ pool: "replica", ...countsOf(readPool) });
+
+			stats.push({ pool: "lock", ...lockPools.counts() });
+
+			return stats;
 		},
 		close: async () => {
 			await pool.end();
