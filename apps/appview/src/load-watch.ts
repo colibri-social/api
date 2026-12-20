@@ -9,6 +9,10 @@ const BUS_STALL_LIMIT_MS = 30_000;
 
 const HOLD_MS = 30_000;
 
+const WARMUP_MS = 60_000;
+
+const LAG_SAMPLES = 3;
+
 type OverloadReason = "eventLoop" | "bus";
 
 export type LoadWatch = {
@@ -24,6 +28,8 @@ export type LoadWatchOptions = {
 	lagLimitMs?: number;
 	busStallLimitMs?: number;
 	holdMs?: number;
+	warmupMs?: number;
+	lagSamples?: number;
 };
 
 const histogramLag = (histogram: IntervalHistogram) => {
@@ -44,10 +50,14 @@ export const createLoadWatch = ({
 	lagLimitMs = LAG_LIMIT_MS,
 	busStallLimitMs = BUS_STALL_LIMIT_MS,
 	holdMs = HOLD_MS,
+	warmupMs = WARMUP_MS,
+	lagSamples = LAG_SAMPLES,
 }: LoadWatchOptions): LoadWatch => {
 	const histogram = lagMs ? null : monitorEventLoopDelay({ resolution: 20 });
 	const sampleLag = lagMs ?? histogramLag(histogram as IntervalHistogram);
+	const warmUntil = now() + warmupMs;
 	let lastLagMs = 0;
+	let lagStreak = 0;
 	let lagUntil = 0;
 	let busUntil = 0;
 
@@ -58,7 +68,11 @@ export const createLoadWatch = ({
 
 		lastLagMs = sampleLag();
 
-		if (lastLagMs >= lagLimitMs) lagUntil = startedAt + holdMs;
+		if (startedAt < warmUntil) return;
+
+		lagStreak = lastLagMs >= lagLimitMs ? lagStreak + 1 : 0;
+
+		if (lagStreak >= lagSamples) lagUntil = startedAt + holdMs;
 	};
 
 	const sampling = setInterval(sample, sampleMs);

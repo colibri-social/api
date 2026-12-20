@@ -24,7 +24,7 @@ describe("createLoadWatch", () => {
 		watch.stop();
 	});
 
-	it("reports event loop lag and holds it after the lag clears", () => {
+	it("reports event loop lag after three slow samples and holds it", () => {
 		let lag = 2_500;
 
 		const watch = createLoadWatch({
@@ -32,7 +32,12 @@ describe("createLoadWatch", () => {
 			lagMs: () => lag,
 			now: Date.now,
 			holdMs: 30_000,
+			warmupMs: 0,
 		});
+
+		vi.advanceTimersByTime(10_000);
+
+		expect(watch.reasons()).toEqual([]);
 
 		vi.advanceTimersByTime(5_000);
 
@@ -46,6 +51,42 @@ describe("createLoadWatch", () => {
 		vi.advanceTimersByTime(10_000);
 
 		expect(watch.reasons()).toEqual([]);
+
+		watch.stop();
+	});
+
+	it("ignores a single slow sample between fast ones", () => {
+		const lags = [2_500, 10, 2_500, 10, 2_500, 10];
+
+		const watch = createLoadWatch({
+			busStallMs: () => 0,
+			lagMs: () => lags.shift() ?? 10,
+			now: Date.now,
+			warmupMs: 0,
+		});
+
+		vi.advanceTimersByTime(30_000);
+
+		expect(watch.reasons()).toEqual([]);
+
+		watch.stop();
+	});
+
+	it("ignores event loop lag while the node warms up", () => {
+		const watch = createLoadWatch({
+			busStallMs: () => 0,
+			lagMs: () => 2_500,
+			now: Date.now,
+			warmupMs: 60_000,
+		});
+
+		vi.advanceTimersByTime(55_000);
+
+		expect(watch.reasons()).toEqual([]);
+
+		vi.advanceTimersByTime(20_000);
+
+		expect(watch.reasons()).toEqual(["eventLoop"]);
 
 		watch.stop();
 	});
