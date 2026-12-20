@@ -2,7 +2,7 @@ import { AtUri } from "@atproto/syntax";
 import type { TtlCache } from "@colibri-social/embeds";
 import { blobCid } from "@colibri-social/lexicons";
 import { PdsClient } from "@colibri-social/space";
-import { text } from "./activity-providers.js";
+import { text } from "./activity-mapper.js";
 
 export const GAME_CACHE_MAX_ENTRIES = 1_000;
 export const GAME_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;

@@ -5,6 +5,7 @@
 import { l } from "@atproto/lex";
 import * as ActorProfile from "./profile.defs.js";
 import * as BridgeDefs from "../bridge/defs.defs.js";
+import * as PresenceDefs from "../presence/defs.defs.js";
 import * as RichtextFacet from "../richtext/facet.defs.js";
 import * as EmbedDefs from "../embed/defs.defs.js";
 
@@ -108,14 +109,19 @@ type Presence = { $type?: "social.colibri.beta.actor.defs#presence";
   "voice"?:VoiceState;
 
   /**
+   * @deprecated , superseded by currentActivities. What the user is doing right now, one entry per service they share from. Empty when the AppView has nothing current for them.
+   */
+  "activities"?:(Activity)[];
+
+  /**
    * What the user is doing right now, one entry per service they share from. Empty when the AppView has nothing current for them.
    */
-  "activities"?:(Activity)[] };
+  "currentActivities"?:(PresenceDefs.ActivityView)[] };
 
 export type { Presence };
 
 /** A user's live, off-protocol state. */
-const presence = /*#__PURE__*/ l.typedObject<Presence>($nsid, "presence", /*#__PURE__*/ l.object({"onlineState":/*#__PURE__*/ l.string<{"knownValues":["online","away","dnd","offline"]}>(),"status":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Status>((() => status) as any)),"voice":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<VoiceState>((() => voiceState) as any)),"activities":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<Activity>((() => activity) as any), ))}));
+const presence = /*#__PURE__*/ l.typedObject<Presence>($nsid, "presence", /*#__PURE__*/ l.object({"onlineState":/*#__PURE__*/ l.string<{"knownValues":["online","away","dnd","offline"]}>(),"status":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<Status>((() => status) as any)),"voice":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.ref<VoiceState>((() => voiceState) as any)),"activities":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<Activity>((() => activity) as any), )),"currentActivities":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<PresenceDefs.ActivityView>((() => PresenceDefs.activityView) as any), ))}));
 
 export { presence };
 
@@ -160,7 +166,7 @@ type Activity = { $type?: "social.colibri.beta.actor.defs#activity";
   /**
    * What sort of activity this is. A client that does not know a kind falls back to naming the source.
    */
-  "kind":"listening" | "playing" | "streaming" | l.UnknownString;
+  "kind":"listening" | "playing" | "streaming" | "watching" | l.UnknownString;
 
   /**
    * The main line: a track, a game, or a stream title.
@@ -205,7 +211,7 @@ type Activity = { $type?: "social.colibri.beta.actor.defs#activity";
 export type { Activity };
 
 /** Something the user is doing right now, read from another service they publish to. A client renders it beside their presence. */
-const activity = /*#__PURE__*/ l.typedObject<Activity>($nsid, "activity", /*#__PURE__*/ l.object({"kind":/*#__PURE__*/ l.string<{"knownValues":["listening","playing","streaming"]}>(),"title":/*#__PURE__*/ l.string({"maxLength":256}),"subtitle":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"detail":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"imageUri":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"uri"})),"linkUri":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"uri"})),"startedAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"endsAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"source":/*#__PURE__*/ l.string({"maxLength":64})}));
+const activity = /*#__PURE__*/ l.typedObject<Activity>($nsid, "activity", /*#__PURE__*/ l.object({"kind":/*#__PURE__*/ l.string<{"knownValues":["listening","playing","streaming","watching"]}>(),"title":/*#__PURE__*/ l.string({"maxLength":256}),"subtitle":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"detail":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"maxLength":256})),"imageUri":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"uri"})),"linkUri":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"uri"})),"startedAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"endsAt":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"source":/*#__PURE__*/ l.string({"maxLength":64})}));
 
 export { activity };
 

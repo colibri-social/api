@@ -1,21 +1,31 @@
+import { isValidNsid } from "@atproto/syntax";
+import { blobCid, COLLECTIONS, SELF, social } from "@colibri-social/lexicons";
 import { PdsClient } from "@colibri-social/space";
-import { and, eq, lte } from "drizzle-orm";
-import { resolveArtwork } from "./activity-artwork.js";
-import { resolveGame } from "./activity-game.js";
+import { and, eq, lte, ne } from "drizzle-orm";
 import {
-	ACTIVITY_PROVIDERS,
-	type ActivityDraft,
-	type ActivityProvider,
-	activityProviderFor,
-} from "./activity-providers.js";
+	type ActivityMapper,
+	ATRADIO_STATUS_COLLECTION,
+	GAMES_STATUS_COLLECTION,
+	getActivityMapper,
+	httpUrl,
+	MAPPABLE_ACTIVITIES,
+	ROCKSKY_STATUS_COLLECTION,
+	TEAL_ALPHA_STATUS_COLLECTION,
+	TEAL_STATUS_COLLECTION,
+} from "./activity-mapper.js";
 import { announceToCommunities, presenceEvent } from "./announce.js";
 import type { AppContext } from "./context.js";
 import { presenceOf } from "./presence.js";
-import { activityIsCurrent, loadActorActivities } from "./views/activity.js";
+import { loadActorActivities } from "./views/activity.js";
 
-const ACTIVITY_SWEEP_MS = 30_000;
-
-const SELF = "self";
+export const ACTIVITY_COLLECTIONS = [
+	social.colibri.beta.presence.activity.$type,
+	TEAL_STATUS_COLLECTION,
+	TEAL_ALPHA_STATUS_COLLECTION,
+	ROCKSKY_STATUS_COLLECTION,
+	ATRADIO_STATUS_COLLECTION,
+	GAMES_STATUS_COLLECTION,
+];
 
 const queues = new Map<string, Promise<void>>();
 
@@ -33,27 +43,280 @@ const enqueue = (did: string, work: () => Promise<void>): Promise<void> => {
 	return next;
 };
 
-const sameTrack = (
-	left: Pick<ActivityDraft, "title" | "subtitle" | "detail">,
-	right: Pick<ActivityDraft, "title" | "subtitle" | "detail">,
-): boolean => {
-	return (
-		left.title === right.title && left.subtitle === right.subtitle && left.detail === right.detail
-	);
+export const saveActivityRecord = (
+	ctx: AppContext,
+	did: string,
+	collection: string,
+	rkey: string,
+	record: unknown,
+): Promise<void> => {
+	return enqueue(did, async () => {
+		const mapper = getActivityMapper(collection);
+
+		if (!mapper) return;
+
+		if (collection === COLLECTIONS.presenceActivity && !isValidNsid(rkey)) {
+			return;
+		}
+
+		if (!(await sharesActivity(ctx, did))) return;
+
+		const activity = await mapper.map(record, Date.now(), ctx);
+
+		if (!activity) {
+			if (await removeRecord(ctx, did, collection, rkey)) {
+				await announceActivities(ctx, did);
+			}
+
+			return;
+		}
+
+		if (mapper.type === "newest") await removeOtherRecords(ctx, did, collection, rkey);
+
+		await storeActivity(ctx, did, collection, rkey, activity);
+		await announceActivities(ctx, did);
+	});
 };
 
-const extendsWindow = (stored: string | null, incoming: string | null): boolean => {
-	const next = incoming ? Date.parse(incoming) : Number.NaN;
+const storeActivity = async (
+	ctx: AppContext,
+	did: string,
+	collection: string,
+	rkey: string,
+	activity: social.colibri.beta.presence.activity.Main,
+): Promise<void> => {
+	const partySessionId = activity.party?.session || null;
 
-	if (Number.isNaN(next)) return false;
+	let resolvedImageUri: string | undefined = httpUrl(activity.imageUri)
+		? activity.imageUri
+		: undefined;
 
-	const known = stored ? Date.parse(stored) : Number.NaN;
+	if (!resolvedImageUri && activity.image) {
+		const cid = blobCid(activity.image);
+		const pds = (await ctx.identity.resolveDid(did).catch(() => null))?.pds;
 
-	return Number.isNaN(known) || next > known;
+		if (cid && pds) {
+			resolvedImageUri = `${pds}/xrpc/com.atproto.sync.getBlob?did=${did}&cid=${cid}`;
+		}
+	}
+
+	const row = {
+		did,
+		collection,
+		key: rkey,
+		partySessionId,
+		activity: {
+			...activity,
+			imageUri: resolvedImageUri,
+		},
+		expiresAt: new Date(activity.expiresAt).toISOString(),
+	};
+
+	await ctx.database.db
+		.insert(ctx.database.tables.actorActivities)
+		.values(row)
+		.onConflictDoUpdate({
+			target: [
+				ctx.database.tables.actorActivities.did,
+				ctx.database.tables.actorActivities.collection,
+				ctx.database.tables.actorActivities.key,
+			],
+			set: row,
+		});
 };
 
-const startedFirst = (left: ActivityDraft, right: ActivityDraft): number => {
-	return Date.parse(right.startedAt ?? "") - Date.parse(left.startedAt ?? "");
+export const clearActivityRecord = (
+	ctx: AppContext,
+	did: string,
+	collection: string,
+	rkey: string,
+): Promise<void> => {
+	return enqueue(did, async () => {
+		if (await removeRecord(ctx, did, collection, rkey)) {
+			await announceActivities(ctx, did);
+		}
+	});
+};
+
+const removeRecord = async (
+	ctx: AppContext,
+	did: string,
+	collection: string,
+	rkey: string,
+): Promise<boolean> => {
+	const { db, tables } = ctx.database;
+
+	const removed = await db
+		.delete(tables.actorActivities)
+		.where(
+			and(
+				eq(tables.actorActivities.did, did),
+				eq(tables.actorActivities.collection, collection),
+				eq(tables.actorActivities.key, rkey),
+			),
+		)
+		.returning();
+
+	return removed.length > 0;
+};
+
+const removeOtherRecords = async (
+	ctx: AppContext,
+	did: string,
+	collection: string,
+	rkey: string,
+): Promise<void> => {
+	const { db, tables } = ctx.database;
+
+	await db
+		.delete(tables.actorActivities)
+		.where(
+			and(
+				eq(tables.actorActivities.did, did),
+				eq(tables.actorActivities.collection, collection),
+				ne(tables.actorActivities.key, rkey),
+			),
+		);
+};
+
+export const clearActivities = (ctx: AppContext, did: string): Promise<void> => {
+	return enqueue(did, async () => {
+		if (await removeActivities(ctx, did)) {
+			await announceActivities(ctx, did);
+		}
+	});
+};
+
+const removeActivities = async (ctx: AppContext, did: string): Promise<boolean> => {
+	const { db, tables } = ctx.database;
+
+	const removed = await db
+		.delete(tables.actorActivities)
+		.where(and(eq(tables.actorActivities.did, did)))
+		.returning();
+
+	return removed.length > 0;
+};
+
+export const setActivitySharing = async (
+	ctx: AppContext,
+	did: string,
+	sharing: boolean,
+): Promise<void> => {
+	if (!sharing) {
+		await clearActivities(ctx, did);
+
+		return;
+	}
+
+	await backfillActivity(ctx, did);
+};
+
+export const backfillActivity = (ctx: AppContext, did: string): Promise<void> => {
+	return enqueue(did, async () => {
+		if (!(await sharesActivity(ctx, did))) return;
+		if (await refill(ctx, did)) await announceActivities(ctx, did);
+	});
+};
+
+type FetchedRecord = { rkey: string; value: unknown };
+
+const refill = async (ctx: AppContext, did: string) => {
+	const pds = (await ctx.identity.resolveDid(did).catch(() => null))?.pds;
+
+	if (!pds) return false;
+
+	const client = new PdsClient({ service: pds });
+	const now = Date.now();
+
+	type MappedRecord = {
+		collection: string;
+		rkey: string;
+		activity: social.colibri.beta.presence.activity.Main;
+	};
+
+	const records: MappedRecord[] = [];
+
+	for (const mapper of MAPPABLE_ACTIVITIES) {
+		const fetched = await fetchRecords(client, mapper, did);
+
+		if (fetched == null) continue;
+
+		for (const { rkey, value } of fetched) {
+			const activity = await mapper.map(value, now, ctx);
+
+			if (mapper.type === "nsid" && !isValidNsid(rkey)) continue;
+			if (activity) records.push({ collection: mapper.collection, rkey, activity });
+		}
+	}
+
+	for (const { collection, rkey, activity } of records) {
+		await storeActivity(ctx, did, collection, rkey, activity);
+	}
+
+	return records.length > 0;
+};
+
+const fetchRecords = (client: PdsClient, mapper: ActivityMapper, did: string) => {
+	switch (mapper.type) {
+		case "self":
+			return getSelfRecord(client, mapper, did);
+		case "newest":
+			return getNewestRecord(client, mapper, did);
+		case "nsid":
+			return getAllRecords(client, mapper, did);
+	}
+};
+
+const getSelfRecord = async (
+	client: PdsClient,
+	mapper: ActivityMapper,
+	did: string,
+): Promise<FetchedRecord[] | null> => {
+	return await client
+		.getPublicRecord<{ value: unknown }>(did, mapper.collection, SELF)
+		.then((found) => [{ rkey: SELF, value: found.value }])
+		.catch(() => []);
+};
+
+const getNewestRecord = async (
+	client: PdsClient,
+	mapper: ActivityMapper,
+	did: string,
+): Promise<FetchedRecord[] | null> => {
+	const page = await client
+		.listPublicRecords<unknown>(did, mapper.collection, { limit: 1 })
+		.catch(() => null);
+
+	if (page == null) return null;
+
+	const record = page?.records[0] ?? null;
+
+	if (record == null) return [];
+
+	return [
+		{
+			rkey: record.uri.split("/").pop() as string,
+			value: record.value,
+		},
+	];
+};
+
+const getAllRecords = async (
+	client: PdsClient,
+	mapper: ActivityMapper,
+	did: string,
+): Promise<FetchedRecord[] | null> => {
+	const page = await client
+		.listPublicRecords<unknown>(did, mapper.collection, { limit: 50 })
+		.catch(() => null);
+
+	if (!page) return null;
+
+	return page.records.map((record) => ({
+		rkey: record.uri.split("/").pop() ?? "",
+		value: record.value,
+	}));
 };
 
 const sharesActivity = async (ctx: AppContext, did: string): Promise<boolean> => {
@@ -66,44 +329,7 @@ const sharesActivity = async (ctx: AppContext, did: string): Promise<boolean> =>
 	return row?.shareActivity === true;
 };
 
-const storedActivity = async (ctx: AppContext, did: string, source: string) => {
-	const [row] = await ctx.database.db
-		.select()
-		.from(ctx.database.tables.actorActivity)
-		.where(
-			and(
-				eq(ctx.database.tables.actorActivity.did, did),
-				eq(ctx.database.tables.actorActivity.source, source),
-			),
-		)
-		.limit(1);
-
-	return row;
-};
-
-const sameTrackElsewhere = async (ctx: AppContext, did: string, draft: ActivityDraft) => {
-	const rows = await ctx.database.db
-		.select()
-		.from(ctx.database.tables.actorActivity)
-		.where(eq(ctx.database.tables.actorActivity.did, did));
-
-	const now = Date.now();
-
-	return rows.find(
-		(row) => row.source !== draft.source && activityIsCurrent(row, now) && sameTrack(row, draft),
-	);
-};
-
-const storedSources = async (ctx: AppContext, did: string): Promise<string[]> => {
-	const rows = await ctx.database.db
-		.select({ source: ctx.database.tables.actorActivity.source })
-		.from(ctx.database.tables.actorActivity)
-		.where(eq(ctx.database.tables.actorActivity.did, did));
-
-	return rows.map((row) => row.source);
-};
-
-export const announceActivity = async (ctx: AppContext, did: string): Promise<void> => {
+export const announceActivities = async (ctx: AppContext, did: string): Promise<void> => {
 	const [presence] = await ctx.database.db
 		.select()
 		.from(ctx.database.tables.userPresence)
@@ -128,228 +354,18 @@ export const announceActivity = async (ctx: AppContext, did: string): Promise<vo
 	await announceToCommunities(ctx, did, presenceEvent(did, view));
 };
 
-const removeActivity = async (ctx: AppContext, did: string, source?: string): Promise<boolean> => {
-	const { db, tables } = ctx.database;
-
-	const removed = await db
-		.delete(tables.actorActivity)
-		.where(
-			source
-				? and(eq(tables.actorActivity.did, did), eq(tables.actorActivity.source, source))
-				: eq(tables.actorActivity.did, did),
-		)
-		.returning();
-
-	return removed.length > 0;
-};
-
-const enrich = async (ctx: AppContext, draft: ActivityDraft): Promise<ActivityDraft> => {
-	if (!draft.gameUri) return draft;
-
-	const game = await resolveGame(
-		{ cache: ctx.games, identity: ctx.identity, log: ctx.log },
-		draft.gameUri,
-	);
-
-	return {
-		...draft,
-		title: game.title ?? draft.title,
-		imageUrl: draft.imageUrl ?? game.imageUrl,
-	};
-};
-
-const writeDraft = async (
-	ctx: AppContext,
-	did: string,
-	incoming: ActivityDraft,
-): Promise<boolean> => {
-	const draft = await enrich(ctx, incoming);
-
-	if (!draft.title) return false;
-
-	const existing =
-		(await storedActivity(ctx, did, draft.source)) ?? (await sameTrackElsewhere(ctx, did, draft));
-
-	const continues = existing !== undefined && sameTrack(existing, draft);
-
-	if (continues && !extendsWindow(existing.endsAt, draft.endsAt)) return false;
-
-	const imageUrl =
-		draft.imageUrl ??
-		(continues ? existing.imageUrl : null) ??
-		(draft.searchArtwork
-			? ((await resolveArtwork(
-					{ cache: ctx.artwork, log: ctx.log, video: ctx.videoArtwork },
-					{
-						track: draft.title,
-						artist: draft.subtitle ?? undefined,
-						release: draft.detail ?? undefined,
-						releaseMbId: draft.releaseMbId ?? undefined,
-					},
-				)) ?? null)
-			: null);
-
-	const row = {
-		did,
-		kind: draft.kind,
-		title: draft.title,
-		subtitle: draft.subtitle,
-		detail: draft.detail,
-		imageUrl,
-		linkUri: continues ? (existing.linkUri ?? draft.linkUri) : draft.linkUri,
-		startedAt: continues ? (existing.startedAt ?? draft.startedAt) : draft.startedAt,
-		endsAt: draft.endsAt,
-		source: continues ? existing.source : draft.source,
-		updatedAt: new Date().toISOString(),
-	};
-
-	await ctx.database.db
-		.insert(ctx.database.tables.actorActivity)
-		.values(row)
-		.onConflictDoUpdate({
-			target: [ctx.database.tables.actorActivity.did, ctx.database.tables.actorActivity.source],
-			set: row,
-		});
-
-	return true;
-};
-
-const currentRecord = async (
-	client: PdsClient,
-	did: string,
-	provider: ActivityProvider,
-): Promise<unknown> => {
-	if (provider.locate === "newest") {
-		const page = await client
-			.listPublicRecords<unknown>(did, provider.collection, { limit: 1 })
-			.catch(() => null);
-
-		return page?.records[0]?.value ?? null;
-	}
-
-	return await client
-		.getPublicRecord<{ value: unknown }>(did, provider.collection, SELF)
-		.then((found) => found.value)
-		.catch(() => null);
-};
-
-const refill = async (ctx: AppContext, did: string, skipSource?: string): Promise<boolean> => {
-	const pds = (await ctx.identity.resolveDid(did).catch(() => null))?.pds;
-
-	if (!pds) return false;
-
-	const client = new PdsClient({ service: pds });
-	const now = Date.now();
-	const drafts: ActivityDraft[] = [];
-
-	for (const provider of ACTIVITY_PROVIDERS) {
-		if (provider.source === skipSource) continue;
-
-		const record = await currentRecord(client, did, provider);
-
-		if (!record) continue;
-
-		const draft = provider.read(record, now);
-
-		if (draft) drafts.push(draft);
-	}
-
-	let changed = false;
-	const filled = new Set<string>();
-
-	for (const draft of drafts.sort(startedFirst)) {
-		if (filled.has(draft.source)) continue;
-
-		filled.add(draft.source);
-
-		if (await writeDraft(ctx, did, draft)) changed = true;
-	}
-
-	for (const source of await storedSources(ctx, did)) {
-		if (source === skipSource || filled.has(source)) continue;
-		if (await removeActivity(ctx, did, source)) changed = true;
-	}
-
-	return changed;
-};
-
-export const clearActivity = (ctx: AppContext, did: string): Promise<void> => {
-	return enqueue(did, async () => {
-		if (!(await removeActivity(ctx, did))) return;
-
-		await announceActivity(ctx, did);
-	});
-};
-
-export const clearActivityFrom = (ctx: AppContext, did: string, source: string): Promise<void> => {
-	return enqueue(did, async () => {
-		if (!(await removeActivity(ctx, did, source))) return;
-
-		await refill(ctx, did, source);
-		await announceActivity(ctx, did);
-	});
-};
-
-export const applyActivityRecord = (
-	ctx: AppContext,
-	did: string,
-	collection: string,
-	record: unknown,
-): Promise<void> => {
-	return enqueue(did, async () => {
-		const provider = activityProviderFor(collection);
-
-		if (!provider) return;
-		if (!(await sharesActivity(ctx, did))) return;
-
-		const draft = provider.read(record, Date.now());
-
-		if (!draft) {
-			if (!(await removeActivity(ctx, did, provider.source))) return;
-
-			await refill(ctx, did, provider.source);
-			await announceActivity(ctx, did);
-
-			return;
-		}
-
-		if (await writeDraft(ctx, did, draft)) await announceActivity(ctx, did);
-	});
-};
-
-export const backfillActivity = (ctx: AppContext, did: string): Promise<void> => {
-	return enqueue(did, async () => {
-		if (!(await sharesActivity(ctx, did))) return;
-		if (await refill(ctx, did)) await announceActivity(ctx, did);
-	});
-};
-
-export const setActivitySharing = async (
-	ctx: AppContext,
-	did: string,
-	sharing: boolean,
-): Promise<void> => {
-	if (!sharing) {
-		await clearActivity(ctx, did);
-
-		return;
-	}
-
-	await backfillActivity(ctx, did);
-};
-
 const removeLapsed = (ctx: AppContext, did: string, now: string): Promise<void> => {
 	return enqueue(did, async () => {
 		const { db, tables } = ctx.database;
 
 		const removed = await db
-			.delete(tables.actorActivity)
-			.where(and(eq(tables.actorActivity.did, did), lte(tables.actorActivity.endsAt, now)))
+			.delete(tables.actorActivities)
+			.where(and(eq(tables.actorActivities.did, did), lte(tables.actorActivities.expiresAt, now)))
 			.returning();
 
 		if (removed.length === 0) return;
 
-		await announceActivity(ctx, did);
+		await announceActivities(ctx, did);
 	});
 };
 
@@ -357,9 +373,9 @@ export const sweepLapsedActivities = async (ctx: AppContext): Promise<number> =>
 	const now = new Date().toISOString();
 
 	const lapsed = await ctx.database.db
-		.select({ did: ctx.database.tables.actorActivity.did })
-		.from(ctx.database.tables.actorActivity)
-		.where(lte(ctx.database.tables.actorActivity.endsAt, now));
+		.select({ did: ctx.database.tables.actorActivities.did })
+		.from(ctx.database.tables.actorActivities)
+		.where(lte(ctx.database.tables.actorActivities.expiresAt, now));
 
 	const dids = [...new Set(lapsed.map((row) => row.did))];
 
@@ -367,6 +383,8 @@ export const sweepLapsedActivities = async (ctx: AppContext): Promise<number> =>
 
 	return dids.length;
 };
+
+const ACTIVITY_SWEEP_MS = 30_000;
 
 export class ActivitySweeper {
 	private timer: NodeJS.Timeout | null = null;

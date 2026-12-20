@@ -94,6 +94,14 @@
 						"ref": "#activity",
 						"type": "ref"
 					},
+					"description": "Deprecated, superseded by currentActivities. What the user is doing right now, one entry per service they share from. Empty when the AppView has nothing current for them."
+				},
+				"currentActivities": {
+					"type": "array",
+					"items": {
+						"ref": "social.colibri.beta.presence.defs#activityView",
+						"type": "ref"
+					},
 					"description": "What the user is doing right now, one entry per service they share from. Empty when the AppView has nothing current for them."
 				}
 			}
@@ -136,7 +144,7 @@
 				"kind": {
 					"type": "string",
 					"description": "What sort of activity this is. A client that does not know a kind falls back to naming the source.",
-					"knownValues": ["listening", "playing", "streaming"]
+					"knownValues": ["listening", "playing", "streaming", "watching"]
 				},
 				"title": {
 					"type": "string",

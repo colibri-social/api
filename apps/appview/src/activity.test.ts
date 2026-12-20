@@ -3,34 +3,32 @@ import {
 	openTestDatabase,
 	type TestDatabase,
 } from "@colibri-social/appview-db";
-import { createTtlCache, type TtlCache } from "@colibri-social/embeds";
-import { eq } from "drizzle-orm";
+import { asDatetime, type social } from "@colibri-social/lexicons";
+import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	applyActivityRecord,
 	backfillActivity,
-	clearActivity,
+	clearActivities,
+	clearActivityRecord,
+	saveActivityRecord,
 	setActivitySharing,
 	sweepLapsedActivities,
 } from "./activity.js";
-import { type ArtworkEntry, artworkCacheKey } from "./activity-artwork.js";
-import type { GameEntry } from "./activity-game.js";
 import {
 	ATRADIO_STATUS_COLLECTION,
 	GAMES_STATUS_COLLECTION,
 	ROCKSKY_STATUS_COLLECTION,
-	readAtradioStatus,
-	readGamesStatus,
-	readRockskyStatus,
-	readTealStatus,
-	TEAL_ALPHA_STATUS_COLLECTION,
 	TEAL_STATUS_COLLECTION,
-} from "./activity-providers.js";
+} from "./activity-mapper.js";
 import type { AppContext } from "./context.js";
-import { loadActorActivities, pickListening } from "./views/activity.js";
+import { loadActorActivities } from "./views/activity.js";
 import type { ServerFrame } from "./ws/events.js";
 
-const published = new Map<string, unknown>();
+type Presence = social.colibri.beta.actor.defs.Presence;
+type Activity = social.colibri.beta.presence.activity.Main;
+type Listening = social.colibri.beta.presence.activity.Listening;
+type Playing = social.colibri.beta.presence.activity.Playing;
+type Progress = social.colibri.beta.presence.activity.Progress;
 
 vi.mock("@colibri-social/space", async (importOriginal) => ({
 	...(await importOriginal<object>()),
@@ -46,172 +44,46 @@ vi.mock("@colibri-social/space", async (importOriginal) => ({
 		async listPublicRecords(_did: string, collection: string) {
 			const value = published.get(collection);
 
-			return { records: value ? [{ uri: "at://record", cid: "cid", value }] : [] };
+			return {
+				records: value
+					? [{ uri: `at://${_did}/${collection}/com.example.game`, cid: "cid", value }]
+					: [],
+			};
 		}
 	},
 }));
 
 const ACTOR = "did:plc:listeneraaaaaaaaaaaaaaaaaa";
+const ACTOR_ALT = "did:plc:listenerbbbbbbbbbbbbbbbbbb";
 const COMMUNITY = "did:plc:communityaaaaaaaaaaaaaaaaaa";
 const NOW = Date.parse("2026-08-25T13:20:00.000Z");
+const SOON = "2026-08-25T13:20:05.000Z";
+const FUTURE = "2026-08-25T15:00:00.000Z";
+const PAST = "2026-08-25T13:19:55.000Z";
 
-const PLAY = {
-	trackName: "Sick Like You",
-	artists: [{ artistName: "Jaira Burns", artistMbId: "mbid:a6bf06a6-756f-4639-b8c0-0960a8d6cc0a" }],
-	releaseName: "Hard To Love",
-	releaseMbId: "mbid:fcdb5202-27a2-4500-90c6-5264a2cd2756",
-	originUri: "https://www.last.fm/music/Jaira+Burns/_/Sick+Like+You",
-	playedTime: "2026-08-25T13:18:51Z",
-	duration: 140,
-} as const;
-
-const TRACK = {
-	name: "The Diary of Jane (Single Version)",
-	artist: "Breaking Benjamin",
-	album: "Phobia (Explicit Version)",
-	albumCoverUrl: "https://i.scdn.co/image/ab67616d0000b273742e415e7f4bc3ee0c8ad600",
-	durationMs: 200597,
-	source: "Rocksky (Desktop)",
-	trackNumber: 2,
-} as const;
-
-const STATION = {
-	stationId: "rb:960594a6-0601-11e8-ae97-52543be04c81",
-	name: "Rock Antenne",
-	streamUrl: "http://mp3channels.webradio.rockantenne.de/rockantenne",
-	source: "radio-browser",
-	genre: "rock",
-	homepage: "http://www.rockantenne.de/",
-	logo: "http://www.rockantenne.de/logos/rock-antenne/apple-touch-icon.png",
-	country: "Germany",
-	language: "german",
-	bitrate: 128,
-	codec: "MP3",
-	tags: ["rock"],
-} as const;
-
-const status = (item: Record<string, unknown>, extra: Record<string, unknown> = {}) => {
-	return {
-		$type: "fm.teal.actor.status",
-		item,
-		time: "2026-08-25T13:19:00Z",
-		...extra,
-	};
+const record = {
+	$type: "social.colibri.beta.presence.activity",
+	title: "Some Game",
+	summary: "",
+	expiresAt: SOON,
 };
 
-const rockskyStatus = (extra: Record<string, unknown> = {}) => {
-	return {
-		$type: "app.rocksky.actor.status",
-		track: TRACK,
-		startedAt: "2026-08-25T13:18:51.000Z",
-		...extra,
-	};
-};
-
-const atradioStatus = (
-	station: Record<string, unknown> = STATION,
-	playedAt = "2026-08-25T13:15:00.000Z",
-) => {
-	return { $type: "fm.atradio.actor.status", station, playedAt };
-};
-
-const GAME_COLLECTION = "games.gamesgamesgamesgames.game";
-const GAME_URI = `at://did:web:gamesgamesgamesgames.games/${GAME_COLLECTION}/3mgiamqx3l62d`;
-
-const GAME = {
-	name: "Wuthering Waves",
-	media: [
-		{ blob: { ref: { $link: "bafkreiscreenshot" } }, mediaType: "screenshot" },
-		{ blob: { ref: { $link: "bafkreicover" } }, mediaType: "cover" },
-	],
-	createdAt: "2026-01-01T00:00:00.000Z",
-} as const;
-
-const gamesStatus = (extra: Record<string, unknown> = {}) => {
-	return {
-		$type: "games.atmosphere.status",
-		via: "sync.atplay.games",
-		game: GAME_URI,
-		embed: {
-			external: {
-				uri: "https://cartridge.dev/game/wuthering-waves",
-				title: "Wuthering Waves",
-				description: "A story-rich open-world action RPG.",
-			},
-		},
-		playing: {},
-		createdAt: "2026-08-25T13:10:00.000Z",
-		staleAt: "2026-08-25T14:30:00.000Z",
-		...extra,
-	};
+const listening = {
+	$type: "social.colibri.beta.presence.activity#listening",
+	track: "Track Name",
+	album: "Album Name",
+	artists: ["Artist 1", "Artist 2"],
 };
 
 let database: TestDatabase;
-let artwork: TtlCache<ArtworkEntry>;
-let games: TtlCache<GameEntry>;
 let announced: Array<{ to: string; frame: ServerFrame }>;
 let ctx: AppContext;
-
-const seedArtwork = (url: string | null) => {
-	artwork.set(
-		artworkCacheKey({
-			track: PLAY.trackName,
-			artist: PLAY.artists[0].artistName,
-			release: PLAY.releaseName,
-			releaseMbId: PLAY.releaseMbId,
-		}),
-		{ url },
-	);
-};
-
-const seedStationArtwork = (url: string) => {
-	artwork.set(artworkCacheKey({ track: STATION.name }), { url });
-};
-
-const sharing = async (shareActivity: boolean) => {
-	await database.db
-		.insert(database.tables.actorSettings)
-		.values({ did: ACTOR, shareActivity })
-		.onConflictDoUpdate({ target: database.tables.actorSettings.did, set: { shareActivity } });
-};
-
-const storedRows = async () => {
-	const rows = await database.db
-		.select()
-		.from(database.tables.actorActivity)
-		.where(eq(database.tables.actorActivity.did, ACTOR));
-
-	return rows.sort((left, right) => left.source.localeCompare(right.source));
-};
-
-const storedRow = async () => {
-	const [row] = await database.db
-		.select()
-		.from(database.tables.actorActivity)
-		.where(eq(database.tables.actorActivity.did, ACTOR))
-		.limit(1);
-
-	return row;
-};
-
-const activities = () => {
-	return announced.map(
-		(entry) =>
-			(entry.frame.presence as { activities?: Array<{ title: string }> } | undefined)?.activities ??
-			[],
-	);
-};
-
-const applyTeal = (record: unknown) => {
-	return applyActivityRecord(ctx, ACTOR, TEAL_STATUS_COLLECTION, record);
-};
+const published = new Map<string, unknown>();
 
 beforeEach(async () => {
 	database = await openTestDatabase();
 	vi.useFakeTimers({ toFake: ["Date"] });
 	vi.setSystemTime(NOW);
-	artwork = createTtlCache<ArtworkEntry>();
-	games = createTtlCache<GameEntry>();
 	announced = [];
 	published.clear();
 
@@ -223,8 +95,8 @@ beforeEach(async () => {
 		},
 		config: { PUBLIC_URL: "https://appview.test", SIGNING_KEY: "abcdef0123456789" },
 		database,
-		artwork,
-		games,
+		// artwork,
+		// games,
 		identity: { resolveDid: async () => ({ pds: "https://pds.test" }) },
 		voice: null,
 		log: { warn: () => undefined, debug: () => undefined },
@@ -246,576 +118,283 @@ afterEach(async () => {
 	await database.destroy();
 });
 
-describe("readTealStatus", () => {
-	it("reads a play into an activity", () => {
-		expect(readTealStatus(status(PLAY), NOW)).toEqual({
-			kind: "listening",
-			title: "Sick Like You",
-			subtitle: "Jaira Burns",
-			detail: "Hard To Love",
-			imageUrl: null,
-			linkUri: "https://www.last.fm/music/Jaira+Burns/_/Sick+Like+You",
-			startedAt: "2026-08-25T13:18:51.000Z",
-			endsAt: "2026-08-25T13:21:11.000Z",
-			source: "teal.fm",
-			releaseMbId: "mbid:fcdb5202-27a2-4500-90c6-5264a2cd2756",
-			gameUri: null,
-			searchArtwork: true,
-		});
+const sharing = async (shareActivity: boolean) => {
+	await database.db
+		.insert(database.tables.actorSettings)
+		.values({ did: ACTOR, shareActivity })
+		.onConflictDoUpdate({ target: database.tables.actorSettings.did, set: { shareActivity } });
+};
+
+const store = async (
+	key: string,
+	expiresAt: string,
+	actor: string = ACTOR,
+	activity: Partial<Activity> = {},
+) => {
+	await database.db.insert(database.tables.actorActivities).values({
+		did: actor,
+		collection: "social.colibri.beta.presence.activity",
+		key,
+		activity: { title: key, summary: "", expiresAt, ...activity },
+		expiresAt,
 	});
+};
 
-	it("joins every artist named on the play", () => {
-		const many = readTealStatus(
-			status({ ...PLAY, artists: [{ artistName: "One" }, { artistName: "Two" }] }),
-			NOW,
-		);
-
-		expect(many?.subtitle).toBe("One, Two");
-	});
-
-	it("reads nothing from the empty status teal.fm writes when playback stops", () => {
-		expect(
-			readTealStatus(
-				status({ trackName: "", artists: [] }, { expiry: "2026-08-25T13:19:00Z" }),
-				NOW,
+const retrieve = async (key: string, actor: string = ACTOR) => {
+	return await database.db
+		.select()
+		.from(database.tables.actorActivities)
+		.where(
+			and(
+				eq(database.tables.actorActivities.did, actor),
+				eq(database.tables.actorActivities.key, key),
 			),
-		).toBeNull();
-	});
-
-	it("reads nothing from a status that has already lapsed", () => {
-		expect(readTealStatus(status(PLAY, { expiry: "2026-08-25T13:19:59Z" }), NOW)).toBeNull();
-	});
-
-	it("prefers the expiry the record names over the track length", () => {
-		const draft = readTealStatus(status(PLAY, { expiry: "2026-08-25T13:25:00Z" }), NOW);
-
-		expect(draft?.endsAt).toBe("2026-08-25T13:25:00.000Z");
-	});
-
-	it("falls back to ten minutes when neither an expiry nor a length is given", () => {
-		const draft = readTealStatus(
-			status({ trackName: "Untitled", artists: [] }, { time: "2026-08-25T13:19:00Z" }),
-			NOW,
 		);
+};
 
-		expect(draft?.endsAt).toBe("2026-08-25T13:29:00.000Z");
-		expect(draft?.subtitle).toBeNull();
+describe("clearing", () => {
+	it("says nothing when there was nothing to clear", async () => {
+		await clearActivities(ctx, ACTOR);
+		expect(announced).toHaveLength(0);
 	});
 
-	it("drops a link that is not http", () => {
-		const draft = readTealStatus(status({ ...PLAY, originUri: "javascript:alert(1)" }), NOW);
-
-		expect(draft?.linkUri).toBeNull();
-	});
-
-	it("reads the epoch seconds the alpha collection writes", () => {
-		const draft = readTealStatus(
-			status({ trackName: "Untitled", artists: [] }, { time: "1766667540", expiry: "1766668140" }),
-			Date.parse("2025-12-25T12:00:00.000Z"),
-		);
-
-		expect(draft?.endsAt).toBe("2025-12-25T13:09:00.000Z");
-	});
-});
-
-describe("readRockskyStatus", () => {
-	it("reads a track into an activity", () => {
-		expect(readRockskyStatus(rockskyStatus(), NOW)).toEqual({
-			kind: "listening",
-			title: "The Diary of Jane (Single Version)",
-			subtitle: "Breaking Benjamin",
-			detail: "Phobia (Explicit Version)",
-			imageUrl: "https://i.scdn.co/image/ab67616d0000b273742e415e7f4bc3ee0c8ad600",
-			linkUri: null,
-			startedAt: "2026-08-25T13:18:51.000Z",
-			endsAt: "2026-08-25T13:22:11.597Z",
-			source: "rocksky.app",
-			releaseMbId: null,
-			gameUri: null,
-			searchArtwork: true,
-		});
-	});
-
-	it("prefers the expiry the record names over the track length", () => {
-		const draft = readRockskyStatus(rockskyStatus({ expiresAt: "2026-08-25T13:25:00.000Z" }), NOW);
-
-		expect(draft?.endsAt).toBe("2026-08-25T13:25:00.000Z");
-	});
-
-	it("falls back to ten minutes when neither an expiry nor a length is given", () => {
-		const draft = readRockskyStatus(
-			{ track: { name: "Untitled", artist: "Nobody" }, startedAt: "2026-08-25T13:19:00.000Z" },
-			NOW,
-		);
-
-		expect(draft?.endsAt).toBe("2026-08-25T13:29:00.000Z");
-	});
-
-	it("reads nothing from a track that has already lapsed", () => {
-		const draft = readRockskyStatus(rockskyStatus({ expiresAt: "2026-08-25T13:19:59Z" }), NOW);
-
-		expect(draft).toBeNull();
-	});
-
-	it("reads nothing from a record with no track name", () => {
-		expect(readRockskyStatus({ track: { artist: "Breaking Benjamin" } }, NOW)).toBeNull();
-	});
-});
-
-describe("readAtradioStatus", () => {
-	it("reads a station into an activity", () => {
-		expect(readAtradioStatus(atradioStatus(), NOW)).toEqual({
-			kind: "listening",
-			title: "Rock Antenne",
-			subtitle: "rock",
-			detail: null,
-			imageUrl: "http://www.rockantenne.de/logos/rock-antenne/apple-touch-icon.png",
-			linkUri: "http://www.rockantenne.de/",
-			startedAt: "2026-08-25T13:15:00.000Z",
-			endsAt: "2026-08-25T19:15:00.000Z",
-			source: "atradio.fm",
-			releaseMbId: null,
-			gameUri: null,
-			searchArtwork: false,
-		});
-	});
-
-	it("falls back to the description when the station names no genre", () => {
-		const draft = readAtradioStatus(
-			atradioStatus({ name: "88.8 JM FM", description: "88.8 JM FM - Estamos Juntos!" }),
-			NOW,
-		);
-
-		expect(draft?.subtitle).toBe("88.8 JM FM - Estamos Juntos!");
-	});
-
-	it("leaves the subtitle out when the station names neither", () => {
-		expect(readAtradioStatus(atradioStatus({ name: "Radio Silence" }), NOW)?.subtitle).toBeNull();
-	});
-
-	it("drops a homepage that is not http", () => {
-		const draft = readAtradioStatus(
-			atradioStatus({ ...STATION, homepage: "javascript:alert(1)" }),
-			NOW,
-		);
-
-		expect(draft?.linkUri).toBeNull();
-	});
-
-	it("never links the stream itself", () => {
-		const draft = readAtradioStatus(atradioStatus({ ...STATION, homepage: undefined }), NOW);
-
-		expect(draft?.linkUri).toBeNull();
-	});
-
-	it("reads nothing from a station played more than six hours ago", () => {
-		expect(readAtradioStatus(atradioStatus(STATION, "2026-07-15T08:57:41.543Z"), NOW)).toBeNull();
-	});
-
-	it("keeps a station played within the last six hours", () => {
-		const draft = readAtradioStatus(atradioStatus(STATION, "2026-08-25T08:00:00.000Z"), NOW);
-
-		expect(draft?.endsAt).toBe("2026-08-25T14:00:00.000Z");
-	});
-});
-
-describe("readGamesStatus", () => {
-	it("reads a status into an activity", () => {
-		expect(readGamesStatus(gamesStatus(), NOW)).toEqual({
-			kind: "playing",
-			title: "Wuthering Waves",
-			subtitle: null,
-			detail: null,
-			imageUrl: null,
-			linkUri: "https://cartridge.dev/game/wuthering-waves",
-			startedAt: "2026-08-25T13:10:00.000Z",
-			endsAt: "2026-08-25T14:30:00.000Z",
-			source: "atmosphere.games",
-			releaseMbId: null,
-			gameUri: GAME_URI,
-			searchArtwork: false,
-		});
-	});
-
-	it("falls back to the default window when the status names no staleAt", () => {
-		const draft = readGamesStatus(
-			gamesStatus({ createdAt: "2026-08-25T13:19:00.000Z", staleAt: undefined }),
-			NOW,
-		);
-
-		expect(draft?.endsAt).toBe("2026-08-25T13:29:00.000Z");
-	});
-
-	it("keeps the game it can still name when the embed is empty", () => {
-		const draft = readGamesStatus(gamesStatus({ embed: {} }), NOW);
-
-		expect(draft?.gameUri).toBe(GAME_URI);
-		expect(draft?.title).toBeNull();
-		expect(draft?.linkUri).toBeNull();
-	});
-
-	it("reads nothing from a status that names neither a game nor a title", () => {
-		expect(readGamesStatus({ createdAt: "2026-08-25T13:10:00.000Z" }, NOW)).toBeNull();
-	});
-
-	it("reads nothing from a status whose window has closed", () => {
-		expect(readGamesStatus(gamesStatus({ staleAt: "2026-08-25T13:00:00.000Z" }), NOW)).toBeNull();
-	});
-});
-
-describe("applyActivityRecord", () => {
-	it("ignores a status from someone who does not share their listening", async () => {
+	it("drops the activity of someone who turns sharing off", async () => {
+		await sharing(true);
+		await store(TEAL_STATUS_COLLECTION, SOON);
 		await sharing(false);
-		await applyTeal(status(PLAY));
+		await setActivitySharing(ctx, ACTOR, false);
 
-		expect(await storedRow()).toBeUndefined();
+		const rows = await retrieve(TEAL_STATUS_COLLECTION);
+
+		expect(rows).toHaveLength(0);
+		expect(announced).not.toHaveLength(0);
+	});
+
+	it("sweeps up an activity that lapsed while nothing was written", async () => {
+		await sharing(true);
+		await store(TEAL_STATUS_COLLECTION, PAST);
+		await sweepLapsedActivities(ctx);
+
+		const rows = await retrieve(TEAL_STATUS_COLLECTION);
+
+		expect(rows).toHaveLength(0);
+		expect(announced).not.toHaveLength(0);
+	});
+
+	it("sweeps only the service whose activity lapsed", async () => {
+		await sharing(true);
+		await store(TEAL_STATUS_COLLECTION, PAST);
+		await store(ROCKSKY_STATUS_COLLECTION, SOON);
+		await sweepLapsedActivities(ctx);
+
+		const teal_rows = await retrieve(TEAL_STATUS_COLLECTION);
+		const rocksky_rows = await retrieve(ROCKSKY_STATUS_COLLECTION);
+
+		expect(teal_rows).toHaveLength(0);
+		expect(rocksky_rows).toHaveLength(1);
+		expect(announced).not.toHaveLength(0);
+	});
+
+	it("only touches people with lapsed activities", async () => {
+		await sharing(true);
+		await store(TEAL_STATUS_COLLECTION, PAST);
+		await store(ROCKSKY_STATUS_COLLECTION, SOON, ACTOR_ALT);
+		expect(await sweepLapsedActivities(ctx)).toBe(1);
+	});
+});
+
+describe("saveActivityRecord", () => {
+	it("ignores with a invalid expiry date", async () => {
+		const KEY = "com.example.game";
+
+		await sharing(true);
+
+		await saveActivityRecord(ctx, ACTOR, "social.colibri.beta.presence.activity", KEY, {
+			...record,
+			expiresAt: FUTURE,
+		});
+
+		const rows = await retrieve(KEY);
+
+		expect(rows).toHaveLength(0);
+		expect(announced).toHaveLength(0);
+	});
+
+	it("ignores a status from someone who does not share their listening", async () => {
+		const KEY = "com.example.game";
+
+		await sharing(false);
+		await saveActivityRecord(ctx, ACTOR, "social.colibri.beta.presence.activity", KEY, record);
+
+		const rows = await retrieve(KEY);
+
+		expect(rows).toHaveLength(0);
 		expect(announced).toHaveLength(0);
 	});
 
 	it("stores the track and tells the actor's communities", async () => {
-		await sharing(true);
-		seedArtwork("https://coverartarchive.org/release/fcdb5202/front-500");
-		await applyTeal(status(PLAY));
+		const KEY = "com.example.game";
 
-		expect((await storedRow())?.title).toBe("Sick Like You");
+		await sharing(true);
+		await saveActivityRecord(ctx, ACTOR, "social.colibri.beta.presence.activity", KEY, record);
+
+		const rows = await retrieve(KEY);
+
+		expect(rows).toHaveLength(1);
 		expect(announced.map((entry) => entry.to)).toEqual([ACTOR, COMMUNITY]);
-		expect(activities()[0]?.[0]?.title).toBe("Sick Like You");
+
+		const presence = announced[0]?.frame.presence as Presence;
+
+		expect(presence.currentActivities).toMatchObject([{ key: KEY, title: record.title }]);
 	});
 
 	it("serves the artwork through this appview rather than the origin", async () => {
+		const KEY = "com.example.game";
+
 		await sharing(true);
-		seedArtwork("https://coverartarchive.org/release/fcdb5202/front-500");
-		await applyTeal(status(PLAY));
 
-		const [activity] = await loadActorActivities(ctx, ACTOR);
+		await saveActivityRecord(ctx, ACTOR, "social.colibri.beta.presence.activity", KEY, {
+			...record,
+			imageUri: "https://example.org/cover.png",
+			details: listening,
+		});
 
-		expect(activity?.imageUri).toContain(
-			"https://appview.test/xrpc/social.colibri.beta.embed.getImage",
-		);
+		// appview (proxied)
+		const presence = announced[0]?.frame.presence as Presence;
+		const imageUri = presence.currentActivities?.[0]?.imageUri;
 
-		expect(activity?.imageUri).toContain("sig=");
-	});
-
-	it("leaves the artwork out when none could be found", async () => {
-		await sharing(true);
-		seedArtwork(null);
-		await applyTeal(status(PLAY));
-
-		expect((await storedRow())?.imageUrl).toBeNull();
-		expect((await loadActorActivities(ctx, ACTOR))[0]?.imageUri).toBeUndefined();
-	});
-
-	it("looks the artwork up again for a track stored without any", async () => {
-		await sharing(true);
-		seedArtwork(null);
-		await applyTeal(status(PLAY));
-		expect((await storedRow())?.imageUrl).toBeNull();
-
-		seedArtwork("https://i.ytimg.com/vi/abc/maxresdefault.jpg");
-		await applyTeal(status(PLAY, { expiry: "2026-08-25T13:40:00Z" }));
-
-		expect((await storedRow())?.imageUrl).toBe("https://i.ytimg.com/vi/abc/maxresdefault.jpg");
-	});
-
-	it("keeps the artwork it already has for the same track", async () => {
-		await sharing(true);
-		seedArtwork("https://coverartarchive.org/release/fcdb5202/front-500");
-		await applyTeal(status(PLAY));
-
-		seedArtwork(null);
-		await applyTeal(status(PLAY, { expiry: "2026-08-25T13:40:00Z" }));
-
-		expect((await storedRow())?.imageUrl).toBe(
-			"https://coverartarchive.org/release/fcdb5202/front-500",
-		);
-	});
-
-	it("says nothing when the same track is written again", async () => {
-		await sharing(true);
-		seedArtwork(null);
-		await applyTeal(status(PLAY));
-		announced = [];
-		await applyTeal(status(PLAY));
-
-		expect(announced).toHaveLength(0);
+		expect(imageUri).toMatch(/^https:\/\/appview\.test\//);
+		expect(presence.activities?.[0]?.imageUri).toMatch(/^https:\/\/appview\.test\//);
 	});
 
 	it("clears the activity when playback stops", async () => {
-		await sharing(true);
-		seedArtwork(null);
-		await applyTeal(status(PLAY));
-		announced = [];
+		const KEY = TEAL_STATUS_COLLECTION;
 
-		await applyTeal(status({ trackName: "", artists: [] }, { expiry: "2026-08-25T13:19:00Z" }));
-
-		expect(await storedRow()).toBeUndefined();
-		expect(activities()[0]).toEqual([]);
-		expect(announced).toHaveLength(2);
-	});
-
-	it("names a game from the record its status points at", async () => {
-		await sharing(true);
-		published.set(GAME_COLLECTION, GAME);
-
-		await applyActivityRecord(ctx, ACTOR, GAMES_STATUS_COLLECTION, gamesStatus());
-
-		const row = await storedRow();
-
-		expect(row?.kind).toBe("playing");
-		expect(row?.title).toBe("Wuthering Waves");
-		expect(row?.source).toBe("atmosphere.games");
-		expect(row?.imageUrl).toContain("https://pds.test/xrpc/com.atproto.sync.getBlob");
-		expect(row?.imageUrl).toContain("cid=bafkreicover");
-	});
-
-	it("keeps the title the status carried when the game record is gone", async () => {
 		await sharing(true);
 
-		await applyActivityRecord(ctx, ACTOR, GAMES_STATUS_COLLECTION, gamesStatus());
-
-		const row = await storedRow();
-
-		expect(row?.title).toBe("Wuthering Waves");
-		expect(row?.imageUrl).toBeNull();
-	});
-
-	it("shows what someone listens to and what they play side by side", async () => {
-		await sharing(true);
-		seedArtwork(null);
-		published.set(GAME_COLLECTION, GAME);
-
-		await applyTeal(status(PLAY));
-		await applyActivityRecord(ctx, ACTOR, GAMES_STATUS_COLLECTION, gamesStatus());
-
-		expect((await storedRows()).map((row) => row.source)).toEqual(["atmosphere.games", "teal.fm"]);
-
-		expect((await loadActorActivities(ctx, ACTOR)).map((view) => view.kind)).toEqual([
-			"listening",
-			"playing",
-		]);
-	});
-
-	it("reads the alpha collection with the same parser", async () => {
-		await sharing(true);
-		seedArtwork(null);
-		await applyActivityRecord(ctx, ACTOR, TEAL_ALPHA_STATUS_COLLECTION, status(PLAY));
-
-		expect((await storedRow())?.source).toBe("teal.fm");
-	});
-
-	it("ignores a collection no provider claims", async () => {
-		await sharing(true);
-		await applyActivityRecord(ctx, ACTOR, "app.bsky.feed.post", { text: "hello" });
-
-		expect(await storedRow()).toBeUndefined();
-	});
-
-	it("stores a rocksky track with the cover the record carries", async () => {
-		await sharing(true);
-		await applyActivityRecord(ctx, ACTOR, ROCKSKY_STATUS_COLLECTION, rockskyStatus());
-
-		const row = await storedRow();
-
-		expect(row?.source).toBe("rocksky.app");
-		expect(row?.imageUrl).toBe("https://i.scdn.co/image/ab67616d0000b273742e415e7f4bc3ee0c8ad600");
-	});
-
-	it("stores a station with its logo and never searches for cover art", async () => {
-		await sharing(true);
-		seedStationArtwork("https://coverartarchive.org/release/wrong/front-500");
-
-		await applyActivityRecord(
-			ctx,
-			ACTOR,
-			ATRADIO_STATUS_COLLECTION,
-			atradioStatus({ ...STATION, logo: undefined }),
-		);
-
-		const row = await storedRow();
-
-		expect(row?.title).toBe("Rock Antenne");
-		expect(row?.imageUrl).toBeNull();
-	});
-
-	it("lets the service that wrote last take the row", async () => {
-		await sharing(true);
-		seedArtwork(null);
-		await applyTeal(status(PLAY));
-		await applyActivityRecord(ctx, ACTOR, ROCKSKY_STATUS_COLLECTION, rockskyStatus());
-
-		const row = await storedRow();
-
-		expect(row?.source).toBe("rocksky.app");
-		expect(row?.title).toBe("The Diary of Jane (Single Version)");
-	});
-
-	it("says nothing when a second service reports the track already showing", async () => {
-		await sharing(true);
-		await applyActivityRecord(ctx, ACTOR, ROCKSKY_STATUS_COLLECTION, rockskyStatus());
-		announced = [];
-
-		await applyTeal(
-			status({
-				trackName: TRACK.name,
-				artists: [{ artistName: TRACK.artist }],
-				releaseName: TRACK.album,
-				playedTime: "2026-08-25T13:18:51.000Z",
-				duration: 200,
-			}),
-		);
-
-		expect(announced).toHaveLength(0);
-		expect((await storedRow())?.source).toBe("rocksky.app");
-	});
-
-	it("extends the window a second service reports for the same track", async () => {
-		await sharing(true);
-		await applyActivityRecord(ctx, ACTOR, ROCKSKY_STATUS_COLLECTION, rockskyStatus());
-
-		await applyTeal(
-			status(
-				{
-					trackName: TRACK.name,
-					artists: [{ artistName: TRACK.artist }],
-					releaseName: TRACK.album,
-					playedTime: "2026-08-25T13:18:51.000Z",
-				},
-				{ expiry: "2026-08-25T13:40:00.000Z" },
-			),
-		);
-
-		const row = await storedRow();
-
-		expect(row?.endsAt).toBe("2026-08-25T13:40:00.000Z");
-		expect(row?.source).toBe("rocksky.app");
-	});
-
-	it("falls back to a service still playing when another stops", async () => {
-		await sharing(true);
-		published.set(ATRADIO_STATUS_COLLECTION, atradioStatus());
-		await applyActivityRecord(ctx, ACTOR, ROCKSKY_STATUS_COLLECTION, rockskyStatus());
-
-		await applyActivityRecord(ctx, ACTOR, ROCKSKY_STATUS_COLLECTION, {
-			track: { name: "" },
-			startedAt: "2026-08-25T13:19:00.000Z",
+		await saveActivityRecord(ctx, ACTOR, "social.colibri.beta.presence.activity", KEY, {
+			...record,
+			details: listening,
 		});
 
-		const row = await storedRow();
+		let rows = await retrieve(KEY);
 
-		expect(row?.source).toBe("atradio.fm");
-		expect(row?.title).toBe("Rock Antenne");
-	});
-});
+		expect(rows).toHaveLength(1);
 
-describe("backfillActivity", () => {
-	it("picks up a record written before sharing was turned on", async () => {
-		await sharing(true);
-		published.set(ROCKSKY_STATUS_COLLECTION, rockskyStatus());
+		await clearActivityRecord(ctx, ACTOR, "social.colibri.beta.presence.activity", KEY);
 
-		await backfillActivity(ctx, ACTOR);
+		rows = await retrieve(KEY);
+		expect(rows).toHaveLength(0);
 
-		expect((await storedRow())?.source).toBe("rocksky.app");
+		const presence = announced.at(-1)?.frame.presence as Presence;
+
+		expect(presence.currentActivities).toEqual([]);
 	});
 
-	it("keeps a row for every service that has something current", async () => {
+	it("multiple activities at the same time", async () => {
+		const KEYS = [TEAL_STATUS_COLLECTION, "games.atmosphere.status"];
+
 		await sharing(true);
-		seedArtwork(null);
-		published.set(TEAL_STATUS_COLLECTION, status(PLAY));
-		published.set(ATRADIO_STATUS_COLLECTION, atradioStatus());
 
-		await backfillActivity(ctx, ACTOR);
+		for (const key of KEYS) {
+			await saveActivityRecord(ctx, ACTOR, "social.colibri.beta.presence.activity", key, record);
+		}
 
-		expect((await storedRows()).map((row) => row.source)).toEqual(["atradio.fm", "teal.fm"]);
+		const presence = announced.at(-1)?.frame.presence as Presence;
+
+		expect(presence.currentActivities?.map((activity) => activity.key).sort()).toEqual(KEYS);
 	});
 
-	it("serves the service whose track started most recently first", async () => {
+	it("ignores collections with no mapper", async () => {
+		const KEY = "app.bsky.feed.post";
+		const COLLECTION = "app.bsky.feed.post";
+
 		await sharing(true);
-		seedArtwork(null);
-		published.set(TEAL_STATUS_COLLECTION, status(PLAY));
-		published.set(ATRADIO_STATUS_COLLECTION, atradioStatus());
+		await saveActivityRecord(ctx, ACTOR, COLLECTION, KEY, record);
 
-		await backfillActivity(ctx, ACTOR);
+		const rows = await retrieve(KEY);
 
-		expect((await loadActorActivities(ctx, ACTOR)).map((view) => view.source)).toEqual([
-			"teal.fm",
-			"atradio.fm",
-		]);
-	});
-
-	it("ignores every stale record it finds", async () => {
-		await sharing(true);
-		published.set(ATRADIO_STATUS_COLLECTION, atradioStatus(STATION, "2026-07-15T08:57:41.543Z"));
-
-		await backfillActivity(ctx, ACTOR);
-
-		expect(await storedRow()).toBeUndefined();
+		expect(rows).toHaveLength(0);
 		expect(announced).toHaveLength(0);
 	});
 
-	it("reads nothing for someone who does not share their listening", async () => {
-		await sharing(false);
-		published.set(ROCKSKY_STATUS_COLLECTION, rockskyStatus());
+	it("replaces the old game when a new one starts", async () => {
+		const game = (title: string) => {
+			return {
+				embed: { external: { uri: "https://example.org", title } },
+				createdAt: PAST,
+				staleAt: SOON,
+			};
+		};
 
-		await backfillActivity(ctx, ACTOR);
-
-		expect(await storedRow()).toBeUndefined();
-	});
-});
-
-describe("loadActorActivities", () => {
-	it("hides an activity from someone who stopped sharing", async () => {
 		await sharing(true);
-		seedArtwork(null);
-		await applyTeal(status(PLAY));
-		await sharing(false);
+		await saveActivityRecord(ctx, ACTOR, GAMES_STATUS_COLLECTION, "first", game("First Game"));
+		await saveActivityRecord(ctx, ACTOR, GAMES_STATUS_COLLECTION, "second", game("Second Game"));
 
-		expect(await loadActorActivities(ctx, ACTOR)).toEqual([]);
-	});
-
-	it("hides an activity that has lapsed", async () => {
-		await sharing(true);
-		seedArtwork(null);
-		await applyTeal(status(PLAY, { expiry: "2026-08-25T13:25:00Z" }));
-
-		await database.db
-			.update(database.tables.actorActivity)
-			.set({ endsAt: "2020-01-01T00:00:00.000Z" })
-			.where(eq(database.tables.actorActivity.did, ACTOR));
-
-		expect(await loadActorActivities(ctx, ACTOR)).toEqual([]);
+		expect(await retrieve("first")).toHaveLength(0);
+		expect(await retrieve("second")).toHaveLength(1);
 	});
 });
 
 describe("listening source", () => {
-	const seedLive = async () => {
-		const live = [
-			{ source: "teal.fm", kind: "listening", title: "Sick Like You", startedAt: "13:18:00" },
-			{
-				source: "rocksky.app",
-				kind: "listening",
-				title: "The Diary of Jane",
-				startedAt: "13:19:00",
-			},
-			{ source: "atradio.fm", kind: "listening", title: "Rock Antenne", startedAt: "13:15:00" },
-			{
-				source: "atmosphere.games",
-				kind: "playing",
-				title: "Wuthering Waves",
-				startedAt: "13:10:00",
-			},
-		] as const;
+	const listening = {
+		$type: "social.colibri.beta.presence.activity#listening",
+		track: "Human Music",
+	} as Listening;
 
-		await database.db.insert(database.tables.actorActivity).values(
-			live.map((activity) => ({
-				did: ACTOR,
-				kind: activity.kind,
-				title: activity.title,
-				source: activity.source,
-				startedAt: `2026-08-25T${activity.startedAt}.000Z`,
-				endsAt: "2026-08-25T14:00:00.000Z",
-				updatedAt: "2026-08-25T13:19:00.000Z",
-			})),
+	const playing = {
+		$type: "social.colibri.beta.presence.activity#playing",
+		platform: "web",
+	} as Playing;
+
+	const progress = (offset: number = 0): Progress => {
+		return {
+			$type: "social.colibri.beta.presence.activity#progress",
+			startedAt: asDatetime(new Date(NOW + offset * 1000).toISOString()),
+		};
+	};
+
+	const seedAll = async () => {
+		await saveActivityRecord(
+			ctx,
+			ACTOR,
+			"social.colibri.beta.presence.activity",
+			TEAL_STATUS_COLLECTION,
+			{ ...record, service: { name: "teal.fm" }, details: listening, progress: progress() },
 		);
+
+		await saveActivityRecord(
+			ctx,
+			ACTOR,
+			"social.colibri.beta.presence.activity",
+			ROCKSKY_STATUS_COLLECTION,
+			{ ...record, service: { name: "Rocksky" }, details: listening, progress: progress(1) },
+		);
+
+		await saveActivityRecord(
+			ctx,
+			ACTOR,
+			"social.colibri.beta.presence.activity",
+			ATRADIO_STATUS_COLLECTION,
+			{ ...record, service: { name: "ATRadio" }, details: listening, progress: progress(3) },
+		);
+
+		await saveActivityRecord(
+			ctx,
+			ACTOR,
+			"social.colibri.beta.presence.activity",
+			GAMES_STATUS_COLLECTION,
+			{
+				...record,
+				service: { name: "atmosphere.games" },
+				details: playing,
+				progress: progress(-30),
+			},
+		);
+	};
+
+	const shown = async () => {
+		return (await loadActorActivities(ctx, ACTOR)).map((activity) => activity.service?.name);
 	};
 
 	const preferring = async (listeningSource: ListeningSource) => {
@@ -825,102 +404,134 @@ describe("listening source", () => {
 			.where(eq(database.tables.actorSettings.did, ACTOR));
 	};
 
-	const shownSources = async () => {
-		return (await loadActorActivities(ctx, ACTOR)).map((activity) => activity.source);
-	};
-
 	it("shows every listening activity by default", async () => {
 		await sharing(true);
-		await seedLive();
+		await seedAll();
 
-		expect(await shownSources()).toEqual([
-			"rocksky.app",
-			"teal.fm",
-			"atradio.fm",
-			"atmosphere.games",
-		]);
+		expect(await shown()).toEqual(["ATRadio", "Rocksky", "teal.fm", "atmosphere.games"]);
 	});
 
 	it("shows only the preferred source when it is live", async () => {
 		await sharing(true);
-		await seedLive();
-		await preferring("atradio.fm");
+		await seedAll();
+		await preferring("teal.fm");
 
-		expect(await shownSources()).toEqual(["atradio.fm", "atmosphere.games"]);
+		expect(await shown()).toEqual(["teal.fm", "atmosphere.games"]);
 	});
 
 	it("falls back to the newest listening activity when the preferred source is not live", async () => {
 		await sharing(true);
-		await seedLive();
+		await seedAll();
 		await preferring("teal.fm");
 
 		await database.db
-			.delete(database.tables.actorActivity)
-			.where(eq(database.tables.actorActivity.source, "teal.fm"));
+			.delete(database.tables.actorActivities)
+			.where(
+				and(
+					eq(database.tables.actorActivities.key, TEAL_STATUS_COLLECTION),
+					eq(database.tables.actorActivities.collection, "social.colibri.beta.presence.activity"),
+				),
+			);
 
-		expect(await shownSources()).toEqual(["rocksky.app", "atmosphere.games"]);
+		expect(await shown()).toEqual(["ATRadio", "atmosphere.games"]);
 	});
 });
 
-describe("pickListening", () => {
-	const rows = [{ source: "rocksky.app" }, { source: "atmosphere.games" }, { source: "teal.fm" }];
+describe("backfills", () => {
+	const rockskyStatus = (extra: Record<string, unknown> = {}) => {
+		return {
+			$type: "app.rocksky.actor.status",
+			track: {
+				name: "The Diary of Jane (Single Version)",
+				artist: "Breaking Benjamin",
+				album: "Phobia (Explicit Version)",
+				albumCoverUrl: "https://i.scdn.co/image/ab67616d0000b273742e415e7f4bc3ee0c8ad600",
+				durationMs: 200597,
+				source: "Rocksky (Desktop)",
+				trackNumber: 2,
+			},
+			startedAt: "2026-08-25T13:18:51.000Z",
+			...extra,
+		};
+	};
 
-	it("keeps games next to the single listening activity", () => {
-		expect(pickListening(rows, "teal.fm")).toEqual([
-			{ source: "atmosphere.games" },
-			{ source: "teal.fm" },
-		]);
+	it("picks up a record written before sharing was turned on", async () => {
+		await sharing(true);
+		published.set("social.colibri.beta.presence.activity", record);
+		await backfillActivity(ctx, ACTOR);
+
+		const rows = await retrieve("com.example.game");
+
+		expect(rows[0]?.key).toBe("com.example.game");
 	});
 
-	it("leaves games alone when nothing is listening", () => {
-		expect(pickListening([{ source: "atmosphere.games" }], "teal.fm")).toEqual([
-			{ source: "atmosphere.games" },
-		]);
-	});
-});
+	it("picks up a third party record written before sharing was turned on", async () => {
+		await sharing(true);
+		published.set(ROCKSKY_STATUS_COLLECTION, rockskyStatus());
+		await backfillActivity(ctx, ACTOR);
 
-describe("clearing", () => {
-	it("says nothing when there was nothing to clear", async () => {
-		await clearActivity(ctx, ACTOR);
+		const rows = await retrieve("self");
+
+		expect(rows[0]?.key).toBe("self");
+		expect(rows[0]?.collection).toBe(ROCKSKY_STATUS_COLLECTION);
+	});
+
+	it("ignores the records of someone who does not share", async () => {
+		await sharing(false);
+		published.set("social.colibri.beta.presence.activity", record);
+		await backfillActivity(ctx, ACTOR);
+
+		expect(await retrieve("com.example.game")).toHaveLength(0);
 		expect(announced).toHaveLength(0);
 	});
 
-	it("drops the activity of someone who turns sharing off", async () => {
+	it("ignores a record that has already expired", async () => {
 		await sharing(true);
-		seedArtwork(null);
-		await applyTeal(status(PLAY));
+		published.set("social.colibri.beta.presence.activity", { ...record, expiresAt: PAST });
+		await backfillActivity(ctx, ACTOR);
 
-		await setActivitySharing(ctx, ACTOR, false);
-		expect(await storedRow()).toBeUndefined();
+		expect(await retrieve("com.example.game")).toHaveLength(0);
+		expect(announced).toHaveLength(0);
+	});
+});
+
+describe("loadActorActivities", () => {
+	it("hides an activity from someone who stopped sharing", async () => {
+		await sharing(true);
+		await store("com.example.game", SOON);
+		expect(await loadActorActivities(ctx, ACTOR)).toHaveLength(1);
+
+		// only the setting changes, the row is still there
+		await sharing(false);
+		expect(await retrieve("com.example.game")).toHaveLength(1);
+		expect(await loadActorActivities(ctx, ACTOR)).toHaveLength(0);
 	});
 
-	it("sweeps up an activity that lapsed while nothing was written", async () => {
+	it("hides an activity that expired but was not swept yet", async () => {
 		await sharing(true);
-		seedArtwork(null);
-		await applyTeal(status(PLAY));
+		await store("com.example.old", PAST);
+		await store("com.example.game", SOON);
 
-		await database.db
-			.update(database.tables.actorActivity)
-			.set({ endsAt: "2020-01-01T00:00:00.000Z" })
-			.where(eq(database.tables.actorActivity.did, ACTOR));
+		const activities = await loadActorActivities(ctx, ACTOR);
 
-		expect(await sweepLapsedActivities(ctx)).toBe(1);
-		expect(await storedRow()).toBeUndefined();
+		expect(activities.map((activity) => activity.key)).toEqual(["com.example.game"]);
 	});
 
-	it("sweeps only the service whose activity lapsed", async () => {
+	it("deduplicates and prefers colibri activity over mapped activity", async () => {
 		await sharing(true);
-		seedArtwork(null);
-		published.set(GAME_COLLECTION, GAME);
-		await applyTeal(status(PLAY));
-		await applyActivityRecord(ctx, ACTOR, GAMES_STATUS_COLLECTION, gamesStatus());
 
-		await database.db
-			.update(database.tables.actorActivity)
-			.set({ endsAt: "2020-01-01T00:00:00.000Z" })
-			.where(eq(database.tables.actorActivity.source, "atmosphere.games"));
+		await database.db.insert(database.tables.actorActivities).values({
+			did: ACTOR,
+			collection: TEAL_STATUS_COLLECTION,
+			key: "self",
+			activity: { title: "From teal", summary: "", expiresAt: SOON },
+			expiresAt: SOON,
+		});
 
-		expect(await sweepLapsedActivities(ctx)).toBe(1);
-		expect((await storedRows()).map((row) => row.source)).toEqual(["teal.fm"]);
+		await store(TEAL_STATUS_COLLECTION, SOON, ACTOR, { title: "From colibri" });
+
+		const activities = await loadActorActivities(ctx, ACTOR);
+
+		expect(activities).toMatchObject([{ key: TEAL_STATUS_COLLECTION, title: "From colibri" }]);
 	});
 });

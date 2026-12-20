@@ -1,0 +1,27 @@
+{
+	"lexicon": 1,
+	"id": "social.colibri.beta.presence.activitygate",
+	"defs": {
+		"main": {
+			"type": "record",
+			"description": "Shared controls for activity writers to determine if they should write activities at this moment. If the record is missing, assume defaults.",
+			"key": "literal:self",
+			"record": {
+				"type": "object",
+				"required": ["presenceWritesDisabled"],
+				"properties": {
+					"presenceWritesDisabled": {
+						"type": "boolean",
+						"default": false,
+						"description": "Activity Writers are not allowed to write activities when this is true"
+					},
+					"presenceWritesDisabledUntil": {
+						"type": "string",
+						"format": "datetime",
+						"description": "Activity Writers are not allowed to write activities if this is set to a time in the future"
+					}
+				}
+			}
+		}
+	}
+}

@@ -365,21 +365,31 @@ describe("presenceOf", () => {
 	});
 
 	const listening = {
-		kind: "listening",
+		key: "fm.teal.actor.status",
 		title: "Song",
-		source: "fm.teal.alpha.actor.status",
+		expiresAt: "2030-01-01T00:00:00.000Z",
+		details: { $type: "social.colibri.beta.presence.activity#listening", track: "Song" },
 	} as Parameters<typeof presenceOf>[1][number];
 
 	it("keeps activities for an online actor", () => {
-		expect(presenceOf(row, [listening]).activities).toEqual([listening]);
+		const presence = presenceOf(row, [listening]);
+
+		expect(presence.activities).toMatchObject([{ kind: "listening", title: "Song" }]);
+		expect(presence.currentActivities).toEqual([listening]);
 	});
 
 	it("drops activities for an offline actor", () => {
-		expect(presenceOf({ ...row, derivedState: "offline" }, [listening]).activities).toEqual([]);
+		const presence = presenceOf({ ...row, derivedState: "offline" }, [listening]);
+
+		expect(presence.activities).toEqual([]);
+		expect(presence.currentActivities).toEqual([]);
 	});
 
 	it("drops activities for an actor who appears offline", () => {
-		expect(presenceOf({ ...row, requestedState: "offline" }, [listening]).activities).toEqual([]);
+		const presence = presenceOf({ ...row, requestedState: "offline" }, [listening]);
+
+		expect(presence.activities).toEqual([]);
+		expect(presence.currentActivities).toEqual([]);
 	});
 });
 

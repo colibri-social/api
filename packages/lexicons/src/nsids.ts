@@ -60,6 +60,8 @@ export const COLLECTIONS = {
 	thread: "social.colibri.beta.thread",
 	threadFollow: "social.colibri.beta.thread.follow",
 	profile: "social.colibri.beta.actor.profile",
+	presenceActivityGate: "social.colibri.beta.presence.activitygate",
+	presenceActivity: "social.colibri.beta.presence.activity",
 } as const;
 
 export type Collection = (typeof COLLECTIONS)[keyof typeof COLLECTIONS];

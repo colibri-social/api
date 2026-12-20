@@ -1,0 +1,229 @@
+{
+	"lexicon": 1,
+	"id": "social.colibri.beta.presence.activity",
+	"defs": {
+		"main": {
+			"type": "record",
+			"description": "Something the user is currently actively participating in. Like listening to music, playing a game or watching a stream. This should not be used for 'fun facts' like 'Solved today's puzzle'. The record key should be a NSID under your control, preferably one that holds your own activity implementation (if one exists). You must re-use the same key for activities of the same type",
+			"key": "nsid",
+			"record": {
+				"type": "object",
+				"required": ["title", "summary", "expiresAt"],
+				"properties": {
+					"title": {
+						"type": "string",
+						"maxGraphemes": 128,
+						"maxLength": 1280,
+						"description": "The primary name of the activity. Do not include prefixes such as 'Listening', 'Watching' or 'Playing'"
+					},
+					"summary": {
+						"type": "string",
+						"maxGraphemes": 256,
+						"maxLength": 2560,
+						"description": "Additional information about the activity. Can be anything from album + artist name to level names"
+					},
+					"link": {
+						"type": "string",
+						"format": "uri",
+						"description": "The URL of the activity. This can be a game page, album link or service homepage"
+					},
+					"image": {
+						"type": "blob",
+						"accept": ["image/jpeg", "image/png", "image/gif", "image/webp"],
+						"description": "A Fallback blob for when imageUri is not provided."
+					},
+					"imageUri": {
+						"type": "string",
+						"format": "uri",
+						"description": "A publicly accessible url to an image. Its mimetype must be one of the types also allowed in 'image'"
+					},
+					"details": {
+						"type": "union",
+						"refs": ["#listening", "#watching", "#playing", "#streaming"],
+						"description": "Optionally include extra information about the activity"
+					},
+					"party": {
+						"type": "ref",
+						"ref": "#party",
+						"description": "Optionally include group information if it is a group activity"
+					},
+					"progress": {
+						"type": "ref",
+						"ref": "#progress",
+						"description": "The progress of the activity"
+					},
+					"service": {
+						"type": "ref",
+						"ref": "#service",
+						"description": "The service this activity is sourced from"
+					},
+					"expiresAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "Must be a date in the future, but not more than 30 minutes into the future. Records that are in the past or contain dates too far in the future should be ignored."
+					}
+				}
+			}
+		},
+		"listening": {
+			"type": "object",
+			"description": "What someone is listening to",
+			"required": ["track"],
+			"properties": {
+				"track": {
+					"type": "string",
+					"maxGraphemes": 128,
+					"maxLength": 1280,
+					"description": "The name of the track being played"
+				},
+				"album": {
+					"type": "string",
+					"maxGraphemes": 128,
+					"maxLength": 1280,
+					"description": "The name of the Album the track belongs to"
+				},
+				"artists": {
+					"type": "array",
+					"maxLength": 16,
+					"items": {
+						"type": "string",
+						"maxGraphemes": 128,
+						"maxLength": 1280
+					},
+					"description": "The names of the artists that contributed to this track. Entries should be ordered from most to least important."
+				}
+			}
+		},
+		"watching": {
+			"type": "object",
+			"description": "What someone is watching",
+			"required": [],
+			"properties": {
+				"media": {
+					"type": "string",
+					"format": "at-uri",
+					"description": "The source of the media being watched"
+				}
+			}
+		},
+		"playing": {
+			"type": "object",
+			"description": "What someone is currently playing",
+			"required": [],
+			"properties": {
+				"game": {
+					"type": "string",
+					"format": "at-uri",
+					"description": "The game being played"
+				},
+				"platform": {
+					"type": "string",
+					"maxLength": 128,
+					"knownValues": [
+						"pc",
+						"web",
+						"xbox",
+						"switch",
+						"switch-2",
+						"ps5",
+						"ps4",
+						"steam",
+						"itch",
+						"roblox"
+					],
+					"description": "The platform the game is being played on. Should be treated as a cross-play consideration, not a device."
+				},
+				"state": {
+					"type": "string",
+					"maxGraphemes": 128,
+					"maxLength": 1280,
+					"description": "The 'gamestate' of the game being played. examples: 'Playing Ranked', 'Finding Match' or 'Customizing Character'"
+				},
+				"event": {
+					"type": "string",
+					"maxGraphemes": 256,
+					"maxLength": 2560,
+					"description": "More detailed information about the current state like score, level section or a turn counter"
+				}
+			}
+		},
+		"streaming": {
+			"type": "object",
+			"description": "What someone is livestreaming",
+			"required": [],
+			"properties": {
+				"stream": {
+					"type": "string",
+					"format": "at-uri",
+					"description": "Where the stream is taking place"
+				}
+			}
+		},
+		"progress": {
+			"type": "object",
+			"description": "simple time tracking component.",
+			"required": ["startedAt"],
+			"properties": {
+				"startedAt": {
+					"type": "string",
+					"format": "datetime",
+					"description": "Whenever the progress originally started"
+				},
+				"endsAt": {
+					"type": "string",
+					"format": "datetime",
+					"description": "When the progress is supposed to end/finish. If missing, the progress should be treated as open-ended"
+				}
+			}
+		},
+		"service": {
+			"type": "object",
+			"description": "A Source of activities",
+			"required": ["name"],
+			"properties": {
+				"name": {
+					"type": "string",
+					"maxGraphemes": 32,
+					"maxLength": 320,
+					"description": "The user-facing name of the service"
+				},
+				"link": {
+					"type": "string",
+					"format": "uri",
+					"description": "Homepage for the service"
+				},
+				"iconUri": {
+					"type": "string",
+					"format": "uri",
+					"description": "A optional small icon image URL"
+				}
+			}
+		},
+		"party": {
+			"type": "object",
+			"description": "A Group of people",
+			"required": ["session", "with"],
+			"properties": {
+				"session": {
+					"type": "string",
+					"maxLength": 1024,
+					"description": "A Session ID managed by the writer. For another user to be displayed, they must have a current activity in the same record key with the same Session ID"
+				},
+				"with": {
+					"type": "array",
+					"maxLength": 100,
+					"items": {
+						"type": "string",
+						"format": "did"
+					},
+					"description": "Identifiers of the other people in this activity"
+				},
+				"joinUri": {
+					"type": "string",
+					"format": "uri",
+					"description": "The URI to (request) to join this activity."
+				}
+			}
+		}
+	}
+}

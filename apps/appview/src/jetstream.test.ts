@@ -399,6 +399,7 @@ describe("subscription", () => {
 			"social.colibri.beta.actor.profile",
 			"social.colibri.beta.actor.appview",
 			"app.bsky.actor.profile",
+			"social.colibri.beta.presence.activity",
 			"fm.teal.actor.status",
 			"fm.teal.alpha.actor.status",
 			"app.rocksky.actor.status",
@@ -677,8 +678,8 @@ describe("listening commits", () => {
 	const storedActivity = async () => {
 		const [row] = await database.db
 			.select()
-			.from(database.tables.actorActivity)
-			.where(eq(database.tables.actorActivity.did, DID));
+			.from(database.tables.actorActivities)
+			.where(eq(database.tables.actorActivities.did, DID));
 
 		return row ?? null;
 	};
@@ -705,8 +706,8 @@ describe("listening commits", () => {
 
 		const row = await storedActivity();
 
-		expect(row?.source).toBe("rocksky.app");
-		expect(row?.title).toBe("The Diary of Jane");
+		expect(row?.collection).toBe("app.rocksky.actor.status");
+		expect(row?.activity?.title).toBe("The Diary of Jane");
 	});
 
 	it("stores the station an atradio commit carries", async () => {
@@ -730,8 +731,8 @@ describe("listening commits", () => {
 
 		const row = await storedActivity();
 
-		expect(row?.source).toBe("atradio.fm");
-		expect(row?.linkUri).toBe("http://www.rockantenne.de/");
+		expect(row?.collection).toBe("fm.atradio.actor.status");
+		expect(row?.activity?.link).toBe("http://www.rockantenne.de/");
 	});
 
 	it("stores the game a games commit carries", async () => {
@@ -757,9 +758,12 @@ describe("listening commits", () => {
 
 		const row = await storedActivity();
 
-		expect(row?.source).toBe("atmosphere.games");
-		expect(row?.kind).toBe("playing");
-		expect(row?.title).toBe("Wuthering Waves");
+		expect(row?.collection).toBe("games.atmosphere.status");
+
+		expect(row?.activity).toMatchObject({
+			title: "Wuthering Waves",
+			details: { $type: "social.colibri.beta.presence.activity#playing" },
+		});
 	});
 
 	it("clears the activity when the record is deleted", async () => {

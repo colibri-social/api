@@ -46,7 +46,7 @@ export type ModerationAction = "ban" | "unban" | "kick";
 export type NotificationKind = "mention" | "reply" | "message";
 export type NotificationLevel = "all" | "mentionsAndReplies" | "nothing";
 export type OnlineState = "online" | "away" | "dnd" | "offline";
-export type ActivityKind = "listening" | "playing" | "streaming";
+export type ActivityKind = "listening" | "playing" | "streaming" | "watching";
 export type ListeningSource = "all" | "teal.fm" | "rocksky.app" | "atradio.fm";
 export type PushProvider = "webpush" | "fcm" | "apns";
 export type PushPlatform = "web" | "ios" | "android" | "macos";
@@ -974,6 +974,7 @@ export const presenceConnections = pgTable(
 	],
 );
 
+/** @deprecated */
 export const actorActivity = pgTable(
 	"actor_activity",
 	{
@@ -992,6 +993,23 @@ export const actorActivity = pgTable(
 	(t) => [
 		primaryKey({ columns: [t.did, t.source] }),
 		index("actor_activity_ends_at_idx").on(t.endsAt),
+	],
+);
+
+export const actorActivities = pgTable(
+	"actor_activities",
+	{
+		did: text("did").notNull(),
+		collection: text("collection").notNull(),
+		key: text("key").notNull(),
+		partySessionId: text("party_id"),
+		activity: json<Record<string, unknown>>("activity").notNull(),
+		expiresAt: timestamp("expires_at").notNull(),
+	},
+	(t) => [
+		primaryKey({ columns: [t.did, t.collection, t.key] }),
+		index("actor_activities_expires_at_idx").on(t.expiresAt),
+		index("actor_activities_party_idx").on(t.partySessionId, t.collection, t.key),
 	],
 );
 
@@ -1326,6 +1344,7 @@ export const schema = {
 	userPresence,
 	presenceConnections,
 	actorActivity,
+	actorActivities,
 	identityCache,
 	profileCache,
 	linkPreviews,

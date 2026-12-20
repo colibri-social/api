@@ -16,7 +16,7 @@ import { inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { signBlobUrl } from "../media-token.js";
 import { presenceOf } from "../presence.js";
-import { loadActivities } from "./activity.js";
+import { loadActivityViews } from "./activity.js";
 import { loadVoiceStates } from "./voice-state.js";
 
 export type ProfileView = social.colibri.beta.actor.defs.ProfileView;
@@ -262,7 +262,7 @@ export class ActorViews {
 				this.ctx.config.PROFILE_FETCH_CONCURRENCY,
 				async (did) => [did, await this.fetchProfile(did)] as const,
 			),
-			loadActivities(this.ctx, unique),
+			loadActivityViews(this.ctx, unique),
 			this.ctx.identity.resolveVerifiedHandles(unique).catch(() => new Map<string, null>()),
 			this.presenceRows(unique),
 			options.voiceIn ? loadVoiceStates(this.ctx, unique) : new Map<string, VoiceState>(),

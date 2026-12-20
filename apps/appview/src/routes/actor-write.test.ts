@@ -177,20 +177,20 @@ describe("putSettings", () => {
 	it("drops a stored activity when the caller stops sharing", async () => {
 		await handlePutSettings(ctx, CALLER, { shareActivity: true });
 
-		await database.db.insert(database.tables.actorActivity).values({
+		await database.db.insert(database.tables.actorActivities).values({
 			did: CALLER,
-			kind: "listening",
-			title: "Sick Like You",
-			source: "teal.fm",
-			updatedAt: NOW,
+			collection: "fm.teal.actor.status",
+			key: "self",
+			activity: { title: "Sick Like You" },
+			expiresAt: "2099-01-01T00:00:00.000Z",
 		});
 
 		await handlePutSettings(ctx, CALLER, { shareActivity: false });
 
 		const rows = await database.db
 			.select()
-			.from(database.tables.actorActivity)
-			.where(eq(database.tables.actorActivity.did, CALLER));
+			.from(database.tables.actorActivities)
+			.where(eq(database.tables.actorActivities.did, CALLER));
 
 		expect(rows).toEqual([]);
 	});
@@ -808,26 +808,40 @@ describe("setStatus", () => {
 			.values({ did: CALLER, shareActivity: true });
 	};
 
-	const storeActivity = async (source: string, kind: "listening" | "playing") => {
-		await database.db.insert(database.tables.actorActivity).values({
+	const storeActivity = async (collection: string, type: "listening" | "playing") => {
+		const title = type === "playing" ? "Wuthering Waves" : "The Diary of Jane";
+		const expiresAt = "2099-01-01T00:00:00.000Z";
+
+		await database.db.insert(database.tables.actorActivities).values({
 			did: CALLER,
-			kind,
-			title: kind === "playing" ? "Wuthering Waves" : "The Diary of Jane",
-			subtitle: null,
-			detail: null,
-			imageUrl: null,
-			linkUri: null,
-			startedAt: NOW,
-			endsAt: "2099-01-01T00:00:00.000Z",
-			source,
-			updatedAt: NOW,
+			collection,
+			key: "self",
+			activity: {
+				title,
+				expiresAt,
+				details: {
+					$type: `social.colibri.beta.presence.activity#${type}`,
+					...(type === "listening" ? { track: title } : {}),
+				},
+				service:
+					type === "listening"
+						? {
+								name: "teal.fm",
+								link: "https://teal.fm",
+							}
+						: {
+								name: "atmosphere.games",
+								link: "https://atmosphere.games",
+							},
+			},
+			expiresAt,
 		});
 	};
 
 	it("answers with a presence the lexicon accepts", async () => {
 		await shares();
-		await storeActivity("atmosphere.games", "playing");
-		await storeActivity("teal.fm", "listening");
+		await storeActivity("games.atmosphere.status", "playing");
+		await storeActivity("fm.teal.actor.status", "listening");
 
 		await database.db
 			.insert(database.tables.userPresence)
@@ -837,9 +851,14 @@ describe("setStatus", () => {
 
 		asSetStatusOutput(body);
 
-		expect(body.presence.activities?.map((activity) => activity.source)).toEqual([
+		expect(body.presence.activities?.map((activity) => activity.source).sort()).toEqual([
 			"atmosphere.games",
 			"teal.fm",
+		]);
+
+		expect(body.presence.currentActivities?.map((activity) => activity.key).sort()).toEqual([
+			"fm.teal.actor.status",
+			"games.atmosphere.status",
 		]);
 	});
 

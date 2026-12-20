@@ -3,8 +3,8 @@ import { emojiRegistry } from "@colibri-social/emoji";
 import { asDatetime, asRecordKey, COLLECTIONS, SELF } from "@colibri-social/lexicons";
 import { eq } from "drizzle-orm";
 import { WebSocket } from "ws";
-import { applyActivityRecord, clearActivityFrom } from "./activity.js";
-import { ACTIVITY_COLLECTIONS, activityProviderFor } from "./activity-providers.js";
+import { ACTIVITY_COLLECTIONS, clearActivityRecord, saveActivityRecord } from "./activity.js";
+import { getActivityMapper } from "./activity-mapper.js";
 import { memberEvent } from "./announce.js";
 import { type Coalescer, createCoalescer } from "./coalesce.js";
 import type { AppContext } from "./context.js";
@@ -504,19 +504,20 @@ export class Jetstream {
 
 		if (collection === undefined) return;
 
-		const provider = activityProviderFor(collection);
+		const mapper = getActivityMapper(collection);
 
-		if (!provider) return;
+		if (mapper === undefined) return;
 
 		const did = payload.did as string;
+		const rkey = payload.rkey as string;
 
 		if (payload.operation === "delete" || !payload.record) {
-			await clearActivityFrom(this.ctx, did, provider.source);
+			await clearActivityRecord(this.ctx, did, collection, rkey);
 
 			return;
 		}
 
-		await applyActivityRecord(this.ctx, did, collection, payload.record);
+		await saveActivityRecord(this.ctx, did, collection, rkey, payload.record);
 	}
 
 	private async refreshEmoji(payload: Payload): Promise<void> {

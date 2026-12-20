@@ -1,0 +1,65 @@
+{
+	"lexicon": 1,
+	"id": "social.colibri.beta.presence.defs",
+	"defs": {
+		"activityView": {
+			"type": "object",
+			"description": "A Colibri Activity",
+			"required": ["key", "title", "expiresAt"],
+			"properties": {
+				"key": {
+					"type": "string",
+					"format": "nsid",
+					"description": "The NSID of this activity."
+				},
+				"title": {
+					"type": "string",
+					"description": "The primary name of the activity."
+				},
+				"summary": {
+					"type": "string",
+					"description": "Additional information about the activity."
+				},
+				"link": {
+					"type": "string",
+					"format": "uri",
+					"description": "The URL of the activity. This can be a game page, album link or service homepage"
+				},
+				"imageUri": {
+					"type": "string",
+					"format": "uri",
+					"description": "A Proxied image for the activity."
+				},
+				"details": {
+					"type": "union",
+					"refs": [
+						"social.colibri.beta.presence.activity#listening",
+						"social.colibri.beta.presence.activity#watching",
+						"social.colibri.beta.presence.activity#playing",
+						"social.colibri.beta.presence.activity#streaming"
+					],
+					"description": "Optionally include extra information about the activity"
+				},
+				"hasParty": {
+					"type": "boolean",
+					"description": "Whether the user is in a party"
+				},
+				"progress": {
+					"type": "ref",
+					"ref": "social.colibri.beta.presence.activity#progress",
+					"description": "The progress of the activity"
+				},
+				"service": {
+					"type": "ref",
+					"ref": "social.colibri.beta.presence.activity#service",
+					"description": "The service this activity is sourced from"
+				},
+				"expiresAt": {
+					"type": "string",
+					"format": "datetime",
+					"description": "Only show activities up to this time."
+				}
+			}
+		}
+	}
+}

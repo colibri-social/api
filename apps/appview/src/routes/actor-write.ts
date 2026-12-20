@@ -23,7 +23,7 @@ import {
 } from "@colibri-social/projections";
 import { nextTid, parseSpaceRef, SpaceCredentialError } from "@colibri-social/space";
 import { and, eq, inArray, notInArray } from "drizzle-orm";
-import { announceActivity, setActivitySharing } from "../activity.js";
+import { announceActivities, setActivitySharing } from "../activity.js";
 import { announceToCommunities, preferencesEvent, presenceEvent } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { isOnlineState, presenceOf } from "../presence.js";
@@ -158,7 +158,7 @@ export const handlePutSettings = async (
 
 		if (!row.shareActivity) await changed;
 	} else if (row.shareActivity && row.listeningSource !== (existing?.listeningSource ?? "all")) {
-		await announceActivity(ctx, callerDid).catch((error: unknown) =>
+		await announceActivities(ctx, callerDid).catch((error: unknown) =>
 			ctx.log.warn({ err: error }, "activity.listeningSourceChangeFailed"),
 		);
 	}
@@ -554,6 +554,7 @@ export const handleDeleteAccount = async (
 		{ table: tables.emojiFollows, column: tables.emojiFollows.follower },
 		{ table: tables.userPresence, column: tables.userPresence.did },
 		{ table: tables.actorActivity, column: tables.actorActivity.did },
+		{ table: tables.actorActivities, column: tables.actorActivities.did },
 		{ table: tables.profileCache, column: tables.profileCache.did },
 	];
 
