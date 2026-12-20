@@ -1,5 +1,15 @@
 # @colibri-social/notifications
 
+## 1.13.21
+
+### Patch Changes
+
+- Updated dependencies [ebbe365]
+- Updated dependencies [ebbe365]
+- Updated dependencies [d99a6c3]
+  - @colibri-social/appview-db@0.29.10
+  - @colibri-social/projections@1.19.14
+
 ## 1.13.20
 
 ### Patch Changes

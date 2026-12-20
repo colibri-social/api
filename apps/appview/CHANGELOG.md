@@ -1,5 +1,45 @@
 # @colibri-social/appview
 
+## 2.49.20
+
+### Patch Changes
+
+- 5995abc: Thread views no longer load the viewer's permissions again for each thread's latest message
+- 7e11cb0: A burst of image requests, such as opening a Space full of avatars and animated emoji, no longer slows down every other request on the node. A node resizes at most two images at a time and has more background threads for lookups and database connections.
+- 87b9756: Unread badges load faster for people in many channels, mostly on nodes far from the main database.
+- 5e27658: Requests no longer wait on the PLC directory to refresh an hour-old identity, and keep working with the last known identity while the directory is unreachable.
+- ebbe365: Nodes keep idle database connections open for five minutes
+- 996bc76: Faster first-time emoji lookups, less DB writes, batched requests
+- cc778c5: When many requests need the same identity at once, a node asks the PLC directory once and shares the answer.
+- fb73f08: A failed profile fetch waits five minutes before it's tried again. Profiles of accounts on the Colibri PDS load over the node's local PDS address.
+- ebbe365: The `/health` check now reads from the node's own database
+- d99a6c3: Nodes report how many database connections each pool holds and how many requests wait for one, as `colibri_db_pool_clients`.
+  
+  Slow request traces in Sentry show the database queries and outgoing HTTP calls inside them.
+- d95fe34: Unread badges load faster for people with many mentions and replies.
+  
+  A node's memory use stays steady through bursts of image requests and goes back down after them.
+- 56aeacf: A node only stops taking new connections after its event loop stays slow for 15 seconds, and ignores slow starts in its first minute, so a short hiccup no longer moves people to another node.
+- 2d2affc: Opening a Space or a channel checks your permissions faster, and unread badges stay quick in channels with many hidden or moved messages.
+- 6e3f64b: Nodes cache handle resolution for 10 minutes
+- 6e3f64b: Save resolved handles in the background
+- Updated dependencies [7e11cb0]
+- Updated dependencies [5e27658]
+- Updated dependencies [ebbe365]
+- Updated dependencies [cc778c5]
+- Updated dependencies [ebbe365]
+- Updated dependencies [d99a6c3]
+- Updated dependencies [d95fe34]
+- Updated dependencies [2d2affc]
+- Updated dependencies [6e3f64b]
+- Updated dependencies [6e3f64b]
+  - @colibri-social/blobs@0.5.8
+  - @colibri-social/identity@0.6.3
+  - @colibri-social/appview-db@0.29.10
+  - @colibri-social/community@2.21.24
+  - @colibri-social/notifications@1.13.21
+  - @colibri-social/projections@1.19.14
+
 ## 2.49.19
 
 ### Patch Changes

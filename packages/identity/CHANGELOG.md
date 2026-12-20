@@ -1,5 +1,14 @@
 # @colibri-social/identity
 
+## 0.6.3
+
+### Patch Changes
+
+- 5e27658: Requests no longer wait on the PLC directory to refresh an hour-old identity, and keep working with the last known identity while the directory is unreachable.
+- cc778c5: When many requests need the same identity at once, a node asks the PLC directory once and shares the answer.
+- 6e3f64b: Nodes cache handle resolution for 10 minutes
+- 6e3f64b: Save resolved handles in the background
+
 ## 0.6.2
 
 ### Patch Changes
