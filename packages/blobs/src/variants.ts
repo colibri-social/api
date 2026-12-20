@@ -1,8 +1,13 @@
 import sharp from "sharp";
+import { createGate } from "./gate.js";
 import type { AllowedMimeType } from "./mime.js";
 
 sharp.cache(false);
 sharp.concurrency(1);
+
+const IMAGE_JOBS_MAX = 2;
+
+const imageJobs = createGate(IMAGE_JOBS_MAX);
 
 export const VARIANTS = [
 	"thumbnail",
@@ -60,15 +65,11 @@ const animatedFormatFor = (mimeType: string): "gif" | "webp" => {
 	return mimeType === "image/gif" ? "gif" : "webp";
 };
 
-export const renderVariant = async (
+const resize = async (
 	bytes: Uint8Array,
 	mimeType: string,
-	variant: Variant,
+	variant: Exclude<Variant, "full">,
 ): Promise<RenderedVariant> => {
-	if (variant === "full" || !isResizableImage(mimeType)) {
-		return { bytes, mimeType };
-	}
-
 	const probe = sharp(bytes, { animated: true });
 	const metadata = await probe.metadata();
 	const animated = (metadata.pages ?? 1) > 1;
@@ -93,9 +94,21 @@ export const renderVariant = async (
 	return { bytes: outBytes, mimeType: "image/webp" };
 };
 
+export const renderVariant = async (
+	bytes: Uint8Array,
+	mimeType: string,
+	variant: Variant,
+): Promise<RenderedVariant> => {
+	if (variant === "full" || !isResizableImage(mimeType)) {
+		return { bytes, mimeType };
+	}
+
+	return imageJobs.run(() => resize(bytes, mimeType, variant));
+};
+
 export const dimensionsOf = async (bytes: Uint8Array): Promise<Dimensions | null> => {
 	try {
-		const metadata = await sharp(bytes).metadata();
+		const metadata = await imageJobs.run(() => sharp(bytes).metadata());
 		const width = metadata.width;
 		const height = metadata.pageHeight ?? metadata.height;
 

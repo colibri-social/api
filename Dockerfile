@@ -74,6 +74,7 @@ RUN apt-get update \
 	&& useradd --system --create-home --shell /usr/sbin/nologin colibri
 
 ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
+ENV UV_THREADPOOL_SIZE=16
 ENV MEDIASOUP_WORKER_BIN=/opt/mediasoup/mediasoup-worker
 COPY --from=mediasoup-worker /opt/mediasoup /opt/mediasoup
 COPY --from=deps /app/node_modules ./node_modules
