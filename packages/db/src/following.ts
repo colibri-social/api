@@ -1,6 +1,7 @@
 import pg from "pg";
 import { hostUrls, pickPrimary, probeHost } from "./hosts.js";
 import { countsOf, type PoolCounts } from "./lock.js";
+import { poolConfig } from "./pool.js";
 
 export const RECHECK_MS = 10_000;
 
@@ -223,11 +224,7 @@ export class FollowingPool extends pg.Pool {
 			throw Object.assign(new Error("no host in DATABASE_URL accepts writes"), { code: "57P03" });
 		}
 
-		const pool = new pg.Pool({
-			connectionString: primary.url,
-			max: this.max,
-			connectionTimeoutMillis: this.waitMs,
-		});
+		const pool = new pg.Pool(poolConfig(primary.url, this.max, this.waitMs));
 
 		pool.on("error", (error) => this.emit("error", error));
 

@@ -15,6 +15,7 @@ import {
 	type PoolCounts,
 	postgresAdvisoryLock,
 } from "./lock.js";
+import { poolConfig } from "./pool.js";
 import { schema as pgTables } from "./schema/pg.js";
 import { type Schema, schema as sqliteTables } from "./schema/sqlite.js";
 
@@ -97,25 +98,13 @@ const openPostgres = ({
 
 	const following = isMultiHost(url) ? new FollowingPool({ url, max, waitMs: poolWaitMs }) : null;
 
-	const pool =
-		following ??
-		new pg.Pool({
-			connectionString: url,
-			max,
-			connectionTimeoutMillis: poolWaitMs,
-		});
+	const pool = following ?? new pg.Pool(poolConfig(url, max, poolWaitMs));
 
 	pool.on("error", onPoolError);
 
 	const primary = drizzlePg(pool, { schema: pgTables });
 
-	const readPool = readUrl
-		? new pg.Pool({
-				connectionString: readUrl,
-				max,
-				connectionTimeoutMillis: poolWaitMs,
-			})
-		: null;
+	const readPool = readUrl ? new pg.Pool(poolConfig(readUrl, max, poolWaitMs)) : null;
 
 	readPool?.on("error", onPoolError);
 
