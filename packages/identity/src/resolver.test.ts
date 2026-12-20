@@ -107,7 +107,17 @@ describe("resolveVerifiedHandles", () => {
 
 		await resolver(impl).resolveVerifiedHandles([DID]);
 
-		expect(saved).toHaveLength(1);
+		await vi.waitFor(() => expect(saved).toHaveLength(1));
+	});
+
+	it("answers a miss without waiting for the store to save it", async () => {
+		const { store: impl } = store([]);
+
+		impl.save = () => new Promise(() => {});
+
+		const resolved = await resolver(impl).resolveVerifiedHandles([DID]);
+
+		expect(resolved.get(DID)).toBeNull();
 	});
 
 	it("collapses duplicate DIDs and keeps unrelated ones separate", async () => {

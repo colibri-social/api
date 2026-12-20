@@ -160,7 +160,7 @@ export class IdentityResolver {
 
 		for (const entry of resolved) out.set(entry.did, entry.verified ? entry.handle : null);
 
-		await this.remember(resolved);
+		void this.remember(resolved);
 
 		return out;
 	}
