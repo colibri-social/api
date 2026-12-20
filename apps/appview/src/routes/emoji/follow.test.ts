@@ -3,16 +3,11 @@ import { CommunityLoader, type CommunityWriter } from "@colibri-social/community
 import { BLUEMOJI } from "@colibri-social/emoji";
 import { communitySpaces } from "@colibri-social/lexicons";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { silentAnnouncer } from "../announce.js";
-import type { AppContext } from "../context.js";
-import {
-	handleCreatePack,
-	handleDeletePack,
-	handleGetLibrary,
-	handlePutFollow,
-	handleUpdatePack,
-	handleUploadEmoji,
-} from "./emoji.js";
+import { silentAnnouncer } from "../../announce.js";
+import type { AppContext } from "../../context.js";
+import { handleGetLibrary, handlePutFollow } from "./follow.js";
+import { handleUploadEmoji } from "./items.js";
+import { handleCreatePack, handleDeletePack, handleUpdatePack } from "./packs.js";
 
 const COMMUNITY = "did:plc:community";
 const OWNER = "did:plc:owner";

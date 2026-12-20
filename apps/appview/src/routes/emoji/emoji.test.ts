@@ -9,26 +9,19 @@ import {
 import { communitySpaces } from "@colibri-social/lexicons";
 import { type PdsClient, XrpcError } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { silentAnnouncer } from "../announce.js";
-import type { AppContext } from "../context.js";
+import { silentAnnouncer } from "../../announce.js";
+import type { AppContext } from "../../context.js";
 import {
 	backfillEmoji,
 	type EmojiClientFor,
 	forgetAbsentEmoji,
 	forgetEmojiRefreshes,
-	loadCatalog,
 	refreshEmoji,
-} from "../emoji.js";
-import {
-	handleCreatePack,
-	handleDeleteEmoji,
-	handleDeletePack,
-	handleGetCatalog,
-	handleGetEmojis,
-	handleRenameEmoji,
-	handleUpdatePack,
-	handleUploadEmoji,
-} from "./emoji.js";
+} from "../../emoji/backfill.js";
+import { loadCatalog } from "../../emoji/catalog.js";
+import { handleDeleteEmoji, handleRenameEmoji, handleUploadEmoji } from "./items.js";
+import { handleCreatePack, handleDeletePack, handleUpdatePack } from "./packs.js";
+import { handleGetCatalog, handleGetEmojis } from "./read.js";
 
 const COMMUNITY = "did:plc:community";
 const OWNER = "did:plc:owner";

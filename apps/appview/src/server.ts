@@ -23,7 +23,7 @@ import { registerCommunityRoutes } from "./routes/community.js";
 import { registerCommunityWriteRoutes } from "./routes/community-write.js";
 import { registerEmbedRoutes } from "./routes/embed.js";
 import { mountEmbedMediaRoutes } from "./routes/embed-media.js";
-import { registerEmojiRoutes } from "./routes/emoji.js";
+import { registerEmojiRoutes } from "./routes/emoji/index.js";
 import { registerFederationRoutes } from "./routes/federation.js";
 import { mountHostOAuthRoutes } from "./routes/host-sign-in.js";
 import { registerHostingRoutes } from "./routes/hosting.js";

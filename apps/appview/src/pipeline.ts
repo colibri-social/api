@@ -47,8 +47,8 @@ import {
 } from "./announce.js";
 import type { AppContext } from "./context.js";
 import { republishWhenPreviewsSettle } from "./embed-republish.js";
-import { ensureEmojiTracked } from "./emoji.js";
-import { announceLibrary } from "./emoji-library.js";
+import { ensureEmojiTracked } from "./emoji/backfill.js";
+import { announceLibrary } from "./emoji/library.js";
 import { recordPlacement } from "./message-placement.js";
 import { count, observe, record } from "./metrics.js";
 import { notificationDeps as buildNotificationDeps } from "./notification-deps.js";

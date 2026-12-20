@@ -8,8 +8,9 @@ import { ACTIVITY_COLLECTIONS, activityProviderFor } from "./activity-providers.
 import { memberEvent } from "./announce.js";
 import { type Coalescer, createCoalescer } from "./coalesce.js";
 import type { AppContext } from "./context.js";
-import { applyEmojiChange, isEmojiTracked } from "./emoji.js";
-import { announceEmoji } from "./emoji-library.js";
+import { isEmojiTracked } from "./emoji/backfill.js";
+import { announceEmoji } from "./emoji/library.js";
+import { applyEmojiChange } from "./emoji/writes.js";
 import { appviewsOf } from "./federation/declared.js";
 import { JETSTREAM_SUBPROTOCOL, jetstreamEndpoint } from "./jetstream-url.js";
 import { count, observe } from "./metrics.js";

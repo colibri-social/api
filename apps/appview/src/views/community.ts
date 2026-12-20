@@ -30,7 +30,7 @@ import {
 } from "@colibri-social/lexicons";
 import { and, asc, eq, gt, or } from "drizzle-orm";
 import type { AppContext } from "../context.js";
-import { loadEmojis, parseEmojiUri } from "../emoji.js";
+import { loadEmojis, parseEmojiUri } from "../emoji/catalog.js";
 import { signBlobUrl } from "../media-token.js";
 import { currentOverrides } from "../routes/permission-overrides.js";
 import type { ActorViews } from "./actor.js";

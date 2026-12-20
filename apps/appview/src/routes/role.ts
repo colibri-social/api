@@ -14,7 +14,7 @@ import { nextTid } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import { roleEvent } from "../announce.js";
 import type { AppContext } from "../context.js";
-import { parseEmojiUri } from "../emoji.js";
+import { parseEmojiUri } from "../emoji/catalog.js";
 import { toXrpcError } from "../errors.js";
 import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";

@@ -1,16 +1,11 @@
 import { type EmojiRegistry, emojiRegistry } from "@colibri-social/emoji";
 import { communitySpaces, type social } from "@colibri-social/lexicons";
 import { asc, eq, inArray } from "drizzle-orm";
-import type { AppContext } from "./context.js";
-import {
-	type CatalogView,
-	ensureEmojiTracked,
-	isEmojiTracked,
-	loadCatalog,
-	parseEmojiUri,
-} from "./emoji.js";
-import { signBlobUrl } from "./media-token.js";
-import { ActorViews } from "./views/actor.js";
+import type { AppContext } from "../context.js";
+import { signBlobUrl } from "../media-token.js";
+import { ActorViews } from "../views/actor.js";
+import { ensureEmojiTracked, isEmojiTracked } from "./backfill.js";
+import { type CatalogView, loadCatalog, parseEmojiUri } from "./catalog.js";
 
 export type FollowView = social.colibri.beta.emoji.defs.FollowView;
 export type LibraryView = social.colibri.beta.emoji.defs.LibraryView;
