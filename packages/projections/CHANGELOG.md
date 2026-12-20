@@ -1,5 +1,17 @@
 # @colibri-social/projections
 
+## 1.19.13
+
+### Patch Changes
+
+- a67087c: Adds `emojiPackOrder` to the `social.colibri.beta.actor.settings` record, `putSettings` and the preferences view. It holds the user's own and followed emoji packs in their preferred order, as pack URIs. It defaults to an empty list.
+- 8b7ff3e: Read positions are stored per Space. Two Spaces with channels or threads that share a key, such as a legacy community migrated twice, no longer share one read position, and deleting one of them no longer clears the other's.
+- Updated dependencies [a67087c]
+- Updated dependencies [8b7ff3e]
+- Updated dependencies [d9d9092]
+  - @colibri-social/lexicons@2.52.1
+  - @colibri-social/appview-db@0.29.9
+
 ## 1.19.12
 
 ### Patch Changes

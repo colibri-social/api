@@ -1,5 +1,13 @@
 # @colibri-social/bridge-discord
 
+## 0.5.11
+
+### Patch Changes
+
+- d9d9092: Improves bridge import tier handling so small Discord servers still get longer history imports. In `@colibri-social/bridge-core`, `historyHorizon` replaces the connector's `countHistory`, and `HistoryCapOptions` takes `tiers` and `memberDays` instead of `days`.
+- Updated dependencies [d9d9092]
+  - @colibri-social/bridge-core@0.6.14
+
 ## 0.5.10
 
 ### Patch Changes

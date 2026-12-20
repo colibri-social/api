@@ -1,5 +1,27 @@
 # @colibri-social/appview
 
+## 2.49.19
+
+### Patch Changes
+
+- 79b3f82: A newly registered Space, channel or thread syncs in the urgent lane, ahead of any sweep backlog. New Spaces show their channels right after creation even while a sweep fills the sync queue.
+- 64e68b6: A node keeps delivering live events from other nodes when one event takes too long to process. Events that take over a second to process are logged with their kind, so the cause of a stall shows up in the logs.
+  
+  An overloaded node now hands its traffic to the other nodes. While its event loop lags or its live events from other nodes stop moving, its health check answers 503 so Cloudflare routes requests elsewhere, and it asks connected clients to move their live connection to another node. It takes new connections again once it recovers. The Cloudflare health check also notices a failing node faster.
+- a67087c: Adds `emojiPackOrder` to the `social.colibri.beta.actor.settings` record, `putSettings` and the preferences view. It holds the user's own and followed emoji packs in their preferred order, as pack URIs. It defaults to an empty list.
+- 8b7ff3e: Read positions are stored per Space. Two Spaces with channels or threads that share a key, such as a legacy community migrated twice, no longer share one read position, and deleting one of them no longer clears the other's.
+- d9d9092: Improves bridge import tier handling so small Discord servers still get longer history imports. In `@colibri-social/bridge-core`, `historyHorizon` replaces the connector's `countHistory`, and `HistoryCapOptions` takes `tiers` and `memberDays` instead of `days`.
+- Updated dependencies [79b3f82]
+- Updated dependencies [a67087c]
+- Updated dependencies [8b7ff3e]
+- Updated dependencies [d9d9092]
+  - @colibri-social/space-sync@0.10.14
+  - @colibri-social/lexicons@2.52.1
+  - @colibri-social/appview-db@0.29.9
+  - @colibri-social/projections@1.19.13
+  - @colibri-social/community@2.21.23
+  - @colibri-social/notifications@1.13.20
+
 ## 2.49.18
 
 ### Patch Changes
