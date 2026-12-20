@@ -25,6 +25,11 @@ type Main = { $type: "social.colibri.beta.actor.settings";
   "communityOrder"?:(l.DidString)[];
 
   /**
+   * The user's own and followed emoji packs in their preferred order. Packs missing from the list come after the listed ones.
+   */
+  "emojiPackOrder"?:(l.AtUriString)[];
+
+  /**
    * GIFs the user saved from the picker, stored whole. A saved GIF has to render without another lookup, and an identifier cannot be turned back into one: a GIF favourited from a chat message carries its own URL as the id rather than a provider key, so no provider can resolve it.
    */
   "gifFavorites"?:(EmbedDefs.GifView)[];
@@ -42,7 +47,7 @@ type Main = { $type: "social.colibri.beta.actor.settings";
 export type { Main };
 
 /** A user's Colibri settings. */
-const main = /*#__PURE__*/ l.record<"literal:self", Main>("literal:self", $nsid, /*#__PURE__*/ l.object({"notificationLevel":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","mentionsAndReplies","nothing"]}>(), "all")),"communityOrder":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), )),"gifFavorites":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<EmbedDefs.GifView>((() => EmbedDefs.gifView) as any), )),"shareActivity":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"listeningSource":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","teal.fm","rocksky.app","atradio.fm"]}>(), "all"))}));
+const main = /*#__PURE__*/ l.record<"literal:self", Main>("literal:self", $nsid, /*#__PURE__*/ l.object({"notificationLevel":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","mentionsAndReplies","nothing"]}>(), "all")),"communityOrder":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"did"}), )),"emojiPackOrder":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.string({"format":"at-uri"}), {"maxLength":1000})),"gifFavorites":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.array(/*#__PURE__*/ l.ref<EmbedDefs.GifView>((() => EmbedDefs.gifView) as any), )),"shareActivity":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.boolean(), false)),"listeningSource":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.withDefault(/*#__PURE__*/ l.string<{"knownValues":["all","teal.fm","rocksky.app","atradio.fm"]}>(), "all"))}));
 
 export { main };
 

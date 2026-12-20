@@ -142,6 +142,27 @@ describe("personal preferences", () => {
 		expect(row?.clientPreferences).toEqual({ messagePreviews: false });
 	});
 
+	it("projects the emoji pack order and clears it on delete", async () => {
+		const order = [
+			"at://did:plc:member/social.colibri.beta.emoji.pack/3lkownpack11",
+			"at://did:plc:other/social.colibri.beta.emoji.pack/3lkfollowed1",
+		];
+
+		await applyChange(
+			deps,
+			put(personal, MEMBER, "social.colibri.beta.actor.settings", SELF, {
+				$type: "social.colibri.beta.actor.settings",
+				emojiPackOrder: order,
+			}),
+		);
+
+		expect((await settingsRow())?.emojiPackOrder).toEqual(order);
+
+		await applyChange(deps, remove("social.colibri.beta.actor.settings", SELF));
+
+		expect((await settingsRow())?.emojiPackOrder).toEqual([]);
+	});
+
 	it("projects composer state and clears it on delete", async () => {
 		await applyChange(
 			deps,

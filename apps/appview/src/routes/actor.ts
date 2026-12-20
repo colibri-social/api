@@ -90,6 +90,7 @@ export const loadPreferences = async (ctx: AppContext, callerDid: string): Promi
 	return {
 		notificationLevel: settings?.notificationLevel ?? DEFAULT_NOTIFICATION_LEVEL,
 		communityOrder: (settings?.communityOrder ?? []).map(asDid),
+		emojiPackOrder: (settings?.emojiPackOrder ?? []).map(asAtUri),
 		mutes: muteRows.map((row) => ({
 			subject: decodeMuteSubject(row.subject),
 			createdAt: asDatetime(row.createdAt),

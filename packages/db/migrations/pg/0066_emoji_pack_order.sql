@@ -1,0 +1,1 @@
+ALTER TABLE "actor_settings" ADD COLUMN "emoji_pack_order" jsonb DEFAULT '[]'::jsonb NOT NULL;

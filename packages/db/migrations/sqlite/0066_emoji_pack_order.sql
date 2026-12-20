@@ -1,0 +1,1 @@
+ALTER TABLE `actor_settings` ADD `emoji_pack_order` text DEFAULT '[]' NOT NULL;

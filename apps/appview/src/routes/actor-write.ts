@@ -107,6 +107,7 @@ export const handlePutSettings = async (
 	input: {
 		notificationLevel?: string;
 		communityOrder?: string[];
+		emojiPackOrder?: string[];
 		gifFavorites?: social.colibri.beta.embed.defs.GifView[];
 		shareActivity?: boolean;
 		listeningSource?: string;
@@ -133,6 +134,7 @@ export const handlePutSettings = async (
 		notificationLevel:
 			notificationLevel ?? existing?.notificationLevel ?? DEFAULT_NOTIFICATION_LEVEL,
 		communityOrder: input.communityOrder ?? existing?.communityOrder ?? [],
+		emojiPackOrder: input.emojiPackOrder ?? existing?.emojiPackOrder ?? [],
 		gifFavorites: input.gifFavorites?.map(toGifFavorite) ?? existing?.gifFavorites ?? [],
 		shareActivity: input.shareActivity ?? existing?.shareActivity ?? false,
 		listeningSource: listeningSource ?? existing?.listeningSource ?? ("all" as const),

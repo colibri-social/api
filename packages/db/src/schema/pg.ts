@@ -615,6 +615,7 @@ export const actorSettings = pgTable("actor_settings", {
 	communityOrder: json<string[]>("community_order")
 		.notNull()
 		.$defaultFn(() => []),
+	emojiPackOrder: json<string[]>("emoji_pack_order").notNull().default([]),
 	gifFavorites: json<GifFavorite[]>("gif_favorites")
 		.notNull()
 		.$defaultFn(() => []),

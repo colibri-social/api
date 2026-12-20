@@ -145,6 +145,29 @@ describe("putSettings", () => {
 		expect(result.preferences.gifFavorites).toEqual([GIF]);
 	});
 
+	it("stores the emoji pack order and keeps it when the field is absent", async () => {
+		const order = [
+			"at://did:plc:caller/social.colibri.beta.emoji.pack/3lkownpack11",
+			"at://did:plc:other/social.colibri.beta.emoji.pack/3lkfollowed1",
+		];
+
+		const stored = await handlePutSettings(ctx, CALLER, { emojiPackOrder: order });
+
+		expect(stored.preferences.emojiPackOrder).toEqual(order);
+
+		const kept = await handlePutSettings(ctx, CALLER, {
+			notificationLevel: "nothing",
+		});
+
+		expect(kept.preferences.emojiPackOrder).toEqual(order);
+	});
+
+	it("reports an empty emoji pack order before one is set", async () => {
+		const result = await handlePutSettings(ctx, CALLER, {});
+
+		expect(result.preferences.emojiPackOrder).toEqual([]);
+	});
+
 	it("does not share what someone is listening to until they ask for it", async () => {
 		const result = await handlePutSettings(ctx, CALLER, {});
 

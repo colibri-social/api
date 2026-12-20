@@ -90,6 +90,7 @@ export const settings: Projector<social.colibri.beta.actor.settings.Main> = {
 			did: ref.author,
 			notificationLevel: isNotificationLevel(level) ? level : DEFAULT_NOTIFICATION_LEVEL,
 			communityOrder: [...(value.communityOrder ?? [])],
+			emojiPackOrder: [...(value.emojiPackOrder ?? [])],
 			gifFavorites: (value.gifFavorites ?? []).map(toGifFavorite),
 			shareActivity: value.shareActivity ?? false,
 			listeningSource: isListeningSource(listening) ? listening : ("all" as const),
@@ -106,6 +107,7 @@ export const settings: Projector<social.colibri.beta.actor.settings.Main> = {
 			.set({
 				notificationLevel: DEFAULT_NOTIFICATION_LEVEL,
 				communityOrder: [],
+				emojiPackOrder: [],
 				gifFavorites: [],
 				shareActivity: false,
 				listeningSource: "all",
