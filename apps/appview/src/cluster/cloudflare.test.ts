@@ -6,6 +6,7 @@ import {
 	desiredOrigins,
 	geoCodes,
 	MONITOR_DESCRIPTION,
+	MONITOR_TIMING,
 	parseGeoRegions,
 	regionPoolsFor,
 } from "./cloudflare.js";
@@ -302,6 +303,25 @@ describe("syncPools", () => {
 			steering_policy: "geo",
 			region_pools: { WEU: [eu], EEU: [eu], ENAM: [us], WNAM: [us] },
 		});
+	});
+
+	it("brings an existing monitor to the current check timing", async () => {
+		const api = fakeCloudflare();
+		const cloudflare = client(api);
+
+		api.monitors.push({
+			id: "m1",
+			description: MONITOR_DESCRIPTION,
+			path: "/health",
+			interval: 60,
+			timeout: 5,
+			retries: 2,
+		});
+
+		await cloudflare.syncPools([node("eu-1")]);
+
+		expect(api.monitors).toEqual([expect.objectContaining({ id: "m1", ...MONITOR_TIMING })]);
+		expect(api.pools[0]).toMatchObject({ monitor: "m1" });
 	});
 
 	it("changes nothing when the pools already match", async () => {

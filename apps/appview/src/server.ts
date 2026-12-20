@@ -157,6 +157,18 @@ export const createAppServer = (
 				return;
 			}
 
+			const overload = ctx.load?.reasons() ?? [];
+
+			if (overload.length > 0) {
+				res.status(503).json({
+					status: "overloaded",
+					did: ctx.config.APPVIEW_DID,
+					reasons: overload,
+				});
+
+				return;
+			}
+
 			try {
 				await ctx.database.ping();
 			} catch (error) {

@@ -40,6 +40,7 @@ export type GaugeName =
 	| "pdsAccounts"
 	| "busQueue"
 	| "busListenerAge"
+	| "eventLoopLag"
 	| "bridgeRegistrations"
 	| "bridgeRegistrationsWithoutRooms"
 	| "bridgeBackfills"
@@ -166,6 +167,10 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 	busListenerAge: {
 		name: "colibri_bus_listener_age_seconds",
 		description: "Seconds since the bus listener last received a notification or probe",
+	},
+	eventLoopLag: {
+		name: "colibri_event_loop_lag_seconds",
+		description: "p99 event loop delay over the last sample window, in seconds",
 	},
 	bridgeRegistrations: {
 		name: "colibri_bridge_registrations",

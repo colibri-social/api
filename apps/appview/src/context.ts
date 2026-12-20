@@ -66,6 +66,7 @@ import {
 	PREVIEW_CACHE_MAX_ENTRIES,
 	PREVIEW_CACHE_TTL_MS,
 } from "./link-embeds.js";
+import type { LoadWatch } from "./load-watch.js";
 import { localRouteFetch } from "./local-route.js";
 import { migrateUnderLock, waitForMigrations } from "./locks.js";
 import { createLogger, type Logger } from "./logger.js";
@@ -512,6 +513,7 @@ export const createContext = async (config: Config) => {
 		registry: createRegistry(database),
 		clusterConfig: createConfigStore(database, secrets),
 		writeProxy: null as WriteProxy | null,
+		load: null as LoadWatch | null,
 		voiceCalls: createVoiceCalls({
 			database,
 			nodeId,

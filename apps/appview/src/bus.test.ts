@@ -67,6 +67,63 @@ describe("memoryBus", () => {
 
 		await vi.waitFor(() => expect(received.map(({ message }) => message.n)).toEqual([1, 2]));
 	});
+
+	it("logs a handler that runs past the slow threshold", async () => {
+		const warn = vi.fn();
+
+		const bus = memoryBus<Message>(
+			"node-a",
+			{ warn, error: vi.fn() },
+			{
+				kindOf: () => "thread",
+				slowHandlerMs: 10,
+			},
+		);
+
+		bus.subscribe(async () => {
+			await new Promise((resolve) => setTimeout(resolve, 30));
+		});
+
+		bus.publish({ n: 1 });
+
+		await vi.waitFor(() =>
+			expect(warn).toHaveBeenCalledWith(
+				expect.objectContaining({ kind: "thread", local: true }),
+				"bus.handlerSlow",
+			),
+		);
+	});
+
+	it("moves on to the next frame when a handler hangs past the timeout", async () => {
+		const warn = vi.fn();
+
+		const bus = memoryBus<Message>(
+			"node-a",
+			{ warn, error: vi.fn() },
+			{
+				kindOf: () => "thread",
+				handlerTimeoutMs: 20,
+			},
+		);
+
+		const delivered: number[] = [];
+
+		bus.subscribe(async ({ message }) => {
+			if (message.n === 1) await new Promise(() => {});
+
+			delivered.push(message.n);
+		});
+
+		bus.publish({ n: 1 });
+		bus.publish({ n: 2 });
+
+		await vi.waitFor(() => expect(delivered).toEqual([2]));
+
+		expect(warn).toHaveBeenCalledWith(
+			{ kind: "thread", ms: 20, local: true },
+			"bus.handlerTimedOut",
+		);
+	});
 });
 
 const freezingProxy = async (databaseUrl: string): Promise<FreezingProxy> => {

@@ -23,6 +23,8 @@ import { backfillHostRecords } from "./federation/host-records.js";
 import { HandOverSweeper, hostIdentityChanged } from "./hand-overs.js";
 import { healOwnerRolePermissions } from "./heal.js";
 import { Jetstream } from "./jetstream.js";
+import { startLoadShedding } from "./load-shedding.js";
+import { createLoadWatch } from "./load-watch.js";
 import { claimClockId, MAIN_LOCK_KEY, migrateUnderLock } from "./locks.js";
 import { createLogger } from "./logger.js";
 import { observe, startMetrics } from "./metrics.js";
@@ -434,8 +436,11 @@ const main = async (): Promise<void> => {
 					log: ctx.log,
 					kindOf: (message) => message.t,
 				})
-			: memoryBus<EventMessage>(ctx.nodeId, ctx.log);
+			: memoryBus<EventMessage>(ctx.nodeId, ctx.log, {
+					kindOf: (message) => message.t,
+				});
 
+	ctx.load = createLoadWatch({ busStallMs: bus.stalledMs });
 	ctx.announce = busAnnouncer(bus);
 	ctx.rateLimitReporter.attach(ctx.announce);
 	ctx.authzChanges.route((change) => bus.publish({ t: "authz", change }));
@@ -526,6 +531,16 @@ const main = async (): Promise<void> => {
 	const http = server.listen(config.PORT, () => {
 		ctx.log.info({ port: config.PORT, host: config.HOST }, "listening");
 	});
+
+	const stopShedding =
+		roles.has("live") && !ctx.drain.parked && ctx.load
+			? startLoadShedding({
+					watch: ctx.load,
+					events,
+					peers: () => hasPeers(ctx.database, ctx.nodeId),
+					log: ctx.log,
+				})
+			: () => {};
 
 	if (roles.has("live") && !ctx.drain.parked) {
 		events.attach(http);
@@ -678,6 +693,8 @@ const main = async (): Promise<void> => {
 
 		await step("bus", async () => {
 			stopDelivery();
+			stopShedding();
+			ctx.load?.stop();
 			await bus.close();
 		});
 

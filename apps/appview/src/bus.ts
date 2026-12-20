@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type Database, resolvePrimaryUrl } from "@colibri-social/appview-db";
 import { eq } from "drizzle-orm";
 import pg from "pg";
+import { dispatch, type HandlerLimits, timingFor } from "./bus-dispatch.js";
 import { count, observe, record } from "./metrics.js";
 
 const BUS_CHANNEL = "colibri_events";
@@ -27,12 +28,13 @@ export type BusDelivery<M> = {
 	local: boolean;
 };
 
-type BusHandler<M> = (delivery: BusDelivery<M>) => void | Promise<void>;
+export type BusHandler<M> = (delivery: BusDelivery<M>) => void | Promise<void>;
 
 export type EventBus<M> = {
 	readonly nodeId: string;
 	publish: (message: M) => void;
 	subscribe: (handler: BusHandler<M>) => () => void;
+	stalledMs: () => number;
 	close: () => Promise<void>;
 };
 
@@ -62,29 +64,25 @@ const parseEnvelope = (raw: string): Envelope | null => {
 	}
 };
 
-const dispatch = async <M>(
-	handlers: ReadonlySet<BusHandler<M>>,
-	delivery: BusDelivery<M>,
+export const memoryBus = <M>(
+	nodeId: string,
 	log: BusLog,
-): Promise<void> => {
-	for (const handler of [...handlers]) {
-		try {
-			await handler(delivery);
-		} catch (error) {
-			log.error({ err: error }, "bus.handlerFailed");
-		}
-	}
-};
-
-export const memoryBus = <M>(nodeId: string, log: BusLog): EventBus<M> => {
+	limits: HandlerLimits<M> = {},
+): EventBus<M> => {
 	const handlers = new Set<BusHandler<M>>();
+	const timing = timingFor(limits);
 	let local: Promise<void> = Promise.resolve();
 
 	return {
 		nodeId,
 		publish: (message) => {
 			local = local.then(() =>
-				dispatch(handlers, { message, origin: nodeId, lsn: null, local: true }, log),
+				dispatch(
+					handlers,
+					{ message, origin: nodeId, lsn: null, local: true },
+					log,
+					timing(message),
+				),
 			);
 		},
 		subscribe: (handler) => {
@@ -92,18 +90,18 @@ export const memoryBus = <M>(nodeId: string, log: BusLog): EventBus<M> => {
 
 			return () => handlers.delete(handler);
 		},
+		stalledMs: () => 0,
 		close: async () => {
 			handlers.clear();
 		},
 	};
 };
 
-export type PostgresBusOptions<M> = {
+export type PostgresBusOptions<M> = HandlerLimits<M> & {
 	url: string;
 	nodeId: string;
 	database: Database;
 	log: BusLog;
-	kindOf?: (message: M) => string;
 	probeMs?: number;
 	staleMs?: number;
 	queryTimeoutMs?: number;
@@ -115,11 +113,14 @@ export const postgresBus = async <M>({
 	database,
 	log,
 	kindOf = () => "message",
+	slowHandlerMs,
+	handlerTimeoutMs,
 	probeMs = PROBE_MS,
 	staleMs = STALE_MS,
 	queryTimeoutMs = QUERY_TIMEOUT_MS,
 }: PostgresBusOptions<M>): Promise<EventBus<M>> => {
 	const handlers = new Set<BusHandler<M>>();
+	const timing = timingFor({ kindOf, slowHandlerMs, handlerTimeoutMs });
 	let closed = false;
 	let listener: pg.Client | null = null;
 	let publisher: pg.Client | null = null;
@@ -129,6 +130,7 @@ export const postgresBus = async <M>({
 	let inboundPending = 0;
 	let outboundPending = 0;
 	let heardAt = Date.now();
+	let progressAt = Date.now();
 	let probeInFlight = false;
 
 	const loadPayload = async (id: string): Promise<unknown> => {
@@ -168,7 +170,13 @@ export const postgresBus = async <M>({
 		const kind = kindOf(message);
 
 		count("busFrames", { direction: "received", kind });
-		await dispatch(handlers, { message, origin: envelope.o, lsn: envelope.l, local: false }, log);
+
+		await dispatch(
+			handlers,
+			{ message, origin: envelope.o, lsn: envelope.l, local: false },
+			log,
+			timing(message),
+		);
 
 		if (envelope.s !== undefined) {
 			record("busDeliveryLag", Math.max(0, (Date.now() - envelope.s) / 1000), { kind });
@@ -211,6 +219,8 @@ export const postgresBus = async <M>({
 				return;
 			}
 
+			if (inboundPending === 0) progressAt = Date.now();
+
 			inboundPending += 1;
 
 			inbound = inbound
@@ -220,6 +230,7 @@ export const postgresBus = async <M>({
 				})
 				.finally(() => {
 					inboundPending -= 1;
+					progressAt = Date.now();
 				});
 		});
 
@@ -397,7 +408,12 @@ export const postgresBus = async <M>({
 		nodeId,
 		publish: (message) => {
 			local = local.then(() =>
-				dispatch(handlers, { message, origin: nodeId, lsn: null, local: true }, log),
+				dispatch(
+					handlers,
+					{ message, origin: nodeId, lsn: null, local: true },
+					log,
+					timing(message),
+				),
 			);
 
 			outboundPending += 1;
@@ -415,6 +431,9 @@ export const postgresBus = async <M>({
 			handlers.add(handler);
 
 			return () => handlers.delete(handler);
+		},
+		stalledMs: () => {
+			return inboundPending > 0 ? Date.now() - progressAt : 0;
 		},
 		close: async () => {
 			closed = true;

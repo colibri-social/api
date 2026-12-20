@@ -131,6 +131,7 @@ export class EventServer {
 	private heartbeat: NodeJS.Timeout | null = null;
 	private writeMode: WriteMode = "normal";
 	private draining = false;
+	private shedding = false;
 
 	constructor(
 		private readonly ctx: AppContext,
@@ -186,6 +187,23 @@ export class EventServer {
 		}
 	}
 
+	shedLoad(until: Date): void {
+		const frame: ServerFrame = {
+			$type: "social.colibri.beta.sync.defs#drainNotice",
+			deadline: until.toISOString(),
+		};
+
+		this.shedding = true;
+
+		for (const connection of this.connections) {
+			this.send(connection, frame);
+		}
+	}
+
+	stopShedding(): void {
+		this.shedding = false;
+	}
+
 	attach(http: HttpServer): void {
 		http.on("upgrade", (request, socket, head) => {
 			fireAndForget(this.ctx.log, "events.upgrade.failed", async () => {
@@ -193,7 +211,7 @@ export class EventServer {
 
 				if (url.pathname !== EVENTS_PATH) return;
 
-				if (this.draining) {
+				if (this.draining || this.shedding) {
 					socket.write("HTTP/1.1 503 Service Unavailable\r\nRetry-After: 5\r\n\r\n");
 					socket.destroy();
 

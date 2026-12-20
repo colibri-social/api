@@ -11,6 +11,14 @@ const POOL_PREFIX = "colibri-";
 
 export const MONITOR_DESCRIPTION = "colibri /health";
 
+export const MONITOR_TIMING = {
+	interval: 60,
+	timeout: 3,
+	retries: 1,
+	consecutive_down: 1,
+	consecutive_up: 2,
+} as const;
+
 // As of 11. Nov, 2026
 export const CLOUDFLARE_REGIONS: ReadonlySet<string> = new Set([
 	"WNAM",
@@ -162,6 +170,11 @@ type Pool = {
 type Monitor = {
 	id: string;
 	description?: string;
+	interval?: number;
+	timeout?: number;
+	retries?: number;
+	consecutive_down?: number;
+	consecutive_up?: number;
 };
 
 type LoadBalancer = {
@@ -171,6 +184,12 @@ type LoadBalancer = {
 	fallback_pool: string;
 	region_pools?: Record<string, string[]>;
 	steering_policy?: string;
+};
+
+const monitorMatches = (monitor: Monitor): boolean => {
+	return Object.entries(MONITOR_TIMING).every(
+		([key, value]) => monitor[key as keyof typeof MONITOR_TIMING] === value,
+	);
 };
 
 export const parseGeoRegions = (value: string | undefined): GeoRegions => {
@@ -340,6 +359,16 @@ export const createCloudflare = (options: CloudflareOptions): Cloudflare => {
 		const existing = monitors.find((monitor) => monitor.description === MONITOR_DESCRIPTION);
 
 		if (existing) {
+			if (!monitorMatches(existing)) {
+				await api<Monitor>(
+					"PATCH",
+					`/accounts/${accountId}/load_balancers/monitors/${existing.id}`,
+					MONITOR_TIMING,
+				);
+
+				options.log.info({ monitor: existing.id }, "cloudflare.monitorUpdated");
+			}
+
 			return existing.id;
 		}
 
@@ -348,9 +377,7 @@ export const createCloudflare = (options: CloudflareOptions): Cloudflare => {
 			method: "GET",
 			path: "/health",
 			expected_codes: "200",
-			interval: 60,
-			timeout: 5,
-			retries: 2,
+			...MONITOR_TIMING,
 			follow_redirects: false,
 			allow_insecure: false,
 			description: MONITOR_DESCRIPTION,

@@ -11,6 +11,7 @@ import {
 	SOLO_DRAIN_MS,
 	waitForConnections,
 } from "./drain.js";
+import type { LoadWatch } from "./load-watch.js";
 import { createAppServer } from "./server.js";
 
 const never = new Promise<void>(() => {});
@@ -256,6 +257,23 @@ describe("the health route", () => {
 		expect(await response.json()).toMatchObject({
 			status: "draining",
 			deadline: deadline.toISOString(),
+		});
+	});
+
+	it("answers 503 with the reasons while the node is overloaded", async () => {
+		const ctx = {
+			...fakeContext(),
+			load: { reasons: () => ["eventLoop", "bus"], stop: () => {} } satisfies LoadWatch,
+		};
+
+		const request = await serve(ctx, false);
+		const response = await request("/health");
+
+		expect(response.status).toBe(503);
+
+		expect(await response.json()).toMatchObject({
+			status: "overloaded",
+			reasons: ["eventLoop", "bus"],
 		});
 	});
 
