@@ -1,5 +1,16 @@
 # @colibri-social/community
 
+## 2.21.24
+
+### Patch Changes
+
+- 2d2affc: Opening a Space or a channel checks your permissions faster, and unread badges stay quick in channels with many hidden or moved messages.
+- Updated dependencies [ebbe365]
+- Updated dependencies [ebbe365]
+- Updated dependencies [d99a6c3]
+  - @colibri-social/appview-db@0.29.10
+  - @colibri-social/projections@1.19.14
+
 ## 2.21.23
 
 ### Patch Changes

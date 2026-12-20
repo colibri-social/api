@@ -1,5 +1,14 @@
 # @colibri-social/blobs
 
+## 0.5.8
+
+### Patch Changes
+
+- 7e11cb0: A burst of image requests, such as opening a Space full of avatars and animated emoji, no longer slows down every other request on the node. A node resizes at most two images at a time and has more background threads for lookups and database connections.
+- d95fe34: Unread badges load faster for people with many mentions and replies.
+  
+  A node's memory use stays steady through bursts of image requests and goes back down after them.
+
 ## 0.5.7
 
 ### Patch Changes

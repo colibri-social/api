@@ -1,5 +1,15 @@
 # @colibri-social/appview-db
 
+## 0.29.10
+
+### Patch Changes
+
+- ebbe365: Nodes keep idle database connections open for five minutes
+- ebbe365: The `/health` check now reads from the node's own database
+- d99a6c3: Nodes report how many database connections each pool holds and how many requests wait for one, as `colibri_db_pool_clients`.
+  
+  Slow request traces in Sentry show the database queries and outgoing HTTP calls inside them.
+
 ## 0.29.9
 
 ### Patch Changes
