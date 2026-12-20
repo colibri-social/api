@@ -1,3 +1,4 @@
+import { channelSpace, SPACE_TYPES } from "@colibri-social/lexicons";
 import { nextTid, tidPlus } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -80,6 +81,62 @@ describe("ChannelViews.unreadStatus", () => {
 		const afterReadingAll = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
 
 		expect(afterReadingAll[0]).toMatchObject({ hasUnread: false, unreadMentions: 0 });
+	});
+
+	it("applies each channel's own read cursor across several channels", async () => {
+		const readSkey = "3lkchannelread0";
+		const quietSkey = "3lkchannelquiet";
+		const readSpace = channelSpace(COMMUNITY, SPACE_TYPES.channelText, readSkey);
+		const quietSpace = channelSpace(COMMUNITY, SPACE_TYPES.channelText, quietSkey);
+
+		await database.db.insert(database.tables.channels).values([
+			{
+				space: readSpace,
+				community: COMMUNITY,
+				spaceType: SPACE_TYPES.channelText,
+				skey: readSkey,
+				name: "read",
+			},
+			{
+				space: quietSpace,
+				community: COMMUNITY,
+				spaceType: SPACE_TYPES.channelText,
+				skey: quietSkey,
+				name: "quiet",
+			},
+		]);
+
+		const older = nextTid();
+		const newer = nextTid();
+
+		await putMessage(older);
+		await putMessage(newer, { space: readSpace });
+
+		await database.db.insert(database.tables.notifications).values({
+			id: nextTid(),
+			recipient: AUTHOR_B,
+			kind: "mention",
+			community: COMMUNITY,
+			space: readSpace,
+			author: AUTHOR_A,
+			messageAuthor: AUTHOR_A,
+			messageRkey: newer,
+			indexedAt: NOW,
+		});
+
+		await database.db.insert(database.tables.readCursors).values({
+			did: AUTHOR_B,
+			community: COMMUNITY,
+			channel: readSkey,
+			cursor: newer,
+		});
+
+		const statuses = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+		const bySpace = new Map(statuses.map((status) => [String(status.channel), status]));
+
+		expect(bySpace.get(SPACE)).toMatchObject({ hasUnread: true, unreadMentions: 0 });
+		expect(bySpace.get(readSpace)).toMatchObject({ hasUnread: false, unreadMentions: 0 });
+		expect(bySpace.get(quietSpace)).toMatchObject({ hasUnread: false, unreadMentions: 0 });
 	});
 
 	it("ignores a cursor another community holds for a channel with the same key", async () => {
