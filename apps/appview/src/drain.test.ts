@@ -229,7 +229,7 @@ describe("the health route", () => {
 		return {
 			config: { corsOrigins: [], APPVIEW_DID: "did:web:appview.example.com" },
 			log: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
-			database: { ping: vi.fn(async () => {}) },
+			database: { pingLocal: vi.fn(async () => {}) },
 			drain: createDrainState(),
 			didDocuments: { primary: { id: "did:web:appview.example.com" }, byHost: new Map() },
 		} as unknown as Partial<AppContext> & { drain: ReturnType<typeof createDrainState> };
@@ -275,6 +275,22 @@ describe("the health route", () => {
 			status: "overloaded",
 			reasons: ["eventLoop", "bus"],
 		});
+	});
+
+	it("answers 503 when the local database is unreachable", async () => {
+		const ctx = fakeContext();
+
+		ctx.database = {
+			pingLocal: vi.fn(async () => {
+				throw new Error("connection refused");
+			}),
+		} as unknown as AppContext["database"];
+
+		const request = await serve(ctx, false);
+		const response = await request("/health");
+
+		expect(response.status).toBe(503);
+		expect(await response.json()).toMatchObject({ status: "degraded", database: "down" });
 	});
 
 	it("serves no XRPC routes on a node without the api role", async () => {

@@ -126,6 +126,14 @@ describe.skipIf(!adminUrl)("a database with a read replica", () => {
 		await expect(database.ping()).resolves.toBeUndefined();
 	});
 
+	it("pings the read replica", async () => {
+		await database.pingLocal();
+
+		const replica = database.poolStats().find((entry) => entry.pool === "replica");
+
+		expect(replica?.total).toBeGreaterThan(0);
+	});
+
 	it("reports the primary's write position", async () => {
 		expect(await database.writeLsn()).toMatch(/^[0-9A-F]+\/[0-9A-F]+$/);
 	});

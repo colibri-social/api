@@ -170,7 +170,7 @@ export const createAppServer = (
 			}
 
 			try {
-				await ctx.database.ping();
+				await ctx.database.pingLocal();
 			} catch (error) {
 				ctx.log.error({ err: error }, "health.databaseUnreachable");
 

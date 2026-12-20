@@ -34,6 +34,7 @@ export type Database = {
 	tables: Schema;
 	dialect: Dialect;
 	ping: () => Promise<void>;
+	pingLocal: () => Promise<void>;
 	advisoryLock: (key: number) => AdvisoryLock;
 	primaryUrl: () => Promise<string | null>;
 	onPrimaryChange: (listener: (url: string) => void) => () => void;
@@ -70,6 +71,9 @@ const openSqlite = ({ url, authToken }: DatabaseOptions): Database => {
 		tables: sqliteTables,
 		dialect: "sqlite",
 		ping: async () => {
+			await db.run(sql`select 1`);
+		},
+		pingLocal: async () => {
 			await db.run(sql`select 1`);
 		},
 		advisoryLock: () => grantedLock(),
@@ -128,6 +132,9 @@ const openPostgres = ({
 		dialect: "postgres",
 		ping: async () => {
 			await primary.execute(sql`select 1`);
+		},
+		pingLocal: async () => {
+			await (readPool ?? pool).query("select 1");
 		},
 		advisoryLock: (key) =>
 			postgresAdvisoryLock(following ? () => following.primaryUrl() : url, key, lockPools),
