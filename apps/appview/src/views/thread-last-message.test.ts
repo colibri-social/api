@@ -128,7 +128,7 @@ describe("ThreadViews last message", () => {
 		expect(view?.lastMessage).toBeUndefined();
 	});
 
-	it("skips a withheld message", async () => {
+	const withholdLatest = async () => {
 		await putThread();
 
 		await database.db
@@ -153,6 +153,20 @@ describe("ThreadViews last message", () => {
 			negated: false,
 			createdAt: NOW,
 		});
+
+		return { visible, hidden };
+	};
+
+	it("checks withheld messages against the viewer's given permissions", async () => {
+		const { hidden } = await withholdLatest();
+		const moderator = { ...reader(), isOwner: true };
+		const view = await threads.view((await threads.row(THREAD))!, moderator, READER);
+
+		expect(view?.lastMessage?.rkey).toBe(hidden);
+	});
+
+	it("skips a withheld message", async () => {
+		const { visible } = await withholdLatest();
 
 		expect((await lastMessage())?.rkey).toBe(visible);
 	});

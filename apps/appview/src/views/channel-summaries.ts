@@ -69,8 +69,9 @@ const latestVisible = async (
 	ctx: AppContext,
 	space: string,
 	viewer: string,
+	authz: ActorAuthz,
 ): Promise<MessageRow | undefined> => {
-	const { sources, seesHidden } = await readPolicy(ctx, space, viewer);
+	const { sources, seesHidden } = await readPolicy(ctx, space, viewer, authz);
 
 	const [gone, arrived] = await Promise.all([
 		movedOutOf(ctx.database, space, sources),
@@ -134,6 +135,7 @@ export const latestSummaries = async (
 	spaces: readonly string[],
 	community: string,
 	viewer: string,
+	authz: ActorAuthz,
 ): Promise<Map<string, ChannelSummary>> => {
 	if (spaces.length === 0) return new Map();
 
@@ -142,7 +144,7 @@ export const latestSummaries = async (
 
 	const found = await Promise.all(
 		spaces.map(async (space) => {
-			const message = await latestVisible(ctx, space, viewer);
+			const message = await latestVisible(ctx, space, viewer, authz);
 
 			return message ? ([space, message] as const) : undefined;
 		}),
@@ -197,6 +199,7 @@ export const channelSummaries = async (
 		readable.map((row) => row.space),
 		community,
 		viewer,
+		authz,
 	);
 
 	return readable.flatMap((row) => latest.get(row.space) ?? []);

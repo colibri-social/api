@@ -165,7 +165,7 @@ export class ThreadViews {
 				readable.map((row) => row.skey),
 				viewer,
 			),
-			this.channels.latestSummaries(spaces, authz.community, viewer),
+			this.channels.latestSummaries(spaces, authz.community, viewer, authz),
 		]);
 
 		return Promise.all(

@@ -221,8 +221,9 @@ export class ChannelViews {
 		spaces: readonly string[],
 		community: string,
 		viewer: string,
+		authz: ActorAuthz,
 	): Promise<Map<string, ChannelSummary>> {
-		return latestSummaries(this.deps, spaces, community, viewer);
+		return latestSummaries(this.deps, spaces, community, viewer, authz);
 	}
 
 	private async hydrateAcrossSpaces(
