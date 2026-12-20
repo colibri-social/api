@@ -1,9 +1,10 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import { COLLECTIONS } from "@colibri-social/lexicons";
+import { PdsClient } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "../context.js";
-import { ActorViews } from "./actor.js";
+import { ActorViews, forgetProfileMisses } from "./actor.js";
 
 const ACTOR = "did:plc:7fkdlwjqmzcuvvpjbztkaaaa";
 const PDS = "https://pds.test";
@@ -12,6 +13,7 @@ const STALE = "2026-01-01T00:00:00.000Z";
 
 let database: TestDatabase;
 let views: ActorViews;
+let ctx: AppContext;
 
 const json = (status: number, body: unknown) => {
 	return new Response(JSON.stringify(body), {
@@ -43,7 +45,7 @@ const cachedRow = async () => {
 beforeEach(async () => {
 	database = await openTestDatabase();
 
-	const ctx = {
+	ctx = {
 		database,
 		log: { warn: () => {} },
 		config: { PUBLIC_URL: "https://appview.test", PROFILE_FETCH_CONCURRENCY: 4 },
@@ -68,6 +70,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	forgetProfileMisses();
 	vi.unstubAllGlobals();
 	await database.destroy();
 });
@@ -119,6 +122,35 @@ describe("ActorViews.hydrate", () => {
 		await vi.waitFor(async () => expect((await cachedRow())?.fetchedAt).not.toBe(STALE));
 		expect(fetch).toHaveBeenCalledTimes(2);
 		expect((await views.one(ACTOR)).displayName).toBe("Alice Updated");
+	});
+
+	it("skips fetching a profile again shortly after a failed fetch", async () => {
+		await forgetCachedRow();
+		respondWith(() => json(502, { error: "BadGateway", message: "down" }));
+
+		await views.one(ACTOR);
+		await views.one(ACTOR);
+
+		expect(fetch).toHaveBeenCalledTimes(2);
+	});
+
+	it("reads profiles on the Colibri PDS through its local address", async () => {
+		const local = vi.fn(async () => json(400, { error: "RecordNotFound", message: "not found" }));
+
+		respondWith(() => json(500, { error: "Unexpected", message: "public route used" }));
+
+		ctx = {
+			...ctx,
+			config: { ...ctx.config, PDS_URL: PDS },
+			pds: new PdsClient({ service: PDS, fetch: local }),
+		} as unknown as AppContext;
+
+		views = new ActorViews(ctx);
+		await forgetCachedRow();
+		await views.one(ACTOR);
+
+		expect(local).toHaveBeenCalledTimes(2);
+		expect(fetch).not.toHaveBeenCalled();
 	});
 
 	it("marks an account that labels itself as a bot", async () => {

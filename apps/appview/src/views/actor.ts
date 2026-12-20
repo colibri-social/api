@@ -43,6 +43,36 @@ const inSpace = (voice: VoiceState, space: string | undefined) => {
 
 const refreshing = new Map<string, Promise<unknown>>();
 
+const MISS_TTL_MS = 5 * 60 * 1000;
+
+const MISSES_MAX = 10_000;
+
+const misses = new Map<string, number>();
+
+const recentlyMissed = (did: string) => {
+	const at = misses.get(did);
+
+	if (at === undefined) return false;
+	if (Date.now() - at < MISS_TTL_MS) return true;
+
+	misses.delete(did);
+
+	return false;
+};
+
+const noteMiss = (did: string) => {
+	misses.delete(did);
+	misses.set(did, Date.now());
+
+	const oldest = misses.keys().next().value;
+
+	if (misses.size > MISSES_MAX && oldest !== undefined) misses.delete(oldest);
+};
+
+export const forgetProfileMisses = (): void => {
+	misses.clear();
+};
+
 export type HydrateOptions = {
 	refresh?: ReadonlySet<string>;
 	voiceIn?: string;
@@ -101,6 +131,10 @@ export class ActorViews {
 		return url.toString();
 	}
 
+	private isOwnPds(pds: string): boolean {
+		return URL.parse(pds)?.origin === URL.parse(this.ctx.config.PDS_URL)?.origin;
+	}
+
 	private async cachedProfiles(dids: string[]) {
 		if (dids.length === 0) {
 			return new Map<string, { colibri: unknown; bsky: unknown; fetchedAt: string }>();
@@ -119,9 +153,13 @@ export class ActorViews {
 	): Promise<{ colibri: unknown; bsky: unknown } | undefined> {
 		const pds = (await this.ctx.identity.resolveDid(did).catch(() => null))?.pds;
 
-		if (!pds) return undefined;
+		if (!pds) {
+			noteMiss(did);
 
-		const client = new PdsClient({ service: pds });
+			return undefined;
+		}
+
+		const client = this.isOwnPds(pds) ? this.ctx.pds : new PdsClient({ service: pds });
 
 		const record = (collection: string) => {
 			return client
@@ -140,8 +178,12 @@ export class ActorViews {
 		try {
 			[colibri, bsky] = await Promise.all([record(COLLECTIONS.profile), record(BSKY_PROFILE)]);
 		} catch {
+			noteMiss(did);
+
 			return undefined;
 		}
+
+		misses.delete(did);
 
 		await this.ctx.database.db
 			.insert(this.ctx.database.tables.profileCache)
@@ -242,7 +284,10 @@ export class ActorViews {
 		if (unique.length === 0) return new Map();
 
 		const cached = await this.cachedProfiles(unique);
-		const blocking = unique.filter((did) => options.refresh?.has(did) || !cached.get(did));
+
+		const blocking = unique.filter((did) => {
+			return options.refresh?.has(did) || (!cached.get(did) && !recentlyMissed(did));
+		});
 
 		const stale = unique.filter((did) => {
 			const row = cached.get(did);
@@ -250,6 +295,7 @@ export class ActorViews {
 			return (
 				!!row &&
 				!options.refresh?.has(did) &&
+				!recentlyMissed(did) &&
 				Date.now() - new Date(row.fetchedAt).getTime() > CACHE_TTL_MS
 			);
 		});
