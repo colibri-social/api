@@ -5,7 +5,7 @@ import {
 	parseToAtprotoDocument,
 } from "@atproto/identity";
 import { mapWithConcurrency } from "./concurrency.js";
-import { BackgroundRefreshCache } from "./did-cache.js";
+import { BackgroundRefreshCache, shareInFlightLookups } from "./did-cache.js";
 import { IdentityResolutionError, MissingKemKeyError, MissingPdsError } from "./errors.js";
 
 export type AtprotoIdentity = {
@@ -71,6 +71,8 @@ export class IdentityResolver {
 			didCache: new BackgroundRefreshCache(options.staleSeconds * 1000, options.maxSeconds * 1000),
 			...(options.fetch ? { fetch: options.fetch } : {}),
 		});
+
+		shareInFlightLookups(this.resolver.did);
 
 		this.store = options.store;
 		this.handleTtlMs = (options.handleTtlSeconds ?? DEFAULT_HANDLE_TTL_SECONDS) * 1000;

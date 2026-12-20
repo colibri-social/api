@@ -1,6 +1,6 @@
 import { type DidDocument, IdResolver } from "@atproto/identity";
-import { describe, expect, it } from "vitest";
-import { BackgroundRefreshCache } from "./did-cache.js";
+import { describe, expect, it, vi } from "vitest";
+import { BackgroundRefreshCache, shareInFlightLookups } from "./did-cache.js";
 
 const DID = "did:plc:7fkdlwjqmzcuvvpjbztkaaaa";
 
@@ -77,5 +77,41 @@ describe("BackgroundRefreshCache", () => {
 		await cache.refreshCache(DID, failing);
 
 		expect(calls).toBe(1);
+	});
+});
+
+describe("shareInFlightLookups", () => {
+	const plcResponse = () => {
+		return new Response(JSON.stringify(documentFor("https://pds.test")), {
+			headers: { "content-type": "application/json" },
+		});
+	};
+
+	it("sends concurrent lookups of one DID to plc once", async () => {
+		const fetch = vi.fn(async () => plcResponse());
+		const resolver = new IdResolver({ plcUrl: "https://plc.test", fetch });
+
+		shareInFlightLookups(resolver.did);
+
+		const docs = await Promise.all([
+			resolver.did.resolve(DID),
+			resolver.did.resolve(DID),
+			resolver.did.resolveAtprotoKey(DID).catch(() => null),
+		]);
+
+		expect(fetch).toHaveBeenCalledTimes(1);
+		expect(docs[0]).toEqual(docs[1]);
+	});
+
+	it("looks a DID up again once the earlier lookup finished", async () => {
+		const fetch = vi.fn(async () => plcResponse());
+		const resolver = new IdResolver({ plcUrl: "https://plc.test", fetch });
+
+		shareInFlightLookups(resolver.did);
+
+		await resolver.did.resolve(DID, true);
+		await resolver.did.resolve(DID, true);
+
+		expect(fetch).toHaveBeenCalledTimes(2);
 	});
 });
