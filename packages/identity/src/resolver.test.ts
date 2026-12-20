@@ -377,3 +377,41 @@ describe("signingKeyFor", () => {
 		);
 	});
 });
+
+describe("IdentityResolver.resolveHandle", () => {
+	const withHandleLookup = (lookUp: (handle: string) => Promise<string | undefined>) => {
+		const identity = resolver(store([]).store);
+		const inner = identity as unknown as { resolver: { handle: { resolve: typeof lookUp } } };
+		const spy = vi.fn(lookUp);
+
+		inner.resolver.handle.resolve = spy;
+
+		return { identity, spy };
+	};
+
+	it("answers a repeated handle from memory", async () => {
+		const { identity, spy } = withHandleLookup(async () => DID);
+
+		await expect(identity.resolveHandle("alice.test")).resolves.toBe(DID);
+		await expect(identity.resolveHandle("alice.test")).resolves.toBe(DID);
+
+		expect(spy).toHaveBeenCalledTimes(1);
+	});
+
+	it("shares one lookup between concurrent calls", async () => {
+		const { identity, spy } = withHandleLookup(async () => DID);
+
+		await Promise.all([identity.resolveHandle("alice.test"), identity.resolveHandle("alice.test")]);
+
+		expect(spy).toHaveBeenCalledTimes(1);
+	});
+
+	it("tries a handle that failed to resolve again", async () => {
+		const { identity, spy } = withHandleLookup(async () => undefined);
+
+		await expect(identity.resolveHandle("ghost.test")).rejects.toThrow();
+		await expect(identity.resolveHandle("ghost.test")).rejects.toThrow();
+
+		expect(spy).toHaveBeenCalledTimes(2);
+	});
+});

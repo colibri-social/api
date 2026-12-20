@@ -47,6 +47,8 @@ export type IdentityObserver = (identity: AtprotoIdentity) => void;
 const DEFAULT_HANDLE_TTL_SECONDS = 24 * 60 * 60;
 const DEFAULT_NEGATIVE_HANDLE_TTL_SECONDS = 5 * 60;
 const DEFAULT_HANDLE_CONCURRENCY = 12;
+const HANDLE_DID_TTL_MS = 10 * 60_000;
+const HANDLE_DIDS_MAX = 10_000;
 
 type ResolvedHandle = {
 	did: string;
@@ -64,6 +66,8 @@ export class IdentityResolver {
 	private readonly negativeHandleTtlMs: number;
 	private readonly handleConcurrency: number;
 	private readonly revalidating = new Set<string>();
+	private readonly handleDids = new Map<string, { did: string; at: number }>();
+	private readonly handleLookups = new Map<string, Promise<string>>();
 
 	constructor(options: IdentityResolverOptions) {
 		this.resolver = new IdResolver({
@@ -113,6 +117,39 @@ export class IdentityResolver {
 	}
 
 	async resolveHandle(handle: string): Promise<string> {
+		const known = this.handleDids.get(handle);
+
+		if (known && Date.now() - known.at < HANDLE_DID_TTL_MS) return known.did;
+
+		const running = this.handleLookups.get(handle);
+
+		if (running) return running;
+
+		const started = this.lookUpHandle(handle)
+			.then((did) => {
+				this.rememberHandle(handle, did);
+
+				return did;
+			})
+			.finally(() => this.handleLookups.delete(handle));
+
+		this.handleLookups.set(handle, started);
+
+		return started;
+	}
+
+	private rememberHandle(handle: string, did: string): void {
+		this.handleDids.delete(handle);
+		this.handleDids.set(handle, { did, at: Date.now() });
+
+		const oldest = this.handleDids.keys().next().value;
+
+		if (this.handleDids.size > HANDLE_DIDS_MAX && oldest !== undefined) {
+			this.handleDids.delete(oldest);
+		}
+	}
+
+	private async lookUpHandle(handle: string): Promise<string> {
 		const did = await this.resolver.handle.resolve(handle).catch((cause) => {
 			throw new IdentityResolutionError(handle, `could not resolve ${handle}`, { cause });
 		});
