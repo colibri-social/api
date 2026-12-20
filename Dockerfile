@@ -67,10 +67,13 @@ RUN apt-get update \
 		python3 \
 		python3-pip \
 		openssh-client \
+		libjemalloc2 \
+	&& ln -s "$(find /usr/lib -name libjemalloc.so.2 | head -n 1)" /usr/local/lib/libjemalloc.so.2 \
 	&& pip3 install --no-cache-dir "ansible-core==${ANSIBLE_CORE_VERSION}" \
 	&& rm -rf /var/lib/apt/lists/* /root/.cache \
 	&& useradd --system --create-home --shell /usr/sbin/nologin colibri
 
+ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so.2
 ENV MEDIASOUP_WORKER_BIN=/opt/mediasoup/mediasoup-worker
 COPY --from=mediasoup-worker /opt/mediasoup /opt/mediasoup
 COPY --from=deps /app/node_modules ./node_modules

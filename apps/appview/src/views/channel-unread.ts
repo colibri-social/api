@@ -121,7 +121,12 @@ export const countUnreadMentions = async (
 	const surviving = await ctx.database.db
 		.select({ author: messages.author, rkey: messages.rkey })
 		.from(messages)
-		.where(inArray(messages.rkey, [...new Set(rows.map((row) => row.messageRkey))]));
+		.where(
+			and(
+				inArray(messages.author, [...new Set(rows.map((row) => row.messageAuthor))]),
+				inArray(messages.rkey, [...new Set(rows.map((row) => row.messageRkey))]),
+			),
+		);
 
 	const present = new Set(surviving.map((row) => messageRefKey(row.author, row.rkey)));
 

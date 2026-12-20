@@ -1,6 +1,9 @@
 import sharp from "sharp";
 import type { AllowedMimeType } from "./mime.js";
 
+sharp.cache(false);
+sharp.concurrency(1);
+
 export const VARIANTS = [
 	"thumbnail",
 	"timeline",
