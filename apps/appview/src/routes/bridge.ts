@@ -60,12 +60,21 @@ const BACKFILL_STATES: readonly BackfillReportInput["state"][] = [
 
 const ROOM_ACCESS: readonly NonNullable<RemoteRoomInput["access"]>[] = ["noAccess", "noHistory"];
 
+const HISTORY_LIMITS: readonly NonNullable<BackfillReportInput["limit"]>[] = [
+	"members",
+	"messages",
+];
+
 const backfillState = (state: string): BackfillReportInput["state"] => {
 	return BACKFILL_STATES.find((known) => known === state) ?? "running";
 };
 
 const roomAccess = (access: string | undefined): RemoteRoomInput["access"] => {
 	return ROOM_ACCESS.find((known) => known === access);
+};
+
+const historyLimit = (limit: string | undefined): BackfillReportInput["limit"] => {
+	return HISTORY_LIMITS.find((known) => known === limit);
 };
 
 const BRIDGE_ERROR_NAMES: Record<BridgeError["failure"], string> = {
@@ -144,6 +153,7 @@ const backfillView = (row: BridgeBackfill) => {
 		until: asDatetime(row.until),
 		reached: asDatetimeOrUndefined(row.reached ?? undefined),
 		...(row.failure ? { failure: row.failure } : {}),
+		...(row.limit ? { limit: row.limit } : {}),
 		updatedAt: asDatetime(row.updatedAt),
 	};
 };
@@ -794,6 +804,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 		handler: async ({ input, auth: caller }) => {
 			const body = input.body;
 			const failure = roomAccess(body.failure);
+			const limit = historyLimit(body.limit);
 
 			await handleReportBackfill(ctx, caller.credentials.did, {
 				...key(body),
@@ -805,6 +816,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 				until: body.until,
 				...(body.reached ? { reached: body.reached } : {}),
 				...(failure ? { failure } : {}),
+				...(limit ? { limit } : {}),
 			});
 
 			return { encoding: "application/json" as const, body: {} };

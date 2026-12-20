@@ -78,6 +78,8 @@ export type BridgeBackfillState = "queued" | "running" | "done" | "failed";
 
 export type BridgeRoomAccess = "noAccess" | "noHistory";
 
+export type BridgeHistoryLimit = "members" | "messages";
+
 export type ReactionEmojiRef = { uri: string; cid?: string };
 
 export type BridgedAttribution = {
@@ -1276,6 +1278,7 @@ export const bridgeBackfills = pgTable(
 		until: timestamp("until").notNull(),
 		reached: timestamp("reached"),
 		failure: text("failure").$type<BridgeRoomAccess>(),
+		limit: text("limit").$type<BridgeHistoryLimit>(),
 		updatedAt: timestamp("updated_at").notNull(),
 	},
 	(t) => [primaryKey({ columns: [t.community, t.registration, t.channel] })],

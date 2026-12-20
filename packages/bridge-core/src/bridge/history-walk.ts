@@ -219,6 +219,7 @@ export class HistoryWalker {
 				until: progress.until,
 				...(progress.reached ? { reached: progress.reached } : {}),
 				...(progress.failure ? { failure: progress.failure } : {}),
+				...(progress.limit ? { limit: progress.limit } : {}),
 			})
 			.catch((error) => core.log.debug({ error: String(error) }, "bridge.backfill.reportFailed"));
 	}

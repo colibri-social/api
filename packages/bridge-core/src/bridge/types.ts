@@ -19,8 +19,9 @@ import type { EventStream, EventStreamOptions } from "../events.js";
 import type { BackfillProgress, BridgeStore } from "../store.js";
 
 export type HistoryCapOptions = {
-	days?: number;
+	tiers?: number[];
 	members?: number;
+	memberDays?: number;
 	messages?: number;
 };
 

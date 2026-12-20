@@ -310,24 +310,33 @@ describe("Discord history size", () => {
 		return { fetch, connector: connectorFor(channel) };
 	};
 
-	it("stops counting once the count passes the limit", async () => {
+	it("returns the first message past the limit and stops reading", async () => {
 		const { fetch, connector } = history(450);
+		const horizon = new Date(Date.parse(until) - 1000 - 150 * DAY).toISOString();
 
-		await expect(connector.countHistory({ ...room, until, limit: 150 })).resolves.toBe(151);
+		await expect(connector.historyHorizon({ ...room, until, limit: 150 })).resolves.toBe(horizon);
 		expect(fetch).toHaveBeenCalledTimes(2);
 	});
 
-	it("counts only messages after since", async () => {
+	it("looks only at messages after since", async () => {
 		const { connector } = history(450);
 		const since = new Date(Date.parse(until) - 30 * DAY).toISOString();
 
-		await expect(connector.countHistory({ ...room, since, until, limit: 1000 })).resolves.toBe(30);
+		await expect(connector.historyHorizon({ ...room, since, until, limit: 30 })).resolves.toBe(
+			undefined,
+		);
+
+		await expect(connector.historyHorizon({ ...room, since, until, limit: 29 })).resolves.toBe(
+			new Date(Date.parse(until) - 1000 - 29 * DAY).toISOString(),
+		);
 	});
 
-	it("counts the whole channel when it is smaller than the limit", async () => {
+	it("finds no horizon when the channel is smaller than the limit", async () => {
 		const { connector } = history(250);
 
-		await expect(connector.countHistory({ ...room, until, limit: 1000 })).resolves.toBe(250);
+		await expect(connector.historyHorizon({ ...room, until, limit: 1000 })).resolves.toBe(
+			undefined,
+		);
 	});
 
 	it("reads the member count of the server", async () => {

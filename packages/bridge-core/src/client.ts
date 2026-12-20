@@ -1,6 +1,6 @@
 import type { social } from "@colibri-social/lexicons";
 import type { ServiceAuthSigner } from "./auth.js";
-import type { MemberStanding, RoomAccess } from "./connector.js";
+import type { HistoryLimit, MemberStanding, RoomAccess } from "./connector.js";
 import { fitAuthor, fitMessage, fitName, fitRoom, fitThread } from "./fit.js";
 
 export type RegistrationView = social.colibri.beta.bridge.defs.RegistrationView;
@@ -102,6 +102,7 @@ export type ReportBackfillInput = RegistrationRef & {
 	until: string;
 	reached?: string;
 	failure?: RoomAccess;
+	limit?: HistoryLimit;
 };
 
 export type HideMessageInput = RegistrationRef & {

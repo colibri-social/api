@@ -156,6 +156,7 @@ export class Backfills {
 					from: stored?.from ?? request.since ?? request.requestedAt,
 					until: stored?.until ?? request.requestedAt,
 					...(stored?.reached ? { reached: stored.reached } : {}),
+					...(stored?.limit ? { limit: stored.limit } : {}),
 				})
 				.catch((error) => core.log.debug({ error: String(error) }, "bridge.backfill.reportFailed"));
 		};
@@ -261,9 +262,12 @@ export class Backfills {
 				const capped = await this.cap.since(connector, parent);
 
 				if (capped) {
-					job.since = capped;
-					job.progress.from = capped;
+					job.since = capped.since;
+					job.progress.from = capped.since;
+					job.progress.limit = capped.limit;
 				} else {
+					job.progress.limit = undefined;
+
 					job.progress.from =
 						request.since ??
 						(await core.retrying(() => connector.roomCreatedAt(core.location(parent))));

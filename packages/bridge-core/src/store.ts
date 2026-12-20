@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { canonicalSpaceUri } from "@colibri-social/lexicons";
 import type { BlobRef } from "./client.js";
-import type { RoomAccess } from "./connector.js";
+import type { HistoryLimit, RoomAccess } from "./connector.js";
 
 export type MappingKind = "message" | "reaction" | "thread";
 
@@ -26,6 +26,7 @@ export type BackfillProgress = {
 	imported: number;
 	reached?: string;
 	failure?: RoomAccess;
+	limit?: HistoryLimit;
 };
 
 export type CachedAvatar = { url: string; blob: BlobRef };

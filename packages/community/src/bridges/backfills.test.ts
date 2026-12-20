@@ -379,6 +379,25 @@ describe("history import", () => {
 		]);
 	});
 
+	it("keeps why an import covers a shorter range", async () => {
+		const registration = await requested(SINCE);
+
+		await t.bridges.reportBackfill(BRIDGE, {
+			...keyOf(registration),
+			channel: GENERAL,
+			requestedAt: t.clock.toISOString(),
+			state: "running",
+			imported: 0,
+			from: SINCE,
+			until: t.clock.toISOString(),
+			limit: "messages",
+		});
+
+		expect(await t.bridges.backfills(registration)).toEqual([
+			expect.objectContaining({ state: "running", limit: "messages" }),
+		]);
+	});
+
 	describe("stored progress", () => {
 		const reportFor = (registration: BridgeRegistration) => {
 			return {

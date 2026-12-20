@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ColibriClient, RegistrationView } from "../client.js";
 import type {
 	HistoryConnector,
-	HistoryCountRequest,
+	HistoryHorizonRequest,
 	HistoryMessage,
 	HistoryRequest,
 } from "../connector.js";
@@ -22,12 +22,12 @@ const SECOND = `at:space/${COMMUNITY}/social.colibri.beta.channel.text/3lkchanne
 const REQUESTED = "2026-09-30T00:00:00.000Z";
 const MONTH = "2026-08-31T00:00:00.000Z";
 const WEEK = "2026-09-23T00:00:00.000Z";
-const CAPPED = "2026-09-23T00:00:00.000Z";
+const DAY = "2026-09-29T00:00:00.000Z";
 
 class SizedHistory extends FakeConnector implements HistoryConnector {
 	members = 10;
-	counts = new Map<string, number>();
-	counted: HistoryCountRequest[] = [];
+	horizons = new Map<string, string>();
+	measured: HistoryHorizonRequest[] = [];
 	requests: HistoryRequest[] = [];
 
 	async fetchHistory(request: HistoryRequest): Promise<HistoryMessage[]> {
@@ -48,10 +48,14 @@ class SizedHistory extends FakeConnector implements HistoryConnector {
 		return this.members;
 	}
 
-	async countHistory(request: HistoryCountRequest) {
-		this.counted.push(request);
+	async historyHorizon(request: HistoryHorizonRequest) {
+		this.measured.push(request);
 
-		return this.counts.get(request.remoteRoom) ?? 0;
+		const horizon = this.horizons.get(request.remoteRoom);
+
+		if (!horizon || (request.since && horizon < request.since)) return undefined;
+
+		return horizon;
 	}
 }
 
@@ -108,6 +112,10 @@ const reportedFrom = () => {
 	return new Map(client.reportBackfill.mock.calls.map(([input]) => [input.channel, input.from]));
 };
 
+const reportedLimit = () => {
+	return new Map(client.reportBackfill.mock.calls.map(([input]) => [input.channel, input.limit]));
+};
+
 beforeEach(() => {
 	vi.useFakeTimers({ toFake: ["Date"], now: new Date(REQUESTED) });
 	connector = new SizedHistory();
@@ -124,50 +132,86 @@ describe("history import cap", () => {
 
 		expect(startsOf()).toEqual(
 			new Map([
-				[ROOM, CAPPED],
-				["room-2", CAPPED],
+				[ROOM, WEEK],
+				["room-2", WEEK],
 			]),
 		);
 
-		expect(connector.counted).toEqual([]);
-		expect(reportedFrom().get(CHANNEL)).toBe(CAPPED);
+		expect(reportedFrom().get(CHANNEL)).toBe(WEEK);
+		expect(reportedLimit().get(CHANNEL)).toBe("members");
 	});
 
-	it("cuts every channel when one channel is busy", async () => {
-		connector.counts.set("room-2", 101);
+	it("keeps 30 days when the busiest channel fits that window", async () => {
+		current = links(undefined);
+		connector.horizons.set("room-2", "2026-08-01T00:00:00.000Z");
 
 		await (await run()).stop();
 
 		expect(startsOf()).toEqual(
 			new Map([
-				[ROOM, CAPPED],
-				["room-2", CAPPED],
+				[ROOM, MONTH],
+				["room-2", MONTH],
 			]),
 		);
 
-		expect(connector.counted[0]).toMatchObject({ since: MONTH, until: REQUESTED, limit: 100 });
+		expect(connector.measured[0]).toMatchObject({ until: REQUESTED, limit: 100 });
+		expect(reportedLimit().get(CHANNEL)).toBe("messages");
 	});
 
-	it("caps imports of all history", async () => {
-		current = links(undefined);
-		connector.members = 5000;
+	it("steps down to 7 days when a channel is busy within the month", async () => {
+		connector.horizons.set("room-2", "2026-09-10T00:00:00.000Z");
 
 		await (await run()).stop();
 
-		expect(startsOf().get(ROOM)).toBe(CAPPED);
+		expect(startsOf()).toEqual(
+			new Map([
+				[ROOM, WEEK],
+				["room-2", WEEK],
+			]),
+		);
+
+		expect(connector.measured[0]).toMatchObject({ since: MONTH, until: REQUESTED, limit: 100 });
+	});
+
+	it("keeps the last day when a channel is busy within a single day", async () => {
+		connector.horizons.set(ROOM, "2026-09-29T12:00:00.000Z");
+
+		await (await run()).stop();
+
+		expect(startsOf().get(ROOM)).toBe(DAY);
+		expect(reportedLimit().get(CHANNEL)).toBe("messages");
+	});
+
+	it("reports the busier limit when both apply", async () => {
+		connector.members = 5000;
+		connector.horizons.set(ROOM, "2026-09-25T00:00:00.000Z");
+
+		await (await run()).stop();
+
+		expect(startsOf().get(ROOM)).toBe(DAY);
+		expect(reportedLimit().get(CHANNEL)).toBe("messages");
 	});
 
 	it("keeps the picked range for a small, quiet server", async () => {
-		connector.counts.set(ROOM, 100);
-
 		await (await run()).stop();
 
 		expect(startsOf().get(ROOM)).toBe(MONTH);
 		expect(reportedFrom().get(CHANNEL)).toBe(MONTH);
+		expect(reportedLimit().get(CHANNEL)).toBeUndefined();
 	});
 
-	it("skips the size checks when no import reaches past 7 days", async () => {
+	it("keeps a picked range shorter than the cap", async () => {
 		current = links(WEEK);
+		connector.members = 5000;
+
+		await (await run()).stop();
+
+		expect(startsOf().get(ROOM)).toBe(WEEK);
+		expect(reportedLimit().get(CHANNEL)).toBeUndefined();
+	});
+
+	it("skips the size checks when no import reaches past a day", async () => {
+		current = links(DAY);
 		connector.members = 5000;
 
 		const remoteMemberCount = vi.spyOn(connector, "remoteMemberCount");
@@ -175,7 +219,7 @@ describe("history import cap", () => {
 		await (await run()).stop();
 
 		expect(remoteMemberCount).not.toHaveBeenCalled();
-		expect(startsOf().get(ROOM)).toBe(WEEK);
+		expect(startsOf().get(ROOM)).toBe(DAY);
 	});
 
 	it("keeps a capped range after a restart", async () => {
@@ -186,7 +230,7 @@ describe("history import cap", () => {
 
 		const stored = await store.backfill(key);
 
-		expect(stored).toMatchObject({ from: CAPPED });
+		expect(stored).toMatchObject({ from: WEEK, limit: "members" });
 
 		if (stored) await store.putBackfill(key, { ...stored, state: "running" });
 
@@ -194,7 +238,8 @@ describe("history import cap", () => {
 		connector.requests = [];
 		await (await run()).stop();
 
-		expect(startsOf().get(ROOM)).toBe(CAPPED);
+		expect(startsOf().get(ROOM)).toBe(WEEK);
+		expect(reportedLimit().get(CHANNEL)).toBe("members");
 	});
 
 	it("checks the size again when an import fails before it starts", async () => {
@@ -212,6 +257,6 @@ describe("history import cap", () => {
 
 		await (await run()).stop();
 
-		expect(startsOf().get(ROOM)).toBe(CAPPED);
+		expect(startsOf().get(ROOM)).toBe(WEEK);
 	});
 });

@@ -38,6 +38,7 @@ export class BridgeBackfills {
 			until: input.until,
 			reached: input.reached ?? null,
 			failure: input.failure ?? null,
+			limit: input.limit ?? null,
 			updatedAt: this.core.now().toISOString(),
 		};
 

@@ -1,5 +1,6 @@
 import type {
 	BridgeBackfillState,
+	BridgeHistoryLimit,
 	BridgeRoomAccess,
 	Queryable,
 	Schema,
@@ -133,6 +134,7 @@ export type BackfillReportInput = RegistrationKey & {
 	until: string;
 	reached?: string;
 	failure?: BridgeRoomAccess;
+	limit?: BridgeHistoryLimit;
 };
 
 export type BridgedEditInput = RegistrationKey & {

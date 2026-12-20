@@ -174,6 +174,11 @@ type BackfillStatus = { $type?: "social.colibri.beta.bridge.defs#backfillStatus"
   "failure"?:"noAccess" | "noHistory" | l.UnknownString;
 
   /**
+   * Why the bridge imports a shorter range than the one requested. members: the server has too many members. messages: a linked channel has too many messages in the requested range.
+   */
+  "limit"?:"members" | "messages" | l.UnknownString;
+
+  /**
    * When the bridge last reported.
    */
   "updatedAt":l.DatetimeString };
@@ -181,7 +186,7 @@ type BackfillStatus = { $type?: "social.colibri.beta.bridge.defs#backfillStatus"
 export type { BackfillStatus };
 
 /** Progress of a history import, as the bridge last reported it. */
-const backfillStatus = /*#__PURE__*/ l.typedObject<BackfillStatus>($nsid, "backfillStatus", /*#__PURE__*/ l.object({"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"requestedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"state":/*#__PURE__*/ l.string<{"knownValues":["queued","running","done","failed"]}>(),"imported":/*#__PURE__*/ l.integer({"minimum":0}),"from":/*#__PURE__*/ l.string({"format":"datetime"}),"until":/*#__PURE__*/ l.string({"format":"datetime"}),"reached":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"failure":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["noAccess","noHistory"]}>()),"updatedAt":/*#__PURE__*/ l.string({"format":"datetime"})}));
+const backfillStatus = /*#__PURE__*/ l.typedObject<BackfillStatus>($nsid, "backfillStatus", /*#__PURE__*/ l.object({"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"requestedAt":/*#__PURE__*/ l.string({"format":"datetime"}),"state":/*#__PURE__*/ l.string<{"knownValues":["queued","running","done","failed"]}>(),"imported":/*#__PURE__*/ l.integer({"minimum":0}),"from":/*#__PURE__*/ l.string({"format":"datetime"}),"until":/*#__PURE__*/ l.string({"format":"datetime"}),"reached":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string({"format":"datetime"})),"failure":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["noAccess","noHistory"]}>()),"limit":/*#__PURE__*/ l.optional(/*#__PURE__*/ l.string<{"knownValues":["members","messages"]}>()),"updatedAt":/*#__PURE__*/ l.string({"format":"datetime"})}));
 
 export { backfillStatus };
 

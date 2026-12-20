@@ -2,6 +2,8 @@ import type { ChannelView } from "./client.js";
 
 export type RoomAccess = "noAccess" | "noHistory";
 
+export type HistoryLimit = "members" | "messages";
+
 export type RemoteRoomInfo = {
 	id: string;
 	name: string;
@@ -86,7 +88,7 @@ export type HistoryRequest = RemoteLocation & {
 	after?: string;
 };
 
-export type HistoryCountRequest = RemoteLocation & {
+export type HistoryHorizonRequest = RemoteLocation & {
 	since?: string;
 	until: string;
 	limit: number;
@@ -428,7 +430,7 @@ export interface HistoryConnector extends RelayConnector {
 	roomCreatedAt(room: RemoteLocation): Promise<string>;
 	historyAccess?(room: RemoteLocation): Promise<RoomAccess | undefined>;
 	remoteMemberCount?(remoteSpace: string): Promise<number | undefined>;
-	countHistory?(request: HistoryCountRequest): Promise<number>;
+	historyHorizon?(request: HistoryHorizonRequest): Promise<string | undefined>;
 	accessFailure?(error: unknown): RoomAccess | undefined;
 }
 

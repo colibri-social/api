@@ -3,7 +3,7 @@ import type {
 	DeletingConnector,
 	EditingConnector,
 	HistoryConnector,
-	HistoryCountRequest,
+	HistoryHorizonRequest,
 	HistoryMessage,
 	HistoryRequest,
 	HistoryThread,
@@ -621,7 +621,7 @@ export class DiscordConnector
 		}
 	}
 
-	async countHistory(request: HistoryCountRequest): Promise<number> {
+	async historyHorizon(request: HistoryHorizonRequest): Promise<string | undefined> {
 		const messages = await this.messagesIn(request);
 		const since = request.since ? Date.parse(request.since) : Number.NEGATIVE_INFINITY;
 		let before = SnowflakeUtil.generate({ timestamp: Date.parse(request.until) + 1 }).toString();
@@ -633,14 +633,14 @@ export class DiscordConnector
 			].sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? 1 : -1));
 
 			for (const message of page) {
-				if (message.createdTimestamp < since) return count;
+				if (message.createdTimestamp < since) return undefined;
 				if (this.relayable(message)) count += 1;
-				if (count > request.limit) return count;
+				if (count > request.limit) return new Date(message.createdTimestamp).toISOString();
 			}
 
 			const oldest = page.at(-1);
 
-			if (!oldest || page.length < HISTORY_PAGE_SIZE) return count;
+			if (!oldest || page.length < HISTORY_PAGE_SIZE) return undefined;
 
 			before = oldest.id;
 		}
