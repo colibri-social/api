@@ -245,18 +245,20 @@ export class CommunityLoader {
 			return { actor, community, isOwner: true, isBanned: false, member: null, roles: [] };
 		}
 
-		const [memberRow] = await this.deps.db
-			.select()
-			.from(this.deps.tables.members)
-			.where(
-				and(
-					eq(this.deps.tables.members.community, community),
-					eq(this.deps.tables.members.did, actor),
-				),
-			)
-			.limit(1);
-
-		const banned = await this.isBanned(community, actor);
+		const [[memberRow], banned, baseline] = await Promise.all([
+			this.deps.db
+				.select()
+				.from(this.deps.tables.members)
+				.where(
+					and(
+						eq(this.deps.tables.members.community, community),
+						eq(this.deps.tables.members.did, actor),
+					),
+				)
+				.limit(1),
+			this.isBanned(community, actor),
+			this.baseline(community),
+		]);
 
 		if (!memberRow) {
 			return { actor, community, isOwner: false, isBanned: banned, member: null, roles: [] };
@@ -264,7 +266,6 @@ export class CommunityLoader {
 
 		const held = memberRow.roles;
 		const roles = held.length === 0 ? [] : await this.rolesByKey(community, held);
-		const baseline = await this.baseline(community);
 
 		return {
 			actor,

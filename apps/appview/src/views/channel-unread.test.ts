@@ -1,4 +1,4 @@
-import { channelSpace, SPACE_TYPES } from "@colibri-social/lexicons";
+import { COLLECTIONS, channelSpace, LABEL_VALUES, SPACE_TYPES } from "@colibri-social/lexicons";
 import { nextTid, tidPlus } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import {
 	COMMUNITY,
 	closeChannelFixture,
 	database,
+	LABELER,
 	NOW,
 	openChannelFixture,
 	putLabel,
@@ -226,6 +227,60 @@ describe("ChannelViews.unreadStatus", () => {
 		const after = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
 
 		expect(after[0]).toMatchObject({ hasUnread: false, unreadMentions: 0 });
+	});
+
+	const putHiddenRun = async (count: number) => {
+		const rkeys = Array.from({ length: count }, () => nextTid());
+
+		for (let start = 0; start < rkeys.length; start += 250) {
+			const chunk = rkeys.slice(start, start + 250);
+
+			await database.db.insert(database.tables.messages).values(
+				chunk.map((rkey) => ({
+					space: SPACE,
+					author: AUTHOR_A,
+					rkey,
+					placement: rkey,
+					community: COMMUNITY,
+					text: "hidden",
+					createdAt: NOW,
+					fromLegacyRepo: false,
+					indexedAt: NOW,
+				})),
+			);
+
+			await database.db.insert(database.tables.labels).values(
+				chunk.map((rkey) => ({
+					space: SPACE,
+					src: LABELER,
+					rkey: nextTid(),
+					subjectDid: AUTHOR_A,
+					subjectCollection: COLLECTIONS.message,
+					subjectRkey: rkey,
+					val: LABEL_VALUES.hidden,
+					negated: false,
+					createdAt: NOW,
+				})),
+			);
+		}
+	};
+
+	it("finds an unread message past a run of hidden ones", async () => {
+		await putHiddenRun(150);
+		await putMessage(nextTid());
+
+		const [status] = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
+		expect(status).toMatchObject({ hasUnread: true });
+	});
+
+	it("stops scanning after 1000 hidden messages", async () => {
+		await putHiddenRun(1000);
+		await putMessage(nextTid());
+
+		const [status] = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
+		expect(status).toMatchObject({ hasUnread: false });
 	});
 
 	it("does not count a mention whose message was deleted", async () => {

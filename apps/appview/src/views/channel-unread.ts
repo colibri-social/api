@@ -18,6 +18,7 @@ type UnreadCandidate = {
 };
 
 const UNREAD_SCAN_BATCH = 100;
+const UNREAD_SCAN_BATCHES_MAX = 10;
 const CHANNEL_CHECK_CONCURRENCY = 8;
 
 const cursorKey = (community: string, skey: string): string => {
@@ -61,7 +62,7 @@ export const hasUnreadMessages = async (
 	const gone = await movedOutOf(ctx.database, space, sources);
 	let after = cursor;
 
-	for (;;) {
+	for (let batch = 0; batch < UNREAD_SCAN_BATCHES_MAX; batch += 1) {
 		const rows = await ctx.database.db
 			.select({ author: table.author, rkey: table.rkey, placement: table.placement })
 			.from(table)
@@ -88,6 +89,8 @@ export const hasUnreadMessages = async (
 
 		after = rows.at(-1)?.placement;
 	}
+
+	return false;
 };
 
 export const countUnreadMentions = async (
