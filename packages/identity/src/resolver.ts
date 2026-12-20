@@ -2,10 +2,10 @@ import {
 	getDidKeyFromMultibase,
 	getPds,
 	IdResolver,
-	MemoryCache,
 	parseToAtprotoDocument,
 } from "@atproto/identity";
 import { mapWithConcurrency } from "./concurrency.js";
+import { BackgroundRefreshCache } from "./did-cache.js";
 import { IdentityResolutionError, MissingKemKeyError, MissingPdsError } from "./errors.js";
 
 export type AtprotoIdentity = {
@@ -68,7 +68,7 @@ export class IdentityResolver {
 	constructor(options: IdentityResolverOptions) {
 		this.resolver = new IdResolver({
 			plcUrl: options.plcUrl,
-			didCache: new MemoryCache(options.staleSeconds * 1000, options.maxSeconds * 1000),
+			didCache: new BackgroundRefreshCache(options.staleSeconds * 1000, options.maxSeconds * 1000),
 			...(options.fetch ? { fetch: options.fetch } : {}),
 		});
 
