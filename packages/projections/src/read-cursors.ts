@@ -30,7 +30,13 @@ export const mergeReadCursors = async (
 	const stored = await deps.db
 		.select({ channel: table.channel, cursor: table.cursor })
 		.from(table)
-		.where(and(eq(table.did, did), inArray(table.channel, [...newest.keys()])));
+		.where(
+			and(
+				eq(table.did, did),
+				eq(table.community, community),
+				inArray(table.channel, [...newest.keys()]),
+			),
+		);
 
 	const held = new Map(stored.map((row) => [row.channel, row.cursor]));
 
@@ -48,8 +54,8 @@ export const mergeReadCursors = async (
 		.insert(table)
 		.values(moved.map((entry) => ({ did, community, ...entry })))
 		.onConflictDoUpdate({
-			target: [table.did, table.channel],
-			set: { community, cursor: sql`excluded.cursor` },
+			target: [table.did, table.community, table.channel],
+			set: { cursor: sql`excluded.cursor` },
 			setWhere: sql`${table.cursor} < excluded.cursor`,
 		});
 
