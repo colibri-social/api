@@ -1,5 +1,16 @@
 # @colibri-social/notifications
 
+## 1.13.20
+
+### Patch Changes
+
+- Updated dependencies [a67087c]
+- Updated dependencies [8b7ff3e]
+- Updated dependencies [d9d9092]
+  - @colibri-social/lexicons@2.52.1
+  - @colibri-social/appview-db@0.29.9
+  - @colibri-social/projections@1.19.13
+
 ## 1.13.19
 
 ### Patch Changes

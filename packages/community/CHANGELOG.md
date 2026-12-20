@@ -1,5 +1,18 @@
 # @colibri-social/community
 
+## 2.21.23
+
+### Patch Changes
+
+- 8b7ff3e: Read positions are stored per Space. Two Spaces with channels or threads that share a key, such as a legacy community migrated twice, no longer share one read position, and deleting one of them no longer clears the other's.
+- d9d9092: Improves bridge import tier handling so small Discord servers still get longer history imports. In `@colibri-social/bridge-core`, `historyHorizon` replaces the connector's `countHistory`, and `HistoryCapOptions` takes `tiers` and `memberDays` instead of `days`.
+- Updated dependencies [a67087c]
+- Updated dependencies [8b7ff3e]
+- Updated dependencies [d9d9092]
+  - @colibri-social/lexicons@2.52.1
+  - @colibri-social/appview-db@0.29.9
+  - @colibri-social/projections@1.19.13
+
 ## 2.21.22
 
 ### Patch Changes
