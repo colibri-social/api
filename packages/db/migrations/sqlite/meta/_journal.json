@@ -449,6 +449,13 @@
 			"when": 1797017502745,
 			"tag": "0063_message_placements",
 			"breakpoints": true
+		},
+		{
+			"idx": 64,
+			"version": "6",
+			"when": 1797760310456,
+			"tag": "0064_read_cursor_community_key",
+			"breakpoints": true
 		}
 	]
 }

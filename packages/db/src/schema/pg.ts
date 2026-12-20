@@ -679,7 +679,10 @@ export const readCursors = pgTable(
 		channel: text("channel").notNull(),
 		cursor: text("cursor").notNull(),
 	},
-	(t) => [primaryKey({ columns: [t.did, t.channel] }), index("read_cursors_did_idx").on(t.did)],
+	(t) => [
+		primaryKey({ columns: [t.did, t.community, t.channel] }),
+		index("read_cursors_did_idx").on(t.did),
+	],
 );
 
 export const communityCredentials = pgTable("community_credentials", {

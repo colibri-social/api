@@ -393,6 +393,23 @@ describe("purgeCommunity", () => {
 		});
 	});
 
+	it("keeps another community's read cursor for a channel with the same key", async () => {
+		await seed(COMMUNITY);
+
+		const cursor = { did: MEMBER, channel: "3lkchannel001", cursor: "3lkmessage002" };
+
+		await database.db.insert(database.tables.readCursors).values([
+			{ ...cursor, community: COMMUNITY },
+			{ ...cursor, community: OTHER },
+		]);
+
+		await purgeCommunity(database, COMMUNITY, await communitySpaceUris(database, COMMUNITY));
+
+		expect(await database.db.select().from(database.tables.readCursors)).toEqual([
+			{ ...cursor, community: OTHER },
+		]);
+	});
+
 	it("purges a community whose spaces were already forgotten", async () => {
 		await seed(COMMUNITY);
 		await database.db.delete(database.tables.spaces);

@@ -1,0 +1,2 @@
+ALTER TABLE "read_cursors" DROP CONSTRAINT "read_cursors_did_channel_pk";--> statement-breakpoint
+ALTER TABLE "read_cursors" ADD CONSTRAINT "read_cursors_did_community_channel_pk" PRIMARY KEY("did","community","channel");

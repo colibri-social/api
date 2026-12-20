@@ -26,10 +26,17 @@ import {
 	MENTION_ROLES_PERMISSION,
 } from "@colibri-social/notifications";
 import { movedInto } from "@colibri-social/projections";
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import type { ChannelViews } from "./channel.js";
 import { followedThreads } from "./thread-follows.js";
+import {
+	channelStates,
+	messageCounts,
+	recentParticipants,
+	viewerCursors,
+	viewerMutes,
+} from "./thread-state.js";
 
 export type ThreadView = social.colibri.beta.thread.defs.ThreadView;
 
@@ -39,9 +46,6 @@ export type ThreadViewOptions = {
 	anchorMessages?: boolean;
 	granted?: ReadonlySet<string>;
 };
-
-const PARTICIPANT_LIMIT = 5;
-const PARTICIPANT_SCAN = 200;
 
 export const toThreadState = (row: ThreadRow): ThreadState => {
 	return {
@@ -124,81 +128,6 @@ export class ThreadViews {
 		}
 	}
 
-	private async messageCounts(spaces: string[]): Promise<Map<string, number>> {
-		if (spaces.length === 0) return new Map();
-
-		const table = this.ctx.database.tables.messages;
-
-		const rows = await this.ctx.database.db
-			.select({ space: table.space, total: count() })
-			.from(table)
-			.where(inArray(table.space, spaces))
-			.groupBy(table.space);
-
-		return new Map(rows.map((row) => [row.space, row.total]));
-	}
-
-	private async participants(space: string): Promise<string[]> {
-		const table = this.ctx.database.tables.messages;
-
-		const rows = await this.ctx.database.db
-			.select({ author: table.author })
-			.from(table)
-			.where(eq(table.space, space))
-			.orderBy(desc(table.placement))
-			.limit(PARTICIPANT_SCAN);
-
-		const seen: string[] = [];
-
-		for (const row of rows) {
-			if (seen.includes(row.author)) continue;
-
-			seen.push(row.author);
-
-			if (seen.length === PARTICIPANT_LIMIT) break;
-		}
-
-		return seen;
-	}
-
-	private async mutes(spaces: string[], viewer: string): Promise<Set<string>> {
-		if (spaces.length === 0) return new Set();
-
-		const table = this.ctx.database.tables.mutes;
-
-		const rows = await this.ctx.database.db
-			.select({ subject: table.subject })
-			.from(table)
-			.where(and(eq(table.did, viewer), inArray(table.subject, spaces)));
-
-		return new Set(rows.map((row) => row.subject));
-	}
-
-	private async cursors(skeys: string[], viewer: string): Promise<Map<string, string>> {
-		if (skeys.length === 0) return new Map();
-
-		const table = this.ctx.database.tables.readCursors;
-
-		const rows = await this.ctx.database.db
-			.select({ channel: table.channel, cursor: table.cursor })
-			.from(table)
-			.where(and(eq(table.did, viewer), inArray(table.channel, skeys)));
-
-		return new Map(rows.map((row) => [row.channel, row.cursor]));
-	}
-
-	private async channelStates(spaces: string[]): Promise<Map<string, ChannelState>> {
-		const states = new Map<string, ChannelState>();
-
-		for (const space of new Set(spaces)) {
-			const state = await this.ctx.loader.channel(space);
-
-			if (state) states.set(space, state);
-		}
-
-		return states;
-	}
-
 	async views(
 		rows: ThreadRow[],
 		authz: ActorAuthz,
@@ -207,7 +136,10 @@ export class ThreadViews {
 	): Promise<ThreadView[]> {
 		if (rows.length === 0) return [];
 
-		const channels = await this.channelStates(rows.map((row) => row.channel));
+		const channels = await channelStates(
+			this.ctx,
+			rows.map((row) => row.channel),
+		);
 
 		const readable = rows.filter((row) => {
 			const channel = channels.get(row.channel);
@@ -224,10 +156,12 @@ export class ThreadViews {
 		const sources = await this.channels.labelSources(authz.community);
 
 		const [counts, followed, muted, cursors, lastMessages] = await Promise.all([
-			this.messageCounts(spaces),
+			messageCounts(this.ctx, spaces),
 			followedThreads(this.ctx, viewer, sources, spaces),
-			this.mutes(spaces, viewer),
-			this.cursors(
+			viewerMutes(this.ctx, spaces, viewer),
+			viewerCursors(
+				this.ctx,
+				authz.community,
 				readable.map((row) => row.skey),
 				viewer,
 			),
@@ -243,7 +177,7 @@ export class ThreadViews {
 
 				const [participants, movedIn, hasUnread, unreadMentions, anchorMessage] = await Promise.all(
 					[
-						this.participants(row.space),
+						recentParticipants(this.ctx, row.space),
 						movedInto(this.ctx.database, row.space, sources),
 						this.channels.hasUnreadMessages(row.space, viewer, sources, cursor),
 						this.channels.countUnreadMentions(row.space, viewer, sources, cursor),

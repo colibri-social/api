@@ -673,7 +673,10 @@ export const readCursors = sqliteTable(
 		channel: text("channel").notNull(),
 		cursor: text("cursor").notNull(),
 	},
-	(t) => [primaryKey({ columns: [t.did, t.channel] }), index("read_cursors_did_idx").on(t.did)],
+	(t) => [
+		primaryKey({ columns: [t.did, t.community, t.channel] }),
+		index("read_cursors_did_idx").on(t.did),
+	],
 );
 
 export const communityCredentials = sqliteTable("community_credentials", {
