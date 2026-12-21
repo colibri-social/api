@@ -21,6 +21,8 @@ describe("isSharedKey", () => {
 		expect(isSharedKey("SIGNING_KEY")).toBe(true);
 		expect(isSharedKey("NODE_ID")).toBe(false);
 		expect(isSharedKey("DATABASE_READ_URL")).toBe(false);
+		expect(isSharedKey("DATABASE_MAX_CONNECTIONS")).toBe(true);
+		expect(isSharedKey("DATABASE_WRITE_MAX_CONNECTIONS")).toBe(false);
 		expect(isSharedKey("POLYFILL_S3_ENDPOINT")).toBe(false);
 		expect(isSharedKey("NOT_A_SETTING")).toBe(false);
 	});

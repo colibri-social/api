@@ -110,7 +110,7 @@ export const createContext = async (config: Config) => {
 	const database: Database = openDatabase({
 		url: config.DATABASE_URL,
 		...(config.DATABASE_AUTH_TOKEN ? { authToken: config.DATABASE_AUTH_TOKEN } : {}),
-		maxConnections: config.DATABASE_MAX_CONNECTIONS,
+		maxConnections: config.DATABASE_WRITE_MAX_CONNECTIONS ?? config.DATABASE_MAX_CONNECTIONS,
 		...(config.DATABASE_READ_URL
 			? {
 					readUrl: config.DATABASE_READ_URL,
