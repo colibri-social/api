@@ -296,7 +296,11 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 	}
 
 	let invitedUntil = 0;
-	let localBehind = async (): Promise<boolean> => false;
+
+	let localBehind = async (): Promise<boolean> => {
+		return false;
+	};
+
 	let reportedBehind = false;
 	const deferState: DeferState = { unclaimedSince: null };
 
@@ -329,6 +333,7 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 
 		if (behind !== reportedBehind) {
 			reportedBehind = behind;
+
 			if (behind) log.warn("main.localDatabaseBehind");
 		}
 

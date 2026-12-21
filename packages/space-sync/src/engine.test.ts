@@ -893,7 +893,10 @@ describe("notify registrations", () => {
 		vi.useFakeTimers();
 
 		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
-		let release: () => void = () => undefined;
+
+		let release: () => void = () => {
+			return undefined;
+		};
 
 		const gate = new Promise<void>((resolve) => {
 			release = resolve;
@@ -910,6 +913,7 @@ describe("notify registrations", () => {
 
 		spaceClient.allWriters.mockImplementation(async function* () {
 			await gate;
+			yield* [];
 		});
 
 		const started = engine.start();

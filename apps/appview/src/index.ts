@@ -703,6 +703,7 @@ const main = async (): Promise<void> => {
 				{ deadlineMs: SHUTDOWN_DEADLINE_MS, step: runningStep },
 				"shutdown.deadline-exceeded",
 			);
+
 			process.exit(1);
 		}, SHUTDOWN_DEADLINE_MS);
 
