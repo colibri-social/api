@@ -1,5 +1,14 @@
 # @colibri-social/projections
 
+## 1.19.16
+
+### Patch Changes
+
+- 5dfdb66: Batch notification label and move lookups per Space, cache legacy repo reads for 5 minutes, one query for migration jobs
+- ca87cf6: Checked unread state in one query for a whole page, count moved messages in one query, limit to 8 parallel workers.
+- 2c0f768: Cache moved message lookups per Space, cleared on every node when a label lands, label changes no longer revalidate ws and voice connections
+- 7273ac8: Batch DB queries for channel previews, unread markers, moved messages. Use pre-checl result in unread check
+
 ## 1.19.15
 
 ### Patch Changes
