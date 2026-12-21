@@ -3,6 +3,7 @@ import {
 	type MovedMessage,
 	messageRefKey,
 	movedInto,
+	movedIntoMany,
 	movedOutOf,
 	movedPlacementKey,
 	movedPlacements,
@@ -16,7 +17,7 @@ export type MessageKey = { author: string; rkey: string };
 
 export type Placed = { row: MessageRow; key: string };
 
-type MovedIn = { rows: MessageRow[]; placements: Map<string, string> };
+export type MovedIn = { rows: MessageRow[]; placements: Map<string, string> };
 
 type Database = AppContext["database"];
 
@@ -97,13 +98,12 @@ export const fetchMoved = async (
 	return out;
 };
 
-export const movedIn = async (
-	database: Database,
-	space: string,
-	sources: readonly string[],
-): Promise<MovedIn> => {
-	const moved = await movedInto(database, space, sources);
-	const rows = await fetchMoved(database, moved);
+const arrivedFrom = (moved: readonly MovedMessage[], fetched: readonly MessageRow[]): MovedIn => {
+	const wanted = new Set(
+		moved.map((entry) => movedPlacementKey(entry.source, entry.author, entry.rkey)),
+	);
+
+	const rows = fetched.filter((row) => wanted.has(placementRefKey(row)));
 	const byKey = new Map(rows.map((row) => [placementRefKey(row), row]));
 
 	const placements = movedPlacements(
@@ -115,6 +115,29 @@ export const movedIn = async (
 	);
 
 	return { rows, placements };
+};
+
+export const movedIn = async (
+	database: Database,
+	space: string,
+	sources: readonly string[],
+): Promise<MovedIn> => {
+	const moved = await movedInto(database, space, sources);
+
+	return arrivedFrom(moved, await fetchMoved(database, moved));
+};
+
+export const movedInMany = async (
+	database: Database,
+	spaces: readonly string[],
+	sources: readonly string[],
+): Promise<Map<string, MovedIn>> => {
+	const byDestination = await movedIntoMany(database, spaces, sources);
+	const fetched = await fetchMoved(database, [...byDestination.values()].flat());
+
+	return new Map(
+		spaces.map((space) => [space, arrivedFrom(byDestination.get(space) ?? [], fetched)]),
+	);
 };
 
 export const placementOf = async (

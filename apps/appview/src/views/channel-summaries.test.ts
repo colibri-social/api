@@ -281,6 +281,18 @@ describe("ChannelViews.summaries", () => {
 		expect(await summariesFor(AUTHOR_B)).toEqual([]);
 	});
 
+	it("shows a moved message under the channel it moved to, across several channels", async () => {
+		const rkey = nextTid();
+
+		await putChannel(QUIET, SPACE_TYPES.channelText, "3lkquiettest00");
+		await putMessage(rkey);
+		await putMovedLabel(rkey, QUIET, nextTid());
+
+		const summaries = await summariesFor(AUTHOR_B);
+
+		expect(summaries.map((summary) => [summary.channel, summary.rkey])).toEqual([[QUIET, rkey]]);
+	});
+
 	it("rejects a caller who is not a member", async () => {
 		await expect(
 			handleListSummaries(ctx, views, COMMUNITY, "did:plc:outsideroutsideroutsiderx"),

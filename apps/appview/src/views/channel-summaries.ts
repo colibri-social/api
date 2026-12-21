@@ -14,7 +14,12 @@ import {
 	CHANNEL_SPACE_TYPES,
 	type social,
 } from "@colibri-social/lexicons";
-import { hiddenFrom, messageLabels, messageRefKey, movedOutOf } from "@colibri-social/projections";
+import {
+	hiddenFrom,
+	messageLabels,
+	messageRefKey,
+	movedOutOfMany,
+} from "@colibri-social/projections";
 import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import type { ChannelSummary } from "./channel.js";
@@ -30,7 +35,8 @@ import {
 	byPlacementDesc,
 	groupBySpace,
 	type MessageRow,
-	movedIn,
+	type MovedIn,
+	movedInMany,
 	placementRefKey,
 } from "./channel-moves.js";
 import { type ChannelDeps, readPolicy } from "./channel-policy.js";
@@ -68,18 +74,16 @@ const toSummary = (
 	};
 };
 
+type MovedAround = { gone: Set<string>; arrived: MovedIn };
+
 const latestVisible = async (
 	ctx: AppContext,
 	space: string,
 	viewer: string,
 	authz: ActorAuthz,
+	{ gone, arrived }: MovedAround,
 ): Promise<MessageRow | undefined> => {
 	const { sources, seesHidden } = await readPolicy(ctx, space, viewer, authz);
-
-	const [gone, arrived] = await Promise.all([
-		movedOutOf(ctx.database, space, sources),
-		movedIn(ctx.database, space, sources),
-	]);
 
 	const keyOf = (row: MessageRow): string => {
 		return arrived.placements.get(placementRefKey(row)) ?? row.placement;
@@ -144,9 +148,18 @@ export const latestSummaries = async (
 
 	const communityRow = await ctx.loader.community(community);
 	const emojiPolicy = customEmojiPolicy(communityRow?.customEmoji);
+	const sources = [...new Set([...(communityRow?.labelers ?? []), community])];
+
+	const [goneBySpace, arrivedBySpace] = await Promise.all([
+		movedOutOfMany(ctx.database, spaces, sources),
+		movedInMany(ctx.database, spaces, sources),
+	]);
 
 	const found = await mapWithConcurrency(spaces, SUMMARY_CONCURRENCY, async (space) => {
-		const message = await latestVisible(ctx, space, viewer, authz);
+		const message = await latestVisible(ctx, space, viewer, authz, {
+			gone: goneBySpace.get(space) ?? new Set(),
+			arrived: arrivedBySpace.get(space) ?? { rows: [], placements: new Map() },
+		});
 
 		return message ? ([space, message] as const) : undefined;
 	});

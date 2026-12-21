@@ -149,7 +149,7 @@ const latestPerSubject = (rows: readonly LabelRow[]): Map<string, LabelRow> => {
 
 const movedLabelsIn = async (
 	deps: SuppressionDeps,
-	space: string,
+	spaces: readonly string[],
 	sources: readonly string[],
 ): Promise<LabelRow[]> => {
 	const table = deps.tables.labels;
@@ -159,7 +159,7 @@ const movedLabelsIn = async (
 		.from(table)
 		.where(
 			and(
-				eq(table.space, space),
+				inArray(table.space, [...spaces]),
 				eq(table.val, LABEL_VALUES.moved),
 				eq(table.subjectCollection, COLLECTIONS.message),
 				inArray(table.src, [...sources]),
@@ -168,22 +168,42 @@ const movedLabelsIn = async (
 		.orderBy(asc(table.rkey));
 };
 
+export const movedDestinationsMany = async (
+	deps: SuppressionDeps,
+	spaces: readonly string[],
+	sources: readonly string[],
+): Promise<Map<string, Map<string, string>>> => {
+	const bySpace = new Map<string, Map<string, string>>(
+		spaces.map((space) => [space, new Map<string, string>()]),
+	);
+
+	if (sources.length === 0 || spaces.length === 0) return bySpace;
+
+	for (const row of latestPerSubject(await movedLabelsIn(deps, spaces, sources)).values()) {
+		if (row.negated || !row.destination) continue;
+
+		bySpace.get(row.space)?.set(messageRefKey(row.subjectDid, row.subjectRkey), row.destination);
+	}
+
+	return bySpace;
+};
+
 export const movedDestinations = async (
 	deps: SuppressionDeps,
 	space: string,
 	sources: readonly string[],
 ): Promise<Map<string, string>> => {
-	const destinations = new Map<string, string>();
+	return (await movedDestinationsMany(deps, [space], sources)).get(space) ?? new Map();
+};
 
-	if (sources.length === 0) return destinations;
+export const movedOutOfMany = async (
+	deps: SuppressionDeps,
+	spaces: readonly string[],
+	sources: readonly string[],
+): Promise<Map<string, Set<string>>> => {
+	const destinations = await movedDestinationsMany(deps, spaces, sources);
 
-	for (const row of latestPerSubject(await movedLabelsIn(deps, space, sources)).values()) {
-		if (row.negated || !row.destination) continue;
-
-		destinations.set(messageRefKey(row.subjectDid, row.subjectRkey), row.destination);
-	}
-
-	return destinations;
+	return new Map([...destinations].map(([space, moved]) => [space, new Set(moved.keys())]));
 };
 
 export const movedOutOf = async (

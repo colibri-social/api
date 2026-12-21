@@ -8,7 +8,7 @@ import type { AppContext } from "../context.js";
 import type { UnreadStatus } from "./channel.js";
 import { groupBySpace, movedIn, placementRefKey } from "./channel-moves.js";
 import { labelSources } from "./channel-policy.js";
-import { unreadCandidates, unreadChecks } from "./unread-candidates.js";
+import { type UnreadCandidate, unreadCandidates, unreadChecks } from "./unread-candidates.js";
 
 type ChannelRow = Schema["channels"]["$inferSelect"];
 
@@ -50,8 +50,13 @@ export const hasUnreadMessages = async (
 	did: string,
 	sources: readonly string[],
 	cursor?: string,
+	candidate?: UnreadCandidate,
 ): Promise<boolean> => {
-	if (await hasUnreadMovedIn(ctx, space, did, sources, cursor)) return true;
+	if (candidate?.movedIn !== false && (await hasUnreadMovedIn(ctx, space, did, sources, cursor))) {
+		return true;
+	}
+
+	if (candidate?.messages === false) return false;
 
 	const table = ctx.database.tables.messages;
 	const gone = await movedOutOf(ctx.database, space, sources);
@@ -242,10 +247,11 @@ export const unreadStatus = async (
 	return mapWithConcurrency(listed, CHANNEL_CHECK_CONCURRENCY, async (row) => {
 		const cursor = cursorByChannel.get(cursorKey(row.community, row.skey));
 		const sources = sourcesByCommunity.get(row.community) ?? [row.community];
-		const checks = unreadChecks(candidates.get(row.space));
+		const candidate = candidates.get(row.space);
+		const checks = unreadChecks(candidate);
 
 		const [hasUnread, unreadMentions] = await Promise.all([
-			checks.messages ? hasUnreadMessages(ctx, row.space, did, sources, cursor) : false,
+			checks.messages ? hasUnreadMessages(ctx, row.space, did, sources, cursor, candidate) : false,
 			checks.mentions ? countUnreadMentions(ctx, row.space, did, sources, cursor) : 0,
 		]);
 

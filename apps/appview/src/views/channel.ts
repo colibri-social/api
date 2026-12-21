@@ -23,6 +23,7 @@ import { type ChannelDeps, labelSources, readPolicy } from "./channel-policy.js"
 import { reactionPage } from "./channel-reactions.js";
 import { channelSummaries, latestSummaries } from "./channel-summaries.js";
 import { countUnreadMentions, hasUnreadMessages, unreadStatus } from "./channel-unread.js";
+import type { UnreadCandidate } from "./unread-candidates.js";
 
 export type MessageView = social.colibri.beta.channel.defs.MessageView;
 export type AttachmentView = social.colibri.beta.channel.defs.AttachmentView;
@@ -292,8 +293,9 @@ export class ChannelViews {
 		did: string,
 		sources: readonly string[],
 		cursor?: string,
+		candidate?: UnreadCandidate,
 	): Promise<boolean> {
-		return hasUnreadMessages(this.ctx, space, did, sources, cursor);
+		return hasUnreadMessages(this.ctx, space, did, sources, cursor, candidate);
 	}
 
 	async countUnreadMentions(
