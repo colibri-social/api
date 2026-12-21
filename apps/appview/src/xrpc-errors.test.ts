@@ -127,6 +127,11 @@ describe("respondWithError", () => {
 		expect(response.headers.get("retry-after")).toBe("42");
 		expect(await response.json()).toMatchObject({ error: "RateLimitExceeded" });
 		expect(log.error).not.toHaveBeenCalled();
+
+		expect(log.warn).toHaveBeenCalledWith(
+			{ method: "putRecord", retryAfterSeconds: 42 },
+			"route.upstreamRateLimited",
+		);
 	});
 
 	it("answers an upstream timeout as 504 without reporting it", async () => {

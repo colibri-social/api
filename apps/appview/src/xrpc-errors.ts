@@ -65,11 +65,15 @@ const upstreamFailureContext = (error: unknown) => {
 	};
 };
 
+export const upstreamRateLimited = (retryAfterSeconds: number | null): RetryLaterError => {
+	return new RetryLaterError(UPSTREAM_RATE_LIMITED, "RateLimitExceeded", retryAfterSeconds);
+};
+
 const asRetryLater = (error: unknown): RetryLaterError | null => {
 	if (error instanceof RetryLaterError) return error;
 
 	if (error instanceof XrpcError && error.isRateLimited) {
-		return new RetryLaterError(UPSTREAM_RATE_LIMITED, "RateLimitExceeded", error.retryAfterSeconds);
+		return upstreamRateLimited(error.retryAfterSeconds);
 	}
 
 	return null;
@@ -89,7 +93,12 @@ export const respondWithError = (log: Pick<Logger, "error" | "warn">): ErrorRequ
 			asPayloadTooLarge(error) ??
 			XRPCError.fromError(error);
 
-		if (upstreamTimeout && error instanceof XrpcError) {
+		if (retryLater && error instanceof XrpcError) {
+			log.warn(
+				{ method: error.method, retryAfterSeconds: error.retryAfterSeconds },
+				"route.upstreamRateLimited",
+			);
+		} else if (upstreamTimeout && error instanceof XrpcError) {
 			log.warn({ method: error.method }, "route.upstreamTimeout");
 		} else if (upstreamFailure) {
 			log.warn(upstreamFailureContext(error), "route.upstreamFailure");

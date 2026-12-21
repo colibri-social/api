@@ -1,5 +1,6 @@
 export * from "./emitter.js";
 export * from "./engine.js";
+export * from "./host-backoff.js";
 export * from "./queue.js";
 export * from "./record-cid.js";
 export * from "./repo-sync.js";

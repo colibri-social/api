@@ -13,6 +13,7 @@ import {
 } from "@colibri-social/space";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import { Emitter } from "./emitter.js";
+import { HostBackoff, rateLimitDelayMs } from "./host-backoff.js";
 import { KeyedWorkQueue, type PushOptions } from "./queue.js";
 import { RepoSync, type RepoSyncOutcome } from "./repo-sync.js";
 import type {
@@ -232,6 +233,7 @@ export class SpaceSyncEngine {
 	private readonly activeAt = new Map<string, number>();
 	private readonly sweptAt = new Map<string, number>();
 	private readonly now: () => Date;
+	private readonly hostBackoff: HostBackoff;
 	private sweepTimer: NodeJS.Timeout | null = null;
 	private registrationTimer: NodeJS.Timeout | null = null;
 	private started = false;
@@ -241,6 +243,7 @@ export class SpaceSyncEngine {
 
 	constructor(private readonly options: SyncEngineOptions) {
 		this.now = options.now ?? (() => new Date());
+		this.hostBackoff = new HostBackoff(() => this.now().getTime());
 		this.ownsVerifier = options.verifier === undefined;
 
 		this.verifier =
@@ -783,6 +786,30 @@ export class SpaceSyncEngine {
 		return this.options.hosts.hostFor(author).catch(() => null);
 	}
 
+	private async hostBackoffMs(author: string): Promise<number> {
+		const host = await this.hostOf(author);
+
+		return host === null ? 0 : this.hostBackoff.remainingMs(host);
+	}
+
+	private async backOffHost(
+		key: string,
+		space: string,
+		author: string,
+		delayMs: number,
+	): Promise<void> {
+		const host = await this.hostOf(author);
+		const started = host !== null && this.hostBackoff.hit(host, delayMs);
+
+		this.log(
+			"repo.hostRateLimited",
+			{ space, author, host, retryInMs: delayMs },
+			started ? "warn" : "debug",
+		);
+
+		this.requeueAfter(key, delayMs);
+	}
+
 	private async onParkedHost(author: string): Promise<boolean> {
 		if (this.parkedHosts.size === 0) return false;
 
@@ -1081,6 +1108,15 @@ export class SpaceSyncEngine {
 			return;
 		}
 
+		const backedOffMs = await this.hostBackoffMs(author);
+
+		if (backedOffMs > 0) {
+			this.log("repo.hostRateLimitedSkipped", { space, author, retryInMs: backedOffMs }, "debug");
+			this.requeueAfter(key, backedOffMs);
+
+			return;
+		}
+
 		try {
 			const outcome = await this.repos.sync(space, author);
 			const committedAt = Date.now();
@@ -1119,6 +1155,14 @@ export class SpaceSyncEngine {
 
 			this.settleTarget(key, outcome);
 		} catch (error) {
+			const rateLimitMs = rateLimitDelayMs(error);
+
+			if (rateLimitMs !== null) {
+				await this.backOffHost(key, space, author, rateLimitMs);
+
+				return;
+			}
+
 			this.targets.delete(key);
 			await this.recordFailure(space, author, error);
 
@@ -1194,8 +1238,11 @@ export class SpaceSyncEngine {
 
 	private scheduleChase(key: string, attempt: number): void {
 		const delays = this.chaseDelays();
-		const delay = delays[Math.min(attempt, delays.length) - 1] ?? 0;
 
+		this.requeueAfter(key, delays[Math.min(attempt, delays.length) - 1] ?? 0);
+	}
+
+	private requeueAfter(key: string, delay: number): void {
 		this.cancelChase(key);
 
 		const timer = setTimeout(() => {

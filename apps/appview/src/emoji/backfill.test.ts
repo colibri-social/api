@@ -2,8 +2,10 @@ import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db"
 import { createEmojiRegistry, type EmojiProvider } from "@colibri-social/emoji";
 import type { PdsClient } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "../context.js";
+import { tracked } from "../routes/emoji/shared.js";
+import { RetryLaterError } from "../xrpc-errors.js";
 import { backfillEmoji, ensureEmojiTracked, forgetEmojiRefreshes } from "./backfill.js";
 import { loadCatalog } from "./catalog.js";
 
@@ -143,5 +145,48 @@ describe("ensureEmojiTracked", () => {
 		await expect(ensureEmojiTracked(ctx, OWNER, registry)).rejects.toThrow("plc unavailable");
 
 		expect(resolves).toBe(1);
+	});
+});
+
+describe("ensureEmojiTracked on a rate-limited host", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("warns once and holds back other owners on the same host until the delay passes", async () => {
+		const fetch = vi.fn(async () => {
+			return new Response(JSON.stringify({ error: "RateLimitExceeded", message: "slow down" }), {
+				status: 429,
+				headers: { "content-type": "application/json", "retry-after": "30" },
+			});
+		});
+
+		vi.stubGlobal("fetch", fetch);
+
+		const warn = vi.fn();
+
+		ctx = {
+			database,
+			log: { warn },
+			identity: { resolveDid: async () => ({ pds: "https://pds.test" }) },
+		} as unknown as AppContext;
+
+		await expect(ensureEmojiTracked(ctx, OWNER, registry)).rejects.toMatchObject({ status: 429 });
+
+		const calls = fetch.mock.calls.length;
+
+		await expect(ensureEmojiTracked(ctx, "did:plc:neighbour", registry)).rejects.toBeInstanceOf(
+			RetryLaterError,
+		);
+
+		await expect(tracked(ctx, "did:plc:third", registry)).rejects.toBeInstanceOf(RetryLaterError);
+
+		expect(fetch.mock.calls.length).toBe(calls);
+		expect(warn).toHaveBeenCalledTimes(1);
+
+		expect(warn).toHaveBeenCalledWith(
+			expect.objectContaining({ host: "https://pds.test" }),
+			"emoji.hostRateLimited",
+		);
 	});
 });

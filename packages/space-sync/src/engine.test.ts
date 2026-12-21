@@ -1866,3 +1866,56 @@ describe("hosts that stop answering correctly", () => {
 		expect(pulled).toEqual([ALICE]);
 	});
 });
+
+describe("hosts that rate-limit", () => {
+	const rateLimited = () => {
+		return new XrpcError(
+			429,
+			"RateLimitExceeded",
+			"Rate Limit Exceeded",
+			"com.atproto.space.listRepoOps",
+			5,
+		);
+	};
+
+	it("holds every repo on the host until the delay passes, then pulls them", async () => {
+		vi.useFakeTimers();
+
+		const pulled: string[] = [];
+		const logged: Array<{ event: string; level: string }> = [];
+		let limited = true;
+
+		const { engine } = engineFor(
+			[],
+			async (_space, author) => {
+				pulled.push(author);
+
+				if (limited) throw rateLimited();
+			},
+			{ engine: { log: (event, _detail, level = "warn") => void logged.push({ event, level }) } },
+		);
+
+		const failed = vi.fn();
+
+		engine.on("failed", failed);
+		engine.notifyWrite(SPACE, ALICE);
+		await vi.advanceTimersByTimeAsync(0);
+		engine.notifyWrite(SPACE, BOB);
+		await vi.advanceTimersByTimeAsync(0);
+
+		expect(pulled).toEqual([ALICE]);
+
+		limited = false;
+		await vi.advanceTimersByTimeAsync(5_000);
+
+		expect(pulled.slice(1).sort()).toEqual([ALICE, BOB].sort());
+		expect(failed).not.toHaveBeenCalled();
+		expect(cursors.get(ALICE)?.consecutiveFailures ?? 0).toBe(0);
+
+		expect(
+			logged.filter((entry) => entry.event === "repo.hostRateLimited").map((entry) => entry.level),
+		).toEqual(["warn"]);
+
+		vi.useRealTimers();
+	});
+});

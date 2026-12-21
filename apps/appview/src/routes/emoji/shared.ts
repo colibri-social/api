@@ -9,11 +9,13 @@ import {
 	supportsPacks,
 } from "@colibri-social/emoji";
 import type { social } from "@colibri-social/lexicons";
+import { XrpcError } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import type { AppContext } from "../../context.js";
 import { ensureEmojiTracked } from "../../emoji/backfill.js";
 import { type CatalogView, emojiUri, parseEmojiUri } from "../../emoji/catalog.js";
 import { applyEmojiChange } from "../../emoji/writes.js";
+import { RetryLaterError } from "../../xrpc-errors.js";
 
 const EMOJI_PERMISSION = "community.manage";
 
@@ -232,6 +234,9 @@ export const tracked = async (ctx: AppContext, owner: string, registry: EmojiReg
 	try {
 		await ensureEmojiTracked(ctx, owner, registry);
 	} catch (error) {
+		if (error instanceof RetryLaterError) throw error;
+		if (error instanceof XrpcError && error.isRateLimited) throw error;
+
 		throw new UpstreamFailureError(
 			error instanceof Error ? error.message : "the emoji records could not be read",
 			"UpstreamFailure",

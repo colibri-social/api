@@ -1,8 +1,10 @@
 import { type EmojiRegistry, emojiRegistry } from "@colibri-social/emoji";
 import type { social } from "@colibri-social/lexicons";
 import { PdsClient, XrpcError } from "@colibri-social/space";
+import { HostBackoff, rateLimitDelayMs } from "@colibri-social/space-sync";
 import { eq } from "drizzle-orm";
 import type { AppContext } from "../context.js";
+import { upstreamRateLimited } from "../xrpc-errors.js";
 import { emojiUri, loadEmojis, parseEmojiUri } from "./catalog.js";
 import {
 	applyEmojiChange,
@@ -26,11 +28,13 @@ const backfills = new Map<string, Promise<void>>();
 const refreshRetryAt = new Map<string, number>();
 const trackFailures = new Map<string, { at: number; error: unknown }>();
 const absentUntil = new Map<string, number>();
+const hostBackoff = new HostBackoff(() => Date.now());
 
 export const forgetEmojiRefreshes = () => {
 	backfills.clear();
 	refreshRetryAt.clear();
 	trackFailures.clear();
+	hostBackoff.clear();
 };
 
 export const forgetAbsentEmoji = () => {
@@ -180,10 +184,26 @@ export const ensureEmojiTracked = async (
 
 	if (failed && Date.now() - failed.at < TRACK_RETRY_MS) throw failed.error;
 
+	let host: string | null = null;
+
 	try {
-		await backfillEmoji(ctx, owner, registry);
+		const client = await pdsClientFor(ctx, owner);
+
+		host = client.service;
+
+		const waitMs = hostBackoff.remainingMs(host);
+
+		if (waitMs > 0) throw upstreamRateLimited(Math.ceil(waitMs / 1000));
+
+		await backfillEmoji(ctx, owner, registry, client);
 		trackFailures.delete(owner);
 	} catch (error) {
+		const delayMs = rateLimitDelayMs(error);
+
+		if (host && delayMs !== null && hostBackoff.hit(host, delayMs)) {
+			ctx.log.warn({ owner, host, retryInMs: delayMs }, "emoji.hostRateLimited");
+		}
+
 		trackFailures.set(owner, { at: Date.now(), error });
 
 		throw error;
