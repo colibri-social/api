@@ -3,6 +3,7 @@ import { decideSpaceAccess } from "@colibri-social/community";
 import type { NotificationDeps } from "@colibri-social/notifications";
 import { isChannelSpace, isThreadSpace, spaceContextFor } from "@colibri-social/projections";
 import type { AppContext } from "./context.js";
+import { labelSources } from "./views/channel-policy.js";
 
 export type SpaceStates = { channel: ChannelState | null; thread: ThreadState | null };
 
@@ -48,5 +49,6 @@ export const notificationDeps = (ctx: AppContext): NotificationDeps => {
 		now: () => new Date().toISOString(),
 		mayRead: (space, did) => mayReadSpace(ctx, space, did),
 		usesOtherAppviews: (dids) => ctx.deliveries.elsewhere(dids),
+		labelSources: (community) => labelSources(ctx, community),
 	};
 };

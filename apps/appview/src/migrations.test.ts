@@ -2,7 +2,7 @@ import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db"
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { silentAnnouncer } from "./announce.js";
 import type { AppContext } from "./context.js";
-import { announceMigratedMembers } from "./migrations.js";
+import { announceMigratedMembers, migrationJobs } from "./migrations.js";
 import type { ServerFrame } from "./ws/events.js";
 
 const NOW = "2026-12-01T00:00:00.000Z";
@@ -101,5 +101,27 @@ describe("announceMigratedMembers", () => {
 		expect(warnings.map((entry) => entry.event)).toEqual(["migration.joinAnnounceFailed"]);
 
 		database = await openTestDatabase();
+	});
+});
+
+describe("MigrationJobs.all", () => {
+	it("returns the jobs that exist among the given communities", async () => {
+		await database.db.insert(database.tables.communityMigrations).values({
+			community: COMMUNITY,
+			requestedBy: ADMIN,
+			state: "running",
+			step: "members",
+			startedAt: NOW,
+			updatedAt: NOW,
+		});
+
+		const found = await migrationJobs(ctx).all([COMMUNITY, OTHER]);
+
+		expect([...found.keys()]).toEqual([COMMUNITY]);
+		expect(found.get(COMMUNITY)?.state).toBe("running");
+	});
+
+	it("returns nothing for no communities", async () => {
+		expect((await migrationJobs(ctx).all([])).size).toBe(0);
 	});
 });

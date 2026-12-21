@@ -8,7 +8,7 @@ import {
 } from "@colibri-social/community";
 import { SERVICE_FRAGMENTS, serviceId } from "@colibri-social/identity";
 import { asDatetime, asRecordKey } from "@colibri-social/lexicons";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { communityProgressEvent, memberEvent } from "./announce.js";
 import type { AppContext } from "./context.js";
 import { backfillDefaultRole } from "./heal.js";
@@ -105,15 +105,14 @@ export class MigrationJobs {
 	}
 
 	async all(communities: readonly string[]): Promise<Map<string, MigrationRow>> {
-		const out = new Map<string, MigrationRow>();
+		if (communities.length === 0) return new Map();
 
-		for (const community of communities) {
-			const row = await this.get(community);
+		const rows = await this.ctx.database.db
+			.select()
+			.from(this.table)
+			.where(inArray(this.table.community, [...communities]));
 
-			if (row) out.set(community, row);
-		}
-
-		return out;
+		return new Map(rows.map((row) => [row.community, this.toRow(row)]));
 	}
 
 	isRunning(community: string): boolean {

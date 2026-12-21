@@ -37,15 +37,23 @@ export const honoredLabelers = async (
 	return [...new Set([...(row?.labelers ?? []), community])];
 };
 
-export const messageLabels = async (
-	deps: SuppressionDeps,
-	space: string,
-	sources: readonly string[],
-	subjects: readonly MessageRef[],
-): Promise<Map<string, CurrentLabel[]>> => {
-	const bySubject = new Map<string, CurrentLabel[]>();
+export type SpaceSubjects = {
+	space: string;
+	subjects: readonly MessageRef[];
+};
 
-	if (subjects.length === 0 || sources.length === 0) return bySubject;
+export const messageLabelsMany = async (
+	deps: SuppressionDeps,
+	groups: readonly SpaceSubjects[],
+	sources: readonly string[],
+): Promise<Map<string, Map<string, CurrentLabel[]>>> => {
+	const bySpace = new Map<string, Map<string, CurrentLabel[]>>(
+		groups.map((group) => [group.space, new Map<string, CurrentLabel[]>()]),
+	);
+
+	const subjects = groups.flatMap((group) => group.subjects);
+
+	if (subjects.length === 0 || sources.length === 0) return bySpace;
 
 	const dids = [...new Set(subjects.map((subject) => subject.author))];
 	const rkeys = [...new Set(subjects.map((subject) => subject.rkey))];
@@ -56,7 +64,10 @@ export const messageLabels = async (
 		.from(table)
 		.where(
 			and(
-				eq(table.space, space),
+				inArray(
+					table.space,
+					groups.map((group) => group.space),
+				),
 				eq(table.subjectCollection, COLLECTIONS.message),
 				inArray(table.subjectDid, dids),
 				inArray(table.subjectRkey, rkeys),
@@ -65,19 +76,29 @@ export const messageLabels = async (
 		)
 		.orderBy(asc(table.rkey));
 
-	const wanted = new Set(subjects.map((subject) => messageRefKey(subject.author, subject.rkey)));
-	const latest = new Map<string, { subject: string; row: (typeof rows)[number] }>();
+	const wanted = new Map(
+		groups.map((group) => [
+			group.space,
+			new Set(group.subjects.map((subject) => messageRefKey(subject.author, subject.rkey))),
+		]),
+	);
+
+	const latest = new Map<string, { space: string; subject: string; row: (typeof rows)[number] }>();
 
 	for (const row of rows) {
 		const subject = messageRefKey(row.subjectDid, row.subjectRkey);
 
-		if (!wanted.has(subject)) continue;
+		if (!wanted.get(row.space)?.has(subject)) continue;
 
-		latest.set(`${subject} ${row.src} ${row.val}`, { subject, row });
+		latest.set(`${row.space} ${subject} ${row.src} ${row.val}`, { space: row.space, subject, row });
 	}
 
-	for (const { subject, row } of latest.values()) {
+	for (const { space, subject, row } of latest.values()) {
 		if (row.negated) continue;
+
+		const bySubject = bySpace.get(space);
+
+		if (!bySubject) continue;
 
 		const list = bySubject.get(subject) ?? [];
 
@@ -92,7 +113,16 @@ export const messageLabels = async (
 		bySubject.set(subject, list);
 	}
 
-	return bySubject;
+	return bySpace;
+};
+
+export const messageLabels = async (
+	deps: SuppressionDeps,
+	space: string,
+	sources: readonly string[],
+	subjects: readonly MessageRef[],
+): Promise<Map<string, CurrentLabel[]>> => {
+	return (await messageLabelsMany(deps, [{ space, subjects }], sources)).get(space) ?? new Map();
 };
 
 export const hiddenFrom = (labels: Map<string, CurrentLabel[]>): Set<string> => {

@@ -15,11 +15,36 @@ import {
 import { inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { type MigrationRow, migrationJobs, progressOf } from "../migrations.js";
+import { createTtlCache, type TtlCache } from "../ttl-cache.js";
 
 type LegacyCommunityView = social.colibri.beta.community.defs.LegacyCommunityView;
 type MigratableList = social.colibri.beta.community.listMigratable.$OutputBody;
 
 const LEGACY_READ_CONCURRENCY = 8;
+
+const LEGACY_CACHE = { ttlMs: 5 * 60_000, maxEntries: 5_000 };
+
+type LegacyCaches = {
+	candidates: TtlCache<string[]>;
+	communities: TtlCache<LegacyCommunity | null>;
+};
+
+const legacyCaches = new WeakMap<AppContext, LegacyCaches>();
+
+const cachesFor = (ctx: AppContext): LegacyCaches => {
+	const existing = legacyCaches.get(ctx);
+
+	if (existing) return existing;
+
+	const created = {
+		candidates: createTtlCache<string[]>(LEGACY_CACHE),
+		communities: createTtlCache<LegacyCommunity | null>(LEGACY_CACHE),
+	};
+
+	legacyCaches.set(ctx, created);
+
+	return created;
+};
 
 const legacyDeps = (ctx: AppContext) => {
 	return {
@@ -62,18 +87,21 @@ const legacyView = async (
 	const migrating = migration?.state === "running";
 	const state = blockedReason ? "blocked" : migrating ? "migrating" : "migratable";
 
+	const [handle, ownerHandle] = await Promise.all([
+		legacy.ownerRepo ? undefined : handleOf(ctx, legacy.did),
+		legacy.owner ? handleOf(ctx, legacy.owner) : undefined,
+	]);
+
 	return {
 		did: asDid(legacy.did),
-		handle: legacy.ownerRepo ? undefined : await handleOf(ctx, legacy.did),
+		handle,
 		name: legacy.name,
 		description: legacy.description,
 		picture: asUriOrUndefined(publicBlobUrl(ctx, legacy.did, legacy.picture)),
 		memberCount: legacy.memberCount,
 		channelCount: legacy.channelCount,
 		viewerIsAdmin: legacy.viewerIsAdmin,
-		owner: legacy.owner
-			? { did: asDid(legacy.owner), handle: await handleOf(ctx, legacy.owner) }
-			: undefined,
+		owner: legacy.owner ? { did: asDid(legacy.owner), handle: ownerHandle } : undefined,
 		state,
 		blockedReason,
 		progress: migration && migration.state !== "done" ? progressOf(migration) : undefined,
@@ -96,13 +124,16 @@ export const handleListMigratable = async (
 	includeUnadministered: boolean,
 ): Promise<MigratableList> => {
 	const deps = legacyDeps(ctx);
+	const caches = cachesFor(ctx);
 
-	const candidates = await legacyCandidates(deps, callerDid).catch((cause) => {
-		throw new InvalidRequestError(
-			`could not read ${callerDid}'s repo: ${cause instanceof Error ? cause.message : String(cause)}`,
-			"UpstreamFailure",
-		);
-	});
+	const candidates = await caches.candidates
+		.get(callerDid, () => legacyCandidates(deps, callerDid))
+		.catch((cause) => {
+			throw new InvalidRequestError(
+				`could not read ${callerDid}'s repo: ${cause instanceof Error ? cause.message : String(cause)}`,
+				"UpstreamFailure",
+			);
+		});
 
 	if (candidates.length === 0) return { communities: [] };
 
@@ -124,7 +155,9 @@ export const handleListMigratable = async (
 		if (migration?.state === "done") return null;
 		if (!migration && indexed.has(did)) return null;
 
-		const legacy = await readLegacyCommunity(deps, did, callerDid).catch(() => null);
+		const legacy = await caches.communities
+			.get(`${did} ${callerDid}`, () => readLegacyCommunity(deps, did, callerDid))
+			.catch(() => null);
 
 		if (!legacy) return includeUnadministered ? unreadableView(did) : null;
 		if (legacy.ownerRepo) return null;

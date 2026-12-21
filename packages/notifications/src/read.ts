@@ -16,9 +16,10 @@ import {
 	type CurrentLabel,
 	hiddenFrom,
 	honoredLabelers,
-	messageLabels,
+	messageLabelsMany,
 	messageRefKey,
-	movedDestinations,
+	movedDestinationsMany,
+	type SpaceSubjects,
 } from "@colibri-social/projections";
 import { spaceRecordUri } from "@colibri-social/space";
 import {
@@ -96,6 +97,23 @@ const groupBySpace = (rows: readonly NotificationRow[]): Map<string, SpaceGroup>
 	return groups;
 };
 
+const sourcesFor = (deps: NotificationDeps, community: string): Promise<string[]> => {
+	return deps.labelSources ? deps.labelSources(community) : honoredLabelers(deps, community);
+};
+
+const spacesByCommunity = (groups: Map<string, SpaceGroup>): Map<string, SpaceSubjects[]> => {
+	const byCommunity = new Map<string, SpaceSubjects[]>();
+
+	for (const [space, group] of groups) {
+		const held = byCommunity.get(group.community) ?? [];
+
+		held.push({ space, subjects: group.subjects });
+		byCommunity.set(group.community, held);
+	}
+
+	return byCommunity;
+};
+
 const labelsBySpace = async (
 	deps: NotificationDeps,
 	rows: readonly NotificationRow[],
@@ -103,10 +121,12 @@ const labelsBySpace = async (
 	const bySpace: LabelIndex = new Map();
 
 	await Promise.all(
-		[...groupBySpace(rows)].map(async ([space, group]) => {
-			const sources = await honoredLabelers(deps, group.community);
+		[...spacesByCommunity(groupBySpace(rows))].map(async ([community, groups]) => {
+			const sources = await sourcesFor(deps, community);
 
-			bySpace.set(space, await messageLabels(deps, space, sources, group.subjects));
+			for (const [space, labels] of await messageLabelsMany(deps, groups, sources)) {
+				bySpace.set(space, labels);
+			}
 		}),
 	);
 
@@ -653,18 +673,25 @@ const movedPlaces = async (
 	deps: NotificationDeps,
 	rows: readonly NotificationRow[],
 ): Promise<Map<string, string>> => {
-	const communities = new Map<string, string>();
+	const spacesOf = new Map<string, Set<string>>();
 
-	for (const row of rows) communities.set(row.space, row.community);
+	for (const row of rows) {
+		const held = spacesOf.get(row.community) ?? new Set<string>();
+
+		held.add(row.space);
+		spacesOf.set(row.community, held);
+	}
 
 	const places = new Map<string, string>();
 
 	await Promise.all(
-		[...communities].map(async ([space, community]) => {
-			const destinations = await movedDestinations(deps, space, [community]);
+		[...spacesOf].map(async ([community, spaces]) => {
+			const bySpace = await movedDestinationsMany(deps, [...spaces], [community]);
 
-			for (const [ref, destination] of destinations) {
-				places.set(`${space}${KEY_SEP}${ref}`, destination);
+			for (const [space, destinations] of bySpace) {
+				for (const [ref, destination] of destinations) {
+					places.set(`${space}${KEY_SEP}${ref}`, destination);
+				}
 			}
 		}),
 	);
