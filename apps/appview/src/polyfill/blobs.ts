@@ -61,19 +61,23 @@ export type PolyfillBlobOutput = {
 	headers: Record<string, string>;
 };
 
-export const polyfillBlobIndex = (database: Pick<Database, "primary" | "tables">) => {
-	const { primary, tables } = database;
+export const polyfillBlobIndex = (database: Pick<Database, "db" | "primary" | "tables">) => {
+	const { db, primary, tables } = database;
 	const table = tables.polyfillBlobs;
+
+	const findOn = async (source: Database["db"], author: string, cid: string) => {
+		const [row] = await source
+			.select()
+			.from(table)
+			.where(and(eq(table.author, author), eq(table.cid, cid)))
+			.limit(1);
+
+		return row ?? null;
+	};
 
 	const index: PolyfillBlobIndex = {
 		find: async (author, cid) => {
-			const [row] = await primary
-				.select()
-				.from(table)
-				.where(and(eq(table.author, author), eq(table.cid, cid)))
-				.limit(1);
-
-			return row ?? null;
+			return (await findOn(db, author, cid)) ?? findOn(primary, author, cid);
 		},
 		record: async (row) => {
 			await primary
@@ -248,9 +252,9 @@ export const handleGetPolyfillBlob = async (
 export const polyfillBlobSource = (
 	index: PolyfillBlobIndex,
 	bucket: BlobBucket | null,
-	database: Pick<Database, "primary" | "tables">,
+	database: Pick<Database, "db" | "tables">,
 ): PolyfillBlobSource => {
-	const tables = { db: database.primary, tables: database.tables };
+	const tables = { db: database.db, tables: database.tables };
 
 	return {
 		hosts: async (did, space) => {

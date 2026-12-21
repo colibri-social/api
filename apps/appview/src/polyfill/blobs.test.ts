@@ -143,6 +143,42 @@ describe("polyfill uploadBlob", () => {
 	});
 });
 
+describe("polyfill blob index reads", () => {
+	let other: TestDatabase;
+
+	beforeEach(async () => {
+		other = await openTestDatabase();
+	});
+
+	afterEach(async () => {
+		await other.destroy();
+	});
+
+	it("reads a stored blob from the replica", async () => {
+		const cid = await upload();
+
+		const replicaFirst = polyfillBlobIndex({
+			db: database.db,
+			primary: other.primary,
+			tables: database.tables,
+		});
+
+		expect((await replicaFirst.find(AUTHOR, cid))?.cid).toBe(cid);
+	});
+
+	it("finds a blob on the primary that the replica hasn't replayed yet", async () => {
+		const cid = await upload();
+
+		const lagging = polyfillBlobIndex({
+			db: other.db,
+			primary: database.primary,
+			tables: database.tables,
+		});
+
+		expect((await lagging.find(AUTHOR, cid))?.cid).toBe(cid);
+	});
+});
+
 describe("polyfill getBlob", () => {
 	it("returns the caller's own blob", async () => {
 		const cid = await upload();
