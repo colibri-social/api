@@ -47,6 +47,7 @@ import { EventServer } from "./ws/events.js";
 import { VoiceServer } from "./ws/voice.js";
 
 const SHUTDOWN_DEADLINE_MS = 15_000;
+const SLOW_SHUTDOWN_STEP_MS = 2_000;
 
 const UPDATE_HOLD_MS = 15 * 60_000;
 
@@ -566,11 +567,25 @@ const main = async (): Promise<void> => {
 		skipDrain = resolve;
 	});
 
+	let runningStep: string | null = null;
+
 	const step = async (name: string, run: () => unknown): Promise<void> => {
+		const startedAt = Date.now();
+
+		runningStep = name;
+
 		try {
 			await run();
 		} catch (error) {
 			ctx.log.error({ step: name, err: error }, "shutdown.step-failed");
+		} finally {
+			const tookMs = Date.now() - startedAt;
+
+			if (tookMs >= SLOW_SHUTDOWN_STEP_MS) {
+				ctx.log.warn({ step: name, tookMs }, "shutdown.step-slow");
+			}
+
+			runningStep = null;
 		}
 	};
 
@@ -684,7 +699,10 @@ const main = async (): Promise<void> => {
 		}
 
 		const deadline = setTimeout(() => {
-			ctx.log.error({ deadlineMs: SHUTDOWN_DEADLINE_MS }, "shutdown.deadline-exceeded");
+			ctx.log.error(
+				{ deadlineMs: SHUTDOWN_DEADLINE_MS, step: runningStep },
+				"shutdown.deadline-exceeded",
+			);
 			process.exit(1);
 		}, SHUTDOWN_DEADLINE_MS);
 
