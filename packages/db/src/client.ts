@@ -51,6 +51,7 @@ export type DatabaseOptions = {
 	maxConnections?: number;
 	poolWaitMs?: number;
 	readUrl?: string;
+	readMaxConnections?: number;
 	onPoolError?: (error: Error) => void;
 };
 
@@ -92,6 +93,7 @@ const openPostgres = ({
 	maxConnections,
 	poolWaitMs = POOL_WAIT_MS,
 	readUrl,
+	readMaxConnections,
 	onPoolError = () => {},
 }: DatabaseOptions): Database => {
 	const max = maxConnections ?? 20;
@@ -104,7 +106,9 @@ const openPostgres = ({
 
 	const primary = drizzlePg(pool, { schema: pgTables });
 
-	const readPool = readUrl ? new pg.Pool(poolConfig(readUrl, max, poolWaitMs)) : null;
+	const readPool = readUrl
+		? new pg.Pool(poolConfig(readUrl, readMaxConnections ?? max, poolWaitMs))
+		: null;
 
 	readPool?.on("error", onPoolError);
 

@@ -119,6 +119,7 @@ export const configSchema = z.object({
 	DATABASE_AUTH_TOKEN: optionalString,
 	DATABASE_MAX_CONNECTIONS: z.coerce.number().int().positive().default(20),
 	DATABASE_READ_URL: optionalString,
+	DATABASE_READ_MAX_CONNECTIONS: z.coerce.number().int().positive().default(60),
 	LOCAL_POSTGRES_URL: optionalString,
 	FAILOVER_AFTER_SECONDS: z.coerce.number().int().positive().default(60),
 

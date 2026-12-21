@@ -138,6 +138,25 @@ describe.skipIf(!adminUrl)("a database with a read replica", () => {
 		expect(await database.writeLsn()).toMatch(/^[0-9A-F]+\/[0-9A-F]+$/);
 	});
 
+	it("sizes the replica pool on its own", async () => {
+		const sized = openDatabase({
+			url: urlFor(primaryName),
+			readUrl: urlFor(replicaName),
+			maxConnections: 2,
+			readMaxConnections: 5,
+		});
+
+		try {
+			await Promise.all(Array.from({ length: 5 }, () => sized.pingLocal()));
+
+			const replicaPool = sized.poolStats().find((entry) => entry.pool === "replica");
+
+			expect(replicaPool?.total).toBeGreaterThan(2);
+		} finally {
+			await sized.close();
+		}
+	});
+
 	it("reports client counts for every pool", async () => {
 		await database.ping();
 
