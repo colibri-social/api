@@ -1,4 +1,5 @@
 import { type ActorAuthz, BASELINE_PERMISSIONS } from "@colibri-social/community";
+import { COLLECTIONS, LABEL_VALUES } from "@colibri-social/lexicons";
 import { nextTid } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -210,5 +211,82 @@ describe("ThreadViews read cursors", () => {
 		const read = await threads.view((await threads.row(THREAD))!, authz(), AUTHOR);
 
 		expect(read?.viewer.cursor).toBe(cursor);
+	});
+});
+
+describe("ThreadViews unread state and moved messages", () => {
+	const OTHER = "did:plc:7fkdlwjqmzcuvvpjbztkothr";
+
+	const putThreadMessage = async (rkey: string) => {
+		await database.db.insert(database.tables.messages).values({
+			space: THREAD,
+			author: OTHER,
+			rkey,
+			placement: rkey,
+			community: COMMUNITY,
+			text: "a reply in the thread",
+			createdAt: NOW,
+			indexedAt: NOW,
+		});
+	};
+
+	it("marks a thread unread until the viewer reads past the newest message", async () => {
+		const rkey = nextTid();
+
+		await putThread();
+		await putThreadMessage(rkey);
+
+		await database.db.insert(database.tables.notifications).values({
+			id: nextTid(),
+			recipient: AUTHOR,
+			kind: "mention",
+			community: COMMUNITY,
+			space: THREAD,
+			author: OTHER,
+			messageAuthor: OTHER,
+			messageRkey: rkey,
+			indexedAt: NOW,
+		});
+
+		const unread = await threads.view((await threads.row(THREAD))!, authz(), AUTHOR);
+
+		expect(unread?.viewer).toMatchObject({ hasUnread: true, unreadMentions: 1 });
+
+		await database.db.insert(database.tables.readCursors).values({
+			did: AUTHOR,
+			community: COMMUNITY,
+			channel: THREAD_SKEY,
+			cursor: rkey,
+		});
+
+		const read = await threads.view((await threads.row(THREAD))!, authz(), AUTHOR);
+
+		expect(read?.viewer).toMatchObject({ hasUnread: false, unreadMentions: 0 });
+	});
+
+	it("counts messages moved into each thread of a page", async () => {
+		const rkey = nextTid();
+
+		await putThread();
+		await putMessage(rkey);
+
+		await database.db.insert(database.tables.labels).values({
+			space: SPACE,
+			src: COMMUNITY,
+			rkey: nextTid(),
+			subjectDid: AUTHOR,
+			subjectCollection: COLLECTIONS.message,
+			subjectRkey: rkey,
+			val: LABEL_VALUES.moved,
+			negated: false,
+			destination: THREAD,
+			batch: nextTid(),
+			createdAt: NOW,
+		});
+
+		const [view] = await threads.views([(await threads.row(THREAD))!], authz(), AUTHOR);
+
+		expect(view?.movedInCount).toBe(1);
+		expect(view?.messageCount).toBe(1);
 	});
 });

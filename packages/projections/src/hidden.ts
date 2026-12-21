@@ -194,12 +194,14 @@ export const movedOutOf = async (
 	return new Set((await movedDestinations(deps, space, sources)).keys());
 };
 
-export const movedInto = async (
+export const movedIntoMany = async (
 	deps: SuppressionDeps,
-	destination: string,
+	destinations: readonly string[],
 	sources: readonly string[],
-): Promise<MovedMessage[]> => {
-	if (sources.length === 0) return [];
+): Promise<Map<string, MovedMessage[]>> => {
+	const byDestination = new Map<string, MovedMessage[]>();
+
+	if (sources.length === 0 || destinations.length === 0) return byDestination;
 
 	const table = deps.tables.labels;
 
@@ -208,7 +210,7 @@ export const movedInto = async (
 		.from(table)
 		.where(
 			and(
-				eq(table.destination, destination),
+				inArray(table.destination, [...destinations]),
 				eq(table.val, LABEL_VALUES.moved),
 				eq(table.subjectCollection, COLLECTIONS.message),
 				inArray(table.src, [...sources]),
@@ -217,7 +219,7 @@ export const movedInto = async (
 
 	const spaces = [...new Set(candidates.map((row) => row.space))];
 
-	if (spaces.length === 0) return [];
+	if (spaces.length === 0) return byDestination;
 
 	const rows = await deps.db
 		.select()
@@ -232,12 +234,14 @@ export const movedInto = async (
 		)
 		.orderBy(asc(table.rkey));
 
-	const moved: MovedMessage[] = [];
+	const wanted = new Set(destinations);
 
 	for (const row of latestPerSubject(rows).values()) {
-		if (row.negated || row.destination !== destination || !row.batch) continue;
+		if (row.negated || !row.destination || !wanted.has(row.destination) || !row.batch) continue;
 
-		moved.push({
+		const list = byDestination.get(row.destination) ?? [];
+
+		list.push({
 			source: row.space,
 			author: row.subjectDid,
 			rkey: row.subjectRkey,
@@ -245,9 +249,19 @@ export const movedInto = async (
 			movedAt: row.createdAt,
 			reason: row.reason,
 		});
+
+		byDestination.set(row.destination, list);
 	}
 
-	return moved;
+	return byDestination;
+};
+
+export const movedInto = async (
+	deps: SuppressionDeps,
+	destination: string,
+	sources: readonly string[],
+): Promise<MovedMessage[]> => {
+	return (await movedIntoMany(deps, [destination], sources)).get(destination) ?? [];
 };
 
 export const movedAuthorDestinations = async (

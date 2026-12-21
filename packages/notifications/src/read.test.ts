@@ -281,6 +281,26 @@ describe("hidden messages", () => {
 		);
 	});
 
+	it("hands the page's labels to hydration so they load once", async () => {
+		await insertMessage("3lkmsg1");
+		await insertNotification({ kind: "mention", messageRkey: "3lkmsg1" });
+		await insertLabel("3lkmsg1", "flagged");
+
+		const page = await listNotifications(deps, RECIPIENT);
+		const labelled = [...page.labels.values()].flatMap((bySubject) => [...bySubject.values()]);
+
+		expect(labelled.flat().map((label) => label.val)).toEqual(["flagged"]);
+
+		const [view] = await hydrateNotifications(
+			deps,
+			page.notifications,
+			{ hydrate: async () => new Map() },
+			page.labels,
+		);
+
+		expect(view?.message?.labels?.map((label) => label.val)).toEqual(["flagged"]);
+	});
+
 	it("keeps a notification when only another message by the same author is hidden", async () => {
 		await insertMessage("3lkmsg1");
 		await insertMessage("3lkmsg2");

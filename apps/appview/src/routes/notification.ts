@@ -62,7 +62,7 @@ export const handleListNotifications = async (
 ) => {
 	const deps = notificationDeps(ctx);
 	const page = await listNotifications(deps, callerDid, options);
-	const notifications = await hydrateNotifications(deps, page.notifications, authors);
+	const notifications = await hydrateNotifications(deps, page.notifications, authors, page.labels);
 
 	return { notifications, cursor: page.cursor };
 };

@@ -1,25 +1,20 @@
 import type { Schema } from "@colibri-social/appview-db";
 import { canRead, toChannelState } from "@colibri-social/community";
 import { mapWithConcurrency } from "@colibri-social/identity";
-import { asSpaceRef, asTid, COLLECTIONS, LABEL_VALUES } from "@colibri-social/lexicons";
+import { asSpaceRef, asTid } from "@colibri-social/lexicons";
 import { hiddenFrom, messageLabels, messageRefKey, movedOutOf } from "@colibri-social/projections";
-import { and, asc, eq, exists, gt, inArray, ne, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import type { UnreadStatus } from "./channel.js";
 import { groupBySpace, movedIn, placementRefKey } from "./channel-moves.js";
 import { labelSources } from "./channel-policy.js";
+import { unreadCandidates, unreadChecks } from "./unread-candidates.js";
 
 type ChannelRow = Schema["channels"]["$inferSelect"];
 
-type UnreadCandidate = {
-	messages: boolean;
-	mentions: boolean;
-	movedIn: boolean;
-};
-
 const UNREAD_SCAN_BATCH = 100;
 const UNREAD_SCAN_BATCHES_MAX = 10;
-const CHANNEL_CHECK_CONCURRENCY = 8;
+export const CHANNEL_CHECK_CONCURRENCY = 8;
 
 const cursorKey = (community: string, skey: string): string => {
 	return `${community} ${skey}`;
@@ -197,90 +192,6 @@ const readableChannels = async (
 	});
 };
 
-const flag = (condition: SQL) => {
-	return condition.mapWith((value: unknown) => value === true || Number(value) === 1);
-};
-
-const unreadCandidates = async (
-	ctx: AppContext,
-	did: string,
-	channels: readonly ChannelRow[],
-	sources: readonly string[],
-): Promise<Map<string, UnreadCandidate>> => {
-	const { db, tables } = ctx.database;
-	const { channels: channel, readCursors, messages, notifications, labels } = tables;
-	const cursor = readCursors.cursor;
-
-	const after = (column: SQL) => {
-		return gt(column, sql`coalesce(${cursor}, '')`);
-	};
-
-	const foreignMessage = db
-		.select({ one: sql`1` })
-		.from(messages)
-		.where(
-			and(
-				eq(messages.space, channel.space),
-				ne(messages.author, did),
-				after(sql`${messages.placement}`),
-			),
-		);
-
-	const ping = db
-		.select({ one: sql`1` })
-		.from(notifications)
-		.where(
-			and(
-				eq(notifications.space, channel.space),
-				eq(notifications.recipient, did),
-				inArray(notifications.kind, ["mention", "reply"]),
-				after(sql`coalesce(${notifications.messagePlacement}, ${notifications.messageRkey})`),
-			),
-		);
-
-	const arrival = db
-		.select({ one: sql`1` })
-		.from(labels)
-		.where(
-			and(
-				eq(labels.destination, channel.space),
-				eq(labels.val, LABEL_VALUES.moved),
-				eq(labels.subjectCollection, COLLECTIONS.message),
-				inArray(labels.src, [...sources]),
-			),
-		);
-
-	const rows = await db
-		.select({
-			space: channel.space,
-			messages: flag(exists(foreignMessage)),
-			mentions: flag(exists(ping)),
-			movedIn: flag(exists(arrival)),
-		})
-		.from(channel)
-		.leftJoin(
-			readCursors,
-			and(
-				eq(readCursors.did, did),
-				eq(readCursors.community, channel.community),
-				eq(readCursors.channel, channel.skey),
-			),
-		)
-		.where(
-			inArray(
-				channel.space,
-				channels.map((row) => row.space),
-			),
-		);
-
-	return new Map(
-		rows.map((row) => [
-			row.space,
-			{ messages: row.messages, mentions: row.mentions, movedIn: row.movedIn },
-		]),
-	);
-};
-
 export const unreadStatus = async (
 	ctx: AppContext,
 	did: string,
@@ -331,13 +242,11 @@ export const unreadStatus = async (
 	return mapWithConcurrency(listed, CHANNEL_CHECK_CONCURRENCY, async (row) => {
 		const cursor = cursorByChannel.get(cursorKey(row.community, row.skey));
 		const sources = sourcesByCommunity.get(row.community) ?? [row.community];
-		const candidate = candidates.get(row.space);
-		const checkMessages = candidate ? candidate.messages || candidate.movedIn : true;
-		const checkMentions = candidate ? candidate.mentions : true;
+		const checks = unreadChecks(candidates.get(row.space));
 
 		const [hasUnread, unreadMentions] = await Promise.all([
-			checkMessages ? hasUnreadMessages(ctx, row.space, did, sources, cursor) : false,
-			checkMentions ? countUnreadMentions(ctx, row.space, did, sources, cursor) : 0,
+			checks.messages ? hasUnreadMessages(ctx, row.space, did, sources, cursor) : false,
+			checks.mentions ? countUnreadMentions(ctx, row.space, did, sources, cursor) : 0,
 		]);
 
 		return {

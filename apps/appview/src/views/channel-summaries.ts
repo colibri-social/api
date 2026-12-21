@@ -5,6 +5,7 @@ import {
 	filterCustomEmojiFacets,
 	toChannelState,
 } from "@colibri-social/community";
+import { mapWithConcurrency } from "@colibri-social/identity";
 import {
 	asDatetime,
 	asDid,
@@ -33,6 +34,8 @@ import {
 	placementRefKey,
 } from "./channel-moves.js";
 import { type ChannelDeps, readPolicy } from "./channel-policy.js";
+
+const SUMMARY_CONCURRENCY = 8;
 
 type ProfileView = social.colibri.beta.actor.defs.ProfileView;
 
@@ -142,13 +145,11 @@ export const latestSummaries = async (
 	const communityRow = await ctx.loader.community(community);
 	const emojiPolicy = customEmojiPolicy(communityRow?.customEmoji);
 
-	const found = await Promise.all(
-		spaces.map(async (space) => {
-			const message = await latestVisible(ctx, space, viewer, authz);
+	const found = await mapWithConcurrency(spaces, SUMMARY_CONCURRENCY, async (space) => {
+		const message = await latestVisible(ctx, space, viewer, authz);
 
-			return message ? ([space, message] as const) : undefined;
-		}),
-	);
+		return message ? ([space, message] as const) : undefined;
+	});
 
 	const latest = found.filter((entry) => entry !== undefined);
 

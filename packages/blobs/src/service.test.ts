@@ -212,6 +212,20 @@ describe("BlobService", () => {
 		await expect(service.fetch({ did: DID, cid })).rejects.toBeInstanceOf(BlobNotFoundError);
 	});
 
+	it("surfaces an XRPC 400 InvalidRequest 'Blob not found' upstream as BlobNotFoundError", async () => {
+		const { fetch } = fakeFetch(() =>
+			Response.json({ error: "InvalidRequest", message: "Blob not found" }, { status: 400 }),
+		);
+
+		const service = new BlobService({
+			spaceClient: {} as unknown as SpaceClient,
+			hosts: staticHosts(),
+			fetch,
+		});
+
+		await expect(service.fetch({ did: DID, cid })).rejects.toBeInstanceOf(BlobNotFoundError);
+	});
+
 	it("keeps any other upstream 400 a BlobUpstreamError", async () => {
 		const { fetch } = fakeFetch(() =>
 			Response.json({ error: "InvalidRequest", message: "bad cid" }, { status: 400 }),

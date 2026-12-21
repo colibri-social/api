@@ -624,9 +624,15 @@ const toDiskResult = async (
 const reportsBlobNotFound = async (response: Response): Promise<boolean> => {
 	if (response.status !== 400) return false;
 
-	const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+	const body = (await response.json().catch(() => null)) as {
+		error?: unknown;
+		message?: unknown;
+	} | null;
 
-	return body?.error === "BlobNotFound";
+	return (
+		body?.error === "BlobNotFound" ||
+		(body?.error === "InvalidRequest" && body.message === "Blob not found")
+	);
 };
 
 const toBlobResult = (

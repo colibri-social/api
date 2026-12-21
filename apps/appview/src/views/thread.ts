@@ -12,6 +12,7 @@ import {
 	isPrivateThread,
 	type ThreadState,
 } from "@colibri-social/community";
+import { mapWithConcurrency } from "@colibri-social/identity";
 import {
 	asDatetime,
 	asDid,
@@ -25,10 +26,11 @@ import {
 	extractMentionedRoles,
 	MENTION_ROLES_PERMISSION,
 } from "@colibri-social/notifications";
-import { movedInto } from "@colibri-social/projections";
+import { movedInto, movedIntoMany } from "@colibri-social/projections";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import type { ChannelViews } from "./channel.js";
+import { CHANNEL_CHECK_CONCURRENCY } from "./channel-unread.js";
 import { followedThreads } from "./thread-follows.js";
 import {
 	channelStates,
@@ -37,6 +39,7 @@ import {
 	viewerCursors,
 	viewerMutes,
 } from "./thread-state.js";
+import { threadUnreadCandidates, unreadChecks } from "./unread-candidates.js";
 
 export type ThreadView = social.colibri.beta.thread.defs.ThreadView;
 
@@ -155,79 +158,81 @@ export class ThreadViews {
 		const spaces = readable.map((row) => row.space);
 		const sources = await this.channels.labelSources(authz.community);
 
-		const [counts, followed, muted, cursors, lastMessages] = await Promise.all([
-			messageCounts(this.ctx, spaces),
-			followedThreads(this.ctx, viewer, sources, spaces),
-			viewerMutes(this.ctx, spaces, viewer),
-			viewerCursors(
-				this.ctx,
-				authz.community,
-				readable.map((row) => row.skey),
-				viewer,
-			),
-			this.channels.latestSummaries(spaces, authz.community, viewer, authz),
-		]);
+		const [counts, followed, muted, cursors, lastMessages, candidates, movedInBySpace] =
+			await Promise.all([
+				messageCounts(this.ctx, spaces),
+				followedThreads(this.ctx, viewer, sources, spaces),
+				viewerMutes(this.ctx, spaces, viewer),
+				viewerCursors(
+					this.ctx,
+					authz.community,
+					readable.map((row) => row.skey),
+					viewer,
+				),
+				this.channels.latestSummaries(spaces, authz.community, viewer, authz),
+				threadUnreadCandidates(this.ctx, viewer, readable, sources),
+				movedIntoMany(this.ctx.database, spaces, sources),
+			]);
 
-		return Promise.all(
-			readable.map(async (row) => {
-				const channel = channels.get(row.channel) as ChannelState;
-				const state = toThreadState(row);
-				const cursor = cursors.get(row.skey);
-				const anchor = anchorOf(row);
+		return mapWithConcurrency(readable, CHANNEL_CHECK_CONCURRENCY, async (row) => {
+			const channel = channels.get(row.channel) as ChannelState;
+			const state = toThreadState(row);
+			const cursor = cursors.get(row.skey);
+			const anchor = anchorOf(row);
+			const movedIn = movedInBySpace.get(row.space) ?? [];
+			const checks = unreadChecks(candidates.get(row.space));
 
-				const [participants, movedIn, hasUnread, unreadMentions, anchorMessage] = await Promise.all(
-					[
-						recentParticipants(this.ctx, row.space),
-						movedInto(this.ctx.database, row.space, sources),
-						this.channels.hasUnreadMessages(row.space, viewer, sources, cursor),
-						this.channels.countUnreadMentions(row.space, viewer, sources, cursor),
-						options.anchorMessages && anchor ? this.anchorMessage(anchor, viewer) : undefined,
-					],
-				);
+			const [participants, hasUnread, unreadMentions, anchorMessage] = await Promise.all([
+				recentParticipants(this.ctx, row.space),
+				checks.messages
+					? this.channels.hasUnreadMessages(row.space, viewer, sources, cursor)
+					: false,
+				checks.mentions ? this.channels.countUnreadMentions(row.space, viewer, sources, cursor) : 0,
+				options.anchorMessages && anchor ? this.anchorMessage(anchor, viewer) : undefined,
+			]);
 
-				return {
-					space: asSpaceRef(row.space),
-					channel: asSpaceRef(row.channel),
-					community: asDid(row.community),
-					name: row.name,
-					anchor: anchor
-						? {
-								space: asSpaceRef(anchor.space),
-								did: asDid(anchor.did),
-								rkey: asRecordKey(anchor.rkey),
-								cid: anchor.cid ?? undefined,
-							}
-						: undefined,
-					anchorMessage: anchorMessage ?? undefined,
-					createdBy: asDid(row.createdBy),
-					createdAt: asDatetime(row.createdAt),
-					lastActivityAt: asDatetime(row.lastActivityAt),
-					messageCount: (counts.get(row.space) ?? 0) + movedIn.length,
-					movedInCount: movedIn.length,
-					lastMessage: lastMessages.get(row.space),
-					participants: participants.map(asDid),
-					private: isPrivateThread(state),
-					visibleToRoles: row.visibleToRoles.map(asRecordKey),
-					visibleToMembers: row.visibleToMembers.map(asDid),
-					closedAt: row.closedAt ? asDatetime(row.closedAt) : undefined,
-					locked: row.locked || undefined,
-					viewer: {
-						canRead: true,
-						canPost: canPostInThread(authz, channel, state),
-						canManage: canManageThread(authz, channel),
-						canEdit: canRenameThread(authz, channel, state),
-						canClose: canCloseThread(authz, channel, state),
-						canDelete: canDeleteThread(authz, channel, state),
-						canLock: canLockThread(authz, channel),
-						following: followed.has(row.space),
-						muted: muted.has(row.space),
-						hasUnread,
-						unreadMentions,
-						cursor: cursor ? asTid(cursor) : undefined,
-					},
-				} as ThreadView;
-			}),
-		);
+			return {
+				space: asSpaceRef(row.space),
+				channel: asSpaceRef(row.channel),
+				community: asDid(row.community),
+				name: row.name,
+				anchor: anchor
+					? {
+							space: asSpaceRef(anchor.space),
+							did: asDid(anchor.did),
+							rkey: asRecordKey(anchor.rkey),
+							cid: anchor.cid ?? undefined,
+						}
+					: undefined,
+				anchorMessage: anchorMessage ?? undefined,
+				createdBy: asDid(row.createdBy),
+				createdAt: asDatetime(row.createdAt),
+				lastActivityAt: asDatetime(row.lastActivityAt),
+				messageCount: (counts.get(row.space) ?? 0) + movedIn.length,
+				movedInCount: movedIn.length,
+				lastMessage: lastMessages.get(row.space),
+				participants: participants.map(asDid),
+				private: isPrivateThread(state),
+				visibleToRoles: row.visibleToRoles.map(asRecordKey),
+				visibleToMembers: row.visibleToMembers.map(asDid),
+				closedAt: row.closedAt ? asDatetime(row.closedAt) : undefined,
+				locked: row.locked || undefined,
+				viewer: {
+					canRead: true,
+					canPost: canPostInThread(authz, channel, state),
+					canManage: canManageThread(authz, channel),
+					canEdit: canRenameThread(authz, channel, state),
+					canClose: canCloseThread(authz, channel, state),
+					canDelete: canDeleteThread(authz, channel, state),
+					canLock: canLockThread(authz, channel),
+					following: followed.has(row.space),
+					muted: muted.has(row.space),
+					hasUnread,
+					unreadMentions,
+					cursor: cursor ? asTid(cursor) : undefined,
+				},
+			} as ThreadView;
+		});
 	}
 
 	async members(row: ThreadRow): Promise<string[]> {

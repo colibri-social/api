@@ -208,6 +208,7 @@ export type ListNotificationsOptions = { limit?: number; cursor?: string };
 
 export type ListNotificationsResult = {
 	notifications: NotificationRow[];
+	labels: LabelIndex;
 	cursor?: string;
 };
 
@@ -260,8 +261,11 @@ export const listNotifications = async (
 	const page = hasMore ? rows.slice(0, limit) : rows;
 	const last = page.at(-1);
 
+	const suppressed = await suppress(deps, page);
+
 	return {
-		notifications: await dropWithheld(deps, page),
+		notifications: suppressed.rows,
+		labels: suppressed.labels,
 		cursor: hasMore && last ? last.id : undefined,
 	};
 };
