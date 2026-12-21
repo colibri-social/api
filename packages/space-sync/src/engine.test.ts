@@ -1026,6 +1026,38 @@ describe("spaces the appview cannot mint a credential for", () => {
 		vi.useRealTimers();
 	});
 
+	it("parks the space when a repo sync finds no token, then skips its repos", async () => {
+		const logged: Array<{ event: string; level: string }> = [];
+		let syncs = 0;
+
+		const { engine } = engineFor(
+			[],
+			async () => {
+				syncs += 1;
+
+				throw noToken();
+			},
+			{
+				engine: {
+					canRenew: async () => false,
+					log: (event, _detail, level = "warn") => void logged.push({ event, level }),
+				},
+			},
+		);
+
+		engine.on("failed", () => undefined);
+
+		engine.notifyWrite(SPACE, ALICE);
+		await engine.drain();
+		engine.notifyWrite(SPACE, ALICE);
+		await engine.drain();
+
+		expect(syncs).toBe(1);
+		expect(logged).toContainEqual({ event: "space.dormant", level: "debug" });
+		expect(logged).toContainEqual({ event: "repo.dormantSkipped", level: "debug" });
+		expect(logged.filter((entry) => entry.level === "warn")).toEqual([]);
+	});
+
 	it("leaves a parked space out of the sweep", async () => {
 		const { engine, spaceClient, credentials } = engineFor(
 			[{ did: ALICE, rev: "3b" }],
@@ -1808,6 +1840,15 @@ describe("hosts that stop answering correctly", () => {
 				401,
 				"AuthenticationRequired",
 				"authentication required",
+				"com.atproto.space.getRepo",
+			),
+		],
+		[
+			"a host that answers 404 without an XRPC error",
+			new XrpcError(
+				404,
+				"UpstreamFailure",
+				"The deployment could not be found on Vercel.",
 				"com.atproto.space.getRepo",
 			),
 		],

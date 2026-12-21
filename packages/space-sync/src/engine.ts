@@ -75,6 +75,10 @@ export const hostIncompatibility = (error: unknown): string | null => {
 			return "credentialRejected";
 		}
 
+		if (error.status === 404 && error.code === "UpstreamFailure") {
+			return "hostGone";
+		}
+
 		return null;
 	}
 
@@ -1121,6 +1125,13 @@ export class SpaceSyncEngine {
 			return;
 		}
 
+		if (this.registrations.get(space)?.dormant) {
+			this.targets.delete(key);
+			this.log("repo.dormantSkipped", { space, author }, "debug");
+
+			return;
+		}
+
 		const backedOffMs = await this.hostBackoffMs(author);
 
 		if (backedOffMs > 0) {
@@ -1177,6 +1188,9 @@ export class SpaceSyncEngine {
 			}
 
 			this.targets.delete(key);
+
+			if (await this.park(space, error)) return;
+
 			await this.recordFailure(space, author, error);
 
 			throw error;
