@@ -24,7 +24,7 @@ const CONNECT_FAILURES = new Set([
 	"UND_ERR_CONNECT_TIMEOUT",
 ]);
 
-const unreachable = (error: unknown): boolean => {
+export const unreachable = (error: unknown): boolean => {
 	if (!(error instanceof TypeError)) return false;
 
 	const cause = error.cause as { code?: unknown } | undefined;

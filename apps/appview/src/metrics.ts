@@ -56,7 +56,8 @@ export type CounterName =
 	| "busReconnects"
 	| "busReplayWaits"
 	| "eventFrames"
-	| "recordsRateLimited";
+	| "recordsRateLimited"
+	| "blobSources";
 
 export type HistogramName = "xrpcDuration" | "syncLag" | "voiceJoinDuration" | "busDeliveryLag";
 
@@ -224,6 +225,11 @@ const COUNTERS: Record<CounterName, { name: string; description: string }> = {
 	recordsRateLimited: {
 		name: "colibri_records_rate_limited",
 		description: "Messages and reactions refused for going over a rate limit",
+	},
+	blobSources: {
+		name: "colibri_blob_sources",
+		description:
+			"Blob requests by where the bytes came from (memory, disk, shared or upstream) and variant",
 	},
 	eventFrames: {
 		name: "colibri_events_frames_sent",

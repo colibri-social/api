@@ -58,6 +58,8 @@ export type PolyfillBlobSource = {
 	hosts?: (did: string, space: SpaceRefString) => Promise<boolean>;
 };
 
+export type BlobSource = "memory" | "disk" | "shared" | "upstream";
+
 export type BlobServiceOptions = {
 	spaceClient: SpaceClient;
 	polyfill?: PolyfillBlobSource;
@@ -68,6 +70,7 @@ export type BlobServiceOptions = {
 	renderConcurrency?: number;
 	fetch?: typeof globalThis.fetch;
 	maxBlobBytes?: number;
+	onSource?: (source: BlobSource, variant: Variant) => void;
 };
 
 type OriginalKey = { did: string; cid: string; space: SpaceRefString | undefined };
@@ -265,6 +268,7 @@ export class BlobService {
 	private readonly disk: DiskVariantCache | undefined;
 	private readonly originals: DiskOriginalCache | undefined;
 	private readonly renderConcurrency: number;
+	private readonly onSource: (source: BlobSource, variant: Variant) => void;
 	private renders = 0;
 
 	constructor(options: BlobServiceOptions) {
@@ -280,6 +284,7 @@ export class BlobService {
 		this.cache = options.cache ?? new BlobCache();
 		this.fetchImpl = options.fetch ?? globalThis.fetch;
 		this.maxBlobBytes = options.maxBlobBytes ?? DEFAULT_MAX_BLOB_BYTES;
+		this.onSource = options.onSource ?? (() => undefined);
 	}
 
 	async fetch(params: BlobFetchParams): Promise<BlobResult> {
@@ -287,19 +292,24 @@ export class BlobService {
 		const key: OriginalKey = { did: params.did, cid: params.cid, space: params.space };
 		const cached = this.cache.get({ ...key, variant });
 
-		if (cached) return toBlobResult(cached, params.range);
+		if (cached) {
+			this.onSource("memory", variant);
+
+			return toBlobResult(cached, params.range);
+		}
 
 		if (variant !== "full" && this.disk) {
 			const stored = await this.disk.get({ ...key, variant }).catch(() => undefined);
 
 			if (stored) {
+				this.onSource("disk", variant);
 				this.cache.set({ ...key, variant }, stored);
 
 				return toBlobResult(stored, params.range);
 			}
 		}
 
-		const original = await this.original(key, variant !== "full", params.range ?? null);
+		const original = await this.original(key, variant, params.range ?? null);
 
 		if (original.kind === "stream") return toStreamResult(original, params.range ?? null);
 		if (original.kind === "disk") return toDiskResult(original.original, params.range ?? null);
@@ -366,16 +376,25 @@ export class BlobService {
 
 	private async original(
 		key: OriginalKey,
-		needsBytes: boolean,
+		variant: Variant,
 		range: string | null,
 	): Promise<Original> {
+		const needsBytes = variant !== "full";
 		const cachedOriginal = this.cache.get({ ...key, variant: "full" });
 
-		if (cachedOriginal) return { kind: "bytes", entry: cachedOriginal };
+		if (cachedOriginal) {
+			this.onSource("memory", variant);
+
+			return { kind: "bytes", entry: cachedOriginal };
+		}
 
 		const stored = needsBytes ? null : await this.storedOriginal(key);
 
-		if (stored) return { kind: "disk", original: stored };
+		if (stored) {
+			this.onSource("disk", variant);
+
+			return { kind: "disk", original: stored };
+		}
 
 		const id = blobCacheKey(key);
 		const pending = this.inflight.get(id);
@@ -383,14 +402,26 @@ export class BlobService {
 		if (pending) {
 			const shared = await pending;
 
-			if (shared) return { kind: "bytes", entry: shared };
+			if (shared) {
+				this.onSource("shared", variant);
+
+				return { kind: "bytes", entry: shared };
+			}
 
 			const filled = needsBytes ? null : await this.storedOriginal(key);
 
-			if (filled) return { kind: "disk", original: filled };
+			if (filled) {
+				this.onSource("shared", variant);
+
+				return { kind: "disk", original: filled };
+			}
+
+			this.onSource("upstream", variant);
 
 			return this.load(key, needsBytes, range);
 		}
+
+		this.onSource("upstream", variant);
 
 		const shared = shareable();
 

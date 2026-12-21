@@ -197,6 +197,7 @@ export const configSchema = z.object({
 		.url()
 		.optional()
 		.or(z.literal("").transform(() => undefined)),
+	PDS_ORIGIN_HOST: optionalString,
 	HOST_OAUTH_PRIVATE_KEY: optionalString,
 	HOST_OAUTH_KEY_ID: z.string().trim().min(1).default("host-oauth-1"),
 	HOST_OAUTH_RETURN_URL: z

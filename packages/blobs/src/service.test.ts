@@ -472,6 +472,62 @@ describe("BlobService", () => {
 		});
 	});
 
+	it("reports where each request's bytes came from", async () => {
+		const { fetch } = fakeFetch(() => new Response(bytes));
+		const sources: string[] = [];
+
+		const service = new BlobService({
+			spaceClient: {} as unknown as SpaceClient,
+			hosts: staticHosts(),
+			fetch,
+			onSource: (source, variant) => sources.push(`${source} ${variant}`),
+		});
+
+		await service.fetch({ did: DID, cid });
+		await service.fetch({ did: DID, cid });
+		await service.fetch({ did: DID, cid, variant: "thumbnail" });
+		await service.fetch({ did: DID, cid, variant: "thumbnail" });
+
+		expect(sources).toEqual([
+			"upstream full",
+			"memory full",
+			"memory thumbnail",
+			"memory thumbnail",
+		]);
+	});
+
+	it("reports requests that joined another request's fetch as shared", async () => {
+		let release: () => void = () => {
+			return undefined;
+		};
+
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+
+		const { client } = fakeSpaceClient(async () => {
+			await gate;
+
+			return new Response(bytes);
+		});
+
+		const sources: string[] = [];
+
+		const service = new BlobService({
+			spaceClient: client,
+			hosts: staticHosts(),
+			onSource: (source) => sources.push(source),
+		});
+
+		const first = service.fetch({ did: DID, cid, space: SPACE });
+		const second = service.fetch({ did: DID, cid, space: SPACE });
+
+		release();
+		await Promise.all([first, second]);
+
+		expect(sources).toEqual(["upstream", "shared"]);
+	});
+
 	it("coalesces concurrent fetches of one blob into one upstream request", async () => {
 		let release: () => void = () => {
 			return undefined;

@@ -70,6 +70,7 @@
 		"pino": "catalog:",
 		"socket.io-client": "catalog:",
 		"tldts": "7.5.5",
+		"undici": "catalog:",
 		"ws": "catalog:",
 		"youtubei.js": "^18.0.0",
 		"zod": "catalog:"

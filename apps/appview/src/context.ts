@@ -72,6 +72,8 @@ import type { LoadWatch } from "./load-watch.js";
 import { localRouteFetch } from "./local-route.js";
 import { migrateUnderLock, waitForMigrations } from "./locks.js";
 import { createLogger, type Logger } from "./logger.js";
+import { count } from "./metrics.js";
+import { keepAliveFetch, originRouteFetch } from "./outbound-fetch.js";
 import { polyfillBlobIndex, polyfillBlobSource, polyfillBucket } from "./polyfill/blobs.js";
 import { RateLimitReporter } from "./rate-limit-report.js";
 import {
@@ -160,7 +162,13 @@ export const createContext = async (config: Config) => {
 				localUrl: config.PDS_LOCAL_URL,
 				onFallback: (error) => log.warn({ err: error }, "pds.localUnreachable"),
 			})
-		: undefined;
+		: config.PDS_ORIGIN_HOST
+			? originRouteFetch({
+					publicUrl: config.PDS_URL,
+					originHost: config.PDS_ORIGIN_HOST,
+					onFallback: (error) => log.warn({ err: error }, "pds.originUnreachable"),
+				})
+			: undefined;
 
 	const pdsFetchOption = pdsFetch ? { fetch: pdsFetch } : {};
 
@@ -407,6 +415,8 @@ export const createContext = async (config: Config) => {
 			hostFor: async (did) => (await identity.resolveDid(did)).pds ?? config.PDS_URL,
 		},
 		cache: new BlobCache({ maxBytes: config.BLOB_CACHE_MAX_BYTES }),
+		fetch: keepAliveFetch(),
+		onSource: (source, variant) => count("blobSources", { source, variant }),
 		...(config.BLOB_DISK_CACHE_MAX_BYTES > 0
 			? {
 					disk: new DiskVariantCache({
