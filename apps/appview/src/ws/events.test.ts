@@ -19,7 +19,6 @@ import type { AppContext } from "../context.js";
 import { EventServer } from "./events.js";
 
 const EVENTS_PATH = "/xrpc/social.colibri.beta.sync.subscribeEvents";
-const FALLBACK_MS = 200;
 
 const COMMUNITY = "did:plc:2hnjxkqm6bpuvvpjbztkxxxx";
 const ALICE = "did:plc:alicealicealicealicealic";
@@ -266,7 +265,6 @@ describe("EventServer", () => {
 
 		events = new EventServer(ctx, {
 			isMain: () => holdsMain,
-			forwardedHintFallbackMs: FALLBACK_MS,
 		});
 
 		ctx.announce = {
@@ -1069,46 +1067,9 @@ describe("EventServer", () => {
 			),
 		);
 
-		expect(notifyWrite).not.toHaveBeenCalled();
-
-		alice.close();
-	});
-
-	it("syncs a forwarded hint itself once the fallback delay passes", async () => {
-		holdsMain = false;
-
-		const alice = connect("alice-token");
-
-		await waitForOpen(alice);
-		await subscribed(alice, CHANNEL);
-
-		const rev = nextTid();
-
-		send(alice, {
-			$type: "social.colibri.beta.sync.defs#wroteTo",
-			space: CHANNEL,
-			rev,
-		});
-
-		send(alice, {
-			$type: "social.colibri.beta.sync.defs#wroteTo",
-			space: CHANNEL,
-			rev: nextTid(),
-		});
-
-		await vi.waitFor(() => expect(syncHint).toHaveBeenCalledTimes(2));
+		await new Promise((resolve) => setTimeout(resolve, 50));
 
 		expect(notifyWrite).not.toHaveBeenCalled();
-
-		await vi.waitFor(() =>
-			expect(notifyWrite).toHaveBeenCalledWith(
-				CHANNEL,
-				ALICE,
-				expect.objectContaining({ trigger: "clientHint", rev }),
-			),
-		);
-
-		expect(notifyWrite).toHaveBeenCalledTimes(1);
 
 		alice.close();
 	});
