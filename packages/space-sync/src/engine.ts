@@ -229,6 +229,7 @@ export class SpaceSyncEngine {
 	private readonly spaceRevs = new Map<string, string>();
 	private readonly catchingUp = new Set<string>();
 	private readonly registrations = new Map<string, RegistrationState>();
+	private readonly registering = new Map<string, Promise<void>>();
 	private readonly parkedHosts = new Set<string>();
 	private readonly activeAt = new Map<string, number>();
 	private readonly sweptAt = new Map<string, number>();
@@ -302,7 +303,6 @@ export class SpaceSyncEngine {
 		this.requeuePending();
 		await this.loadParkedHosts();
 		await this.loadRegistrations();
-		await this.sweep();
 
 		if (this.paused) return;
 
@@ -317,6 +317,7 @@ export class SpaceSyncEngine {
 		);
 
 		this.registrationTimer.unref?.();
+		await this.sweep();
 	}
 
 	pendingWrites(): PendingWrite[] {
@@ -979,7 +980,19 @@ export class SpaceSyncEngine {
 		});
 	}
 
-	private async register(space: string, state: RegistrationState): Promise<void> {
+	private register(space: string, state: RegistrationState): Promise<void> {
+		const pending = this.registering.get(space);
+
+		if (pending) return pending;
+
+		const work = this.reauthorize(space, state).finally(() => this.registering.delete(space));
+
+		this.registering.set(space, work);
+
+		return work;
+	}
+
+	private async reauthorize(space: string, state: RegistrationState): Promise<void> {
 		const now = this.now();
 
 		if (state.expiresAt && state.expiresAt <= now && !state.released) {

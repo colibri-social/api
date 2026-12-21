@@ -889,6 +889,45 @@ describe("notify registrations", () => {
 		vi.useRealTimers();
 	});
 
+	it("renews registrations while the first sweep after a start is still running", async () => {
+		vi.useFakeTimers();
+
+		let clock = new Date("2026-08-23T00:00:00.000Z").getTime();
+		let release: () => void = () => undefined;
+
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+
+		const { engine, credentials, spaceClient } = engineFor([], async () => undefined, {
+			now: () => new Date(clock),
+			engine: { registrationRenewMarginMs: 60_000 },
+		});
+
+		credentials.reauthorize.mockImplementation(async () => ({
+			expiresAt: new Date(clock + 120_000),
+		}));
+
+		spaceClient.allWriters.mockImplementation(async function* () {
+			await gate;
+		});
+
+		const started = engine.start();
+
+		await vi.advanceTimersByTimeAsync(0);
+		expect(credentials.reauthorize).toHaveBeenCalledTimes(1);
+
+		clock += 70_000;
+		await vi.advanceTimersByTimeAsync(30_000);
+
+		expect(credentials.reauthorize).toHaveBeenCalledTimes(2);
+
+		release();
+		await started;
+		await engine.stop();
+		vi.useRealTimers();
+	});
+
 	it("stops renewing a space that was deleted", async () => {
 		vi.useFakeTimers();
 
