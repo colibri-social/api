@@ -5,9 +5,13 @@ import type { AllowedMimeType } from "./mime.js";
 sharp.cache(false);
 sharp.concurrency(1);
 
-const IMAGE_JOBS_MAX = 2;
+const DEFAULT_IMAGE_JOBS = 2;
 
-const imageJobs = createGate(IMAGE_JOBS_MAX);
+const imageJobs = createGate(DEFAULT_IMAGE_JOBS);
+
+export const limitImageJobs = (limit: number): void => {
+	imageJobs.resize(limit);
+};
 
 export const VARIANTS = [
 	"thumbnail",

@@ -1,10 +1,19 @@
 export type Gate = {
 	run: <T>(work: () => Promise<T>) => Promise<T>;
+	resize: (limit: number) => void;
 };
 
-export const createGate = (limit: number): Gate => {
+export const createGate = (initialLimit: number): Gate => {
 	const waiting: (() => void)[] = [];
+	let limit = initialLimit;
 	let running = 0;
+
+	const drain = () => {
+		while (running < limit && waiting.length > 0) {
+			running += 1;
+			waiting.shift()?.();
+		}
+	};
 
 	const acquire = () => {
 		if (running < limit) {
@@ -17,10 +26,8 @@ export const createGate = (limit: number): Gate => {
 	};
 
 	const release = () => {
-		const next = waiting.shift();
-
-		if (next) next();
-		else running -= 1;
+		running -= 1;
+		drain();
 	};
 
 	return {
@@ -32,6 +39,10 @@ export const createGate = (limit: number): Gate => {
 			} finally {
 				release();
 			}
+		},
+		resize: (next) => {
+			limit = next;
+			drain();
 		},
 	};
 };

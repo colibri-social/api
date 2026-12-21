@@ -1,4 +1,3 @@
-import { availableParallelism } from "node:os";
 import type { SpaceClient, SpaceHostResolver, SpaceRefString } from "@colibri-social/space";
 import { XrpcError } from "@colibri-social/space";
 import type { BlobCacheEntry } from "./cache.js";
@@ -67,7 +66,6 @@ export type BlobServiceOptions = {
 	cache?: BlobCache;
 	disk?: DiskVariantCache;
 	originals?: DiskOriginalCache;
-	renderConcurrency?: number;
 	fetch?: typeof globalThis.fetch;
 	maxBlobBytes?: number;
 	onSource?: (source: BlobSource, variant: Variant) => void;
@@ -264,19 +262,13 @@ export class BlobService {
 	private readonly maxBlobBytes: number;
 	private readonly inflight = new Map<string, Promise<BlobCacheEntry | null>>();
 	private readonly rendering = new Map<string, Promise<BlobCacheEntry>>();
-	private readonly renderWaiters: (() => void)[] = [];
 	private readonly disk: DiskVariantCache | undefined;
 	private readonly originals: DiskOriginalCache | undefined;
-	private readonly renderConcurrency: number;
 	private readonly onSource: (source: BlobSource, variant: Variant) => void;
-	private renders = 0;
 
 	constructor(options: BlobServiceOptions) {
 		this.disk = options.disk;
 		this.originals = options.originals;
-
-		this.renderConcurrency =
-			options.renderConcurrency ?? Math.max(1, Math.floor(availableParallelism() / 2));
 
 		this.spaceClient = options.spaceClient;
 		this.hosts = options.hosts;
@@ -337,41 +329,19 @@ export class BlobService {
 		}
 
 		const work = (async () => {
-			await this.renderSlot();
+			const rendered = await renderVariant(original.bytes, original.mimeType, variant);
+			const entry: BlobCacheEntry = { bytes: rendered.bytes, mimeType: rendered.mimeType };
 
-			try {
-				const rendered = await renderVariant(original.bytes, original.mimeType, variant);
-				const entry: BlobCacheEntry = { bytes: rendered.bytes, mimeType: rendered.mimeType };
+			this.cache.set({ ...key, variant }, entry);
+			void this.disk?.set({ ...key, variant }, entry).catch(() => undefined);
 
-				this.cache.set({ ...key, variant }, entry);
-				void this.disk?.set({ ...key, variant }, entry).catch(() => undefined);
-
-				return entry;
-			} finally {
-				this.renders -= 1;
-				this.renderWaiters.shift()?.();
-			}
+			return entry;
 		})();
 
 		this.rendering.set(id, work);
 		void work.finally(() => this.rendering.delete(id)).catch(() => undefined);
 
 		return work;
-	}
-
-	private renderSlot(): Promise<void> {
-		if (this.renders < this.renderConcurrency) {
-			this.renders += 1;
-
-			return Promise.resolve();
-		}
-
-		return new Promise((resolve) => {
-			this.renderWaiters.push(() => {
-				this.renders += 1;
-				resolve();
-			});
-		});
 	}
 
 	private async original(

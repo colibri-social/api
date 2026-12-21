@@ -12,26 +12,6 @@ import { DiskOriginalCache } from "./disk-originals.js";
 import { BlobNotFoundError, BlobUpstreamError } from "./errors.js";
 import { BlobService, type PolyfillBlobSource } from "./service.js";
 
-const renderLoad = vi.hoisted(() => ({ current: 0, peak: 0 }));
-
-vi.mock("./variants.js", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("./variants.js")>();
-
-	return {
-		...actual,
-		renderVariant: async (...args: Parameters<typeof actual.renderVariant>) => {
-			renderLoad.current += 1;
-			renderLoad.peak = Math.max(renderLoad.peak, renderLoad.current);
-
-			try {
-				return await actual.renderVariant(...args);
-			} finally {
-				renderLoad.current -= 1;
-			}
-		},
-	};
-});
-
 const DID = "did:plc:7fkdlwjqmzcuvvpjbztkyyyy";
 const HOST = "https://pds.test";
 
@@ -675,46 +655,6 @@ describe("BlobService variants", () => {
 
 		expect(callCount()).toBe(1);
 		expect(results.every((result) => result.status === "ok")).toBe(true);
-	});
-
-	it("runs no more renders at once than allowed", async () => {
-		renderLoad.peak = 0;
-
-		const others = await Promise.all(
-			[1, 2, 3].map(async (shade) => {
-				const image = new Uint8Array(
-					await sharp({
-						create: { width: 1800, height: 900, channels: 3, background: { r: shade, g: 0, b: 0 } },
-					})
-						.png()
-						.toBuffer(),
-				);
-
-				return { image, cid: (await cidForRawBytes(image)).toString() };
-			}),
-		);
-
-		const byCid = new Map(others.map((other) => [other.cid, other.image]));
-
-		const client = {
-			getBlob: async (_space: string, _host: string, _did: string, blobCid: string) =>
-				new Response(byCid.get(blobCid)),
-		} as unknown as SpaceClient;
-
-		const service = new BlobService({
-			spaceClient: client,
-			hosts: staticHosts(),
-			renderConcurrency: 1,
-		});
-
-		const results = await Promise.all(
-			others.map((other) =>
-				service.fetch({ did: DID, cid: other.cid, space: SPACE, variant: "timeline" }),
-			),
-		);
-
-		expect(results.map((result) => result.status)).toEqual(["ok", "ok", "ok"]);
-		expect(renderLoad.peak).toBe(1);
 	});
 });
 

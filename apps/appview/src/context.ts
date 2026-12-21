@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { Secp256k1Keypair } from "@atproto/crypto";
 import { createPeerStore, type Database, openDatabase } from "@colibri-social/appview-db";
-import { BlobCache, BlobService, DiskOriginalCache, DiskVariantCache } from "@colibri-social/blobs";
+import {
+	BlobCache,
+	BlobService,
+	DiskOriginalCache,
+	DiskVariantCache,
+	limitImageJobs,
+} from "@colibri-social/blobs";
 import {
 	admitCommunityWrites,
 	Bridges,
@@ -414,6 +420,8 @@ export const createContext = async (config: Config) => {
 				: (ownBucket ?? mainBucket),
 	};
 
+	if (config.BLOB_RENDER_CONCURRENCY) limitImageJobs(config.BLOB_RENDER_CONCURRENCY);
+
 	const blobs = new BlobService({
 		spaceClient,
 		polyfill: polyfillBlobSource(polyfillBlobs.index, polyfillBlobs.bucket, database),
@@ -438,9 +446,6 @@ export const createContext = async (config: Config) => {
 						maxBytes: config.BLOB_DISK_ORIGINAL_MAX_BYTES,
 					}),
 				}
-			: {}),
-		...(config.BLOB_RENDER_CONCURRENCY
-			? { renderConcurrency: config.BLOB_RENDER_CONCURRENCY }
 			: {}),
 	});
 
