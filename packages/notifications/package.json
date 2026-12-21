@@ -1,6 +1,6 @@
 {
 	"name": "@colibri-social/notifications",
-	"version": "1.13.21",
+	"version": "1.13.22",
 	"description": "Notification indexing and delivery over Web Push and FCM",
 	"type": "module",
 	"private": true,

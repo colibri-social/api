@@ -1,5 +1,13 @@
 # @colibri-social/projections
 
+## 1.19.15
+
+### Patch Changes
+
+- a311513: Keeps Space permissions, channels and categories in memory and refreshes them as soon as they change
+- Updated dependencies [1595430]
+  - @colibri-social/appview-db@0.29.11
+
 ## 1.19.14
 
 ### Patch Changes

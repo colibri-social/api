@@ -1,5 +1,11 @@
 # @colibri-social/appview-db
 
+## 0.29.11
+
+### Patch Changes
+
+- 1595430: Size read replica pool per-node with `DATABASE_READ_MAX_CONNECTIONS`, 60 connections by default
+
 ## 0.29.10
 
 ### Patch Changes

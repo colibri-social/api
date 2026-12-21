@@ -1,5 +1,15 @@
 # @colibri-social/notifications
 
+## 1.13.22
+
+### Patch Changes
+
+- a311513: Keeps Space permissions, channels and categories in memory and refreshes them as soon as they change
+- Updated dependencies [a311513]
+- Updated dependencies [1595430]
+  - @colibri-social/projections@1.19.15
+  - @colibri-social/appview-db@0.29.11
+
 ## 1.13.21
 
 ### Patch Changes
