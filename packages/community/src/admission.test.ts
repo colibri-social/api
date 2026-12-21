@@ -1,5 +1,11 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
-import { channelSpace, communitySpaces, SELF, SPACE_TYPES } from "@colibri-social/lexicons";
+import {
+	channelSpace,
+	communitySpaces,
+	SELF,
+	SPACE_TYPES,
+	threadSpace,
+} from "@colibri-social/lexicons";
 import {
 	applyChange,
 	type ProjectionDeps,
@@ -15,6 +21,7 @@ const MEMBER = "did:plc:memberxxxxxxxxxxxxxxxxxxxxx";
 const OUTSIDER = "did:plc:outsiderxxxxxxxxxxxxxxxxxxx";
 const SPACES = communitySpaces(COMMUNITY);
 const CHANNEL = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel001");
+const THREAD = threadSpace(COMMUNITY, "3lkthread0001");
 const NOW = "2026-09-24T00:00:00.000Z";
 const PICTURE_CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiibsojllbf5xhqzy6a";
 
@@ -314,6 +321,33 @@ describe("admitCommunityWrites", () => {
 	it("projects a refused message once its channel record arrives", async () => {
 		await synced(memberRecord(MEMBER));
 		await synced(message(MEMBER, "3mry5ybrkzc22"));
+		expect(await messageAuthors()).toEqual([]);
+
+		await synced(channelRecord());
+
+		expect(await messageAuthors()).toEqual([MEMBER]);
+	});
+
+	it("projects a refused thread message once the thread's channel record arrives", async () => {
+		await registerSpace(THREAD, SPACE_TYPES.channelThread, "3lkthread0001");
+		await synced(memberRecord(MEMBER));
+
+		await synced(
+			put(THREAD, COMMUNITY, "social.colibri.beta.thread", SELF, {
+				name: "a thread",
+				channel: CHANNEL,
+				createdBy: MEMBER,
+				createdAt: NOW,
+			}),
+		);
+
+		await synced(
+			put(THREAD, MEMBER, "social.colibri.beta.message", "3mry5ybrkzc22", {
+				text: "in the thread",
+				createdAt: NOW,
+			}),
+		);
+
 		expect(await messageAuthors()).toEqual([]);
 
 		await synced(channelRecord());

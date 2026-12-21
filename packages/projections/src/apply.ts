@@ -254,7 +254,11 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 
 		announceAuthzChange(deps, ref);
 
-		if (deps.admit) await replayRefused(deps, replayScopeFor(ref, entry.value));
+		if (deps.admit) {
+			await replayRefused(deps, replayScopeFor(ref, entry.value));
+
+			for (const scope of await threadScopesOf(deps, ref)) await replayRefused(deps, scope);
+		}
 	}
 };
 
@@ -278,6 +282,20 @@ const replayScopeFor = (ref: RecordRef, value: Record<string, unknown>): ReplayS
 		default:
 			return null;
 	}
+};
+
+// A thread's writes are judged against its channel, so they wait for the channel record too.
+const threadScopesOf = async (deps: ProjectionDeps, ref: RecordRef): Promise<ReplayScope[]> => {
+	if (ref.collection !== COLLECTIONS.channel) return [];
+
+	const { threads } = deps.tables;
+
+	const rows = await deps.db
+		.select({ space: threads.space })
+		.from(threads)
+		.where(eq(threads.channel, ref.space.uri));
+
+	return rows.map((row) => ({ space: row.space }));
 };
 
 const scopeFilter = (deps: ProjectionDeps, scope: ReplayScope): SQL | undefined => {
