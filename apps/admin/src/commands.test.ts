@@ -7,6 +7,7 @@ import {
 	configImport,
 	configUnset,
 	dbBackup,
+	dbHosts,
 	dbStatus,
 	dbSwitchover,
 	federationBlock,
@@ -248,6 +249,16 @@ describe("node commands", () => {
 
 		expect(admin.sendOrder).toHaveBeenCalledWith(
 			expect.objectContaining({ kind: "deployMonitoring", node: "fsn-1" }),
+		);
+	});
+
+	it("asks before spreading the Postgres hosts to every node", async () => {
+		await dbHosts(admin);
+
+		expect(admin.confirm).toHaveBeenCalledWith(expect.objectContaining({ risk: "disruptive" }));
+
+		expect(admin.sendOrder).toHaveBeenCalledWith(
+			expect.objectContaining({ kind: "databaseHosts" }),
 		);
 	});
 

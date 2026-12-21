@@ -29,6 +29,7 @@ import {
 	configSet,
 	configUnset,
 	dbBackup,
+	dbHosts,
 	dbStatus,
 	dbSwitchover,
 	federationBlock,
@@ -87,6 +88,7 @@ Nodes
 Database
   db status
   db switchover <node> [--no-wait]                             [disruptive]
+  db hosts                                                     [disruptive]
   db failback [--no-wait]                                      [disruptive]
   db switchover|failback ... --force                           [irreversible]
   db promote                                                   [irreversible]
@@ -593,6 +595,8 @@ const main = async (): Promise<void> => {
 				return monitoringDeploy(admin, required(first, "<node>"));
 			case "status deploy":
 				return statusDeploy(admin, required(first, "<node>"));
+			case "db hosts":
+				return dbHosts(admin);
 			case "node recover":
 				return nodeRecover(admin, required(first, "<id>"));
 			case "node remove":

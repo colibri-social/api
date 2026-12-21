@@ -114,6 +114,7 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 			const startedAt = Date.now();
 			const viewer = caller.credentials.did;
 			const { authz, bridged } = await requireReadableChannel(params.channel, viewer);
+			const anchoring: Promise<Awaited<ReturnType<typeof threads.anchoredIn>>>[] = [];
 
 			const result = await channels.messages(
 				params.channel,
@@ -125,13 +126,25 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 					around: params.around,
 					authz,
 				},
-				{ embedWaitMs: 0, onLatePreviews: republishLate },
+				{
+					embedWaitMs: 0,
+					onLatePreviews: republishLate,
+					onPage: (keys) => {
+						const anchors = threads.anchoredIn(params.channel, keys);
+
+						anchors.catch(() => undefined);
+						anchoring.push(anchors);
+					},
+				},
 			);
 
-			const anchored = await threads.anchoredIn(
-				params.channel,
-				result.messages.map((message) => ({ author: message.author.did, rkey: message.rkey })),
+			const shown = new Set(
+				result.messages.map((message) => `${message.author.did} ${message.rkey}`),
 			);
+
+			const anchored = (await Promise.all(anchoring))
+				.flat()
+				.filter((row) => shown.has(`${row.anchorAuthor} ${row.anchorRkey}`));
 
 			const granted = bridged ? await threads.bridgeReadable(anchored, viewer) : undefined;
 			const views = await threads.views(anchored, authz, viewer, { granted });

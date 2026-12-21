@@ -712,9 +712,10 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 					),
 				removeNode: (id) => registry.remove(id),
 				spreadDatabaseHosts: async () => {
-					if (!ansible) return;
+					if (!ansible) return [];
 
 					const nodes = (await registry.list()).filter((node) => node.state !== "retired");
+					const failed: string[] = [];
 
 					for (const run of databaseHostRuns(config, nodes, ctx.nodeId)) {
 						const result = await ansible.run({
@@ -723,8 +724,13 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 							vars: run.vars,
 						});
 
-						if (!result.ok) log.warn({ node: run.node }, "failover.databaseHostsFailed");
+						if (!result.ok) {
+							log.warn({ node: run.node }, "failover.databaseHostsFailed");
+							failed.push(run.node);
+						}
 					}
+
+					return failed;
 				},
 			},
 			monitoring: {

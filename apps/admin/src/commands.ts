@@ -384,6 +384,20 @@ export const nodeRecover = async (admin: Admin, id: string): Promise<void> => {
 	await runOrder(admin, { kind: "recover", id: randomUUID(), node: id });
 };
 
+export const dbHosts = async (admin: Admin): Promise<void> => {
+	await admin.confirm({
+		risk: "disruptive",
+		title: "write every Postgres host into each node's .env",
+		effects: [
+			"Sets DATABASE_URL on every node to list every node with the main or failover role.",
+			"Points each replica at those hosts, which restarts its WAL receiver for a moment.",
+			"Nodes read the new DATABASE_URL on their next restart.",
+		],
+	});
+
+	await runOrder(admin, { kind: "databaseHosts", id: randomUUID() });
+};
+
 export const statusDeploy = async (admin: Admin, id: string): Promise<void> => {
 	await runOrder(admin, { kind: "deployStatus", id: randomUUID(), node: id });
 };

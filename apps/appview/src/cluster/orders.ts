@@ -31,6 +31,7 @@ export type ClusterOrder =
 	| { kind: "deployMonitoring"; id: string; node: string }
 	| { kind: "failback"; id: string; node: string; force?: boolean }
 	| { kind: "switchoverCheck"; id: string; node: string }
+	| { kind: "databaseHosts"; id: string }
 	| { kind: "rolloutNow"; id: string; graceMinutes: number; restart?: boolean }
 	| { kind: "backup"; id: string; type: BackupType }
 	| { kind: "networkDown"; id: string; graceMinutes?: number }
@@ -55,7 +56,7 @@ export type OrderDeps = {
 		missing: (roles: readonly NodeRole[]) => string[];
 		vars: (target: ProvisionTarget) => Promise<Record<string, unknown>>;
 		removeNode: (id: string) => Promise<void>;
-		spreadDatabaseHosts?: () => Promise<void>;
+		spreadDatabaseHosts?: () => Promise<string[]>;
 	};
 	background?: (work: Promise<unknown>) => void;
 	dns?: {
@@ -384,6 +385,28 @@ const deprovision = async (
 	}
 
 	return done(order, `removed ${order.node}`);
+};
+
+const databaseHosts = async (
+	deps: OrderDeps,
+	order: Extract<ClusterOrder, { kind: "databaseHosts" }>,
+): Promise<OrderResult> => {
+	const spread = deps.provisioning?.spreadDatabaseHosts;
+
+	if (!deps.ansible || !spread) {
+		return refused(order, "this main node can't run Ansible");
+	}
+
+	const failed = await spread();
+
+	if (failed.length > 0) {
+		return refused(order, `writing the Postgres hosts failed on ${failed.join(", ")}`);
+	}
+
+	return done(
+		order,
+		"every node lists every Postgres host now. Run `colibri-admin node recover <id>` on each node so it reads the new DATABASE_URL",
+	);
 };
 
 const deployStatus = async (
@@ -724,6 +747,7 @@ export const ORDER_TIMEOUTS_MS: Record<ClusterOrder["kind"], number> = {
 	deployMonitoring: 30_000,
 	failback: 3 * 60_000,
 	switchoverCheck: 30_000,
+	databaseHosts: 10 * 60_000,
 	rolloutNow: 30_000,
 	backup: 3 * 60 * 60_000,
 	networkDown: 30_000,
@@ -750,6 +774,8 @@ export const handleOrder = (deps: OrderDeps, order: ClusterOrder): Promise<Order
 			return failback(deps, order);
 		case "switchoverCheck":
 			return switchoverCheck(deps, order);
+		case "databaseHosts":
+			return databaseHosts(deps, order);
 		case "rolloutNow":
 			return rolloutNow(deps, order);
 		case "backup":

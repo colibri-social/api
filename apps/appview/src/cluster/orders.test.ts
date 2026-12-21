@@ -464,7 +464,7 @@ describe("Ansible orders", () => {
 
 	it("spreads the database hosts once a failover node is provisioned", async () => {
 		const { deps: ansibleDeps, background } = withAnsible();
-		const spreadDatabaseHosts = vi.fn(async () => {});
+		const spreadDatabaseHosts = vi.fn(async (): Promise<string[]> => []);
 
 		await handleOrder(
 			{
@@ -486,6 +486,28 @@ describe("Ansible orders", () => {
 		await background.mock.calls[0]?.[0];
 
 		expect(spreadDatabaseHosts).toHaveBeenCalledTimes(1);
+	});
+
+	it("spreads the database hosts on request and names the nodes that failed", async () => {
+		const { deps: ansibleDeps } = withAnsible();
+		const spreadDatabaseHosts = vi.fn(async (): Promise<string[]> => []);
+
+		const deps = {
+			...ansibleDeps,
+			provisioning: { ...ansibleDeps.provisioning, spreadDatabaseHosts },
+		};
+
+		expect(await handleOrder(deps, { kind: "databaseHosts", id: "h1" })).toMatchObject({
+			ok: true,
+		});
+
+		spreadDatabaseHosts.mockResolvedValueOnce(["stl-1"]);
+
+		expect(await handleOrder(deps, { kind: "databaseHosts", id: "h2" })).toEqual({
+			id: "h2",
+			ok: false,
+			message: "writing the Postgres hosts failed on stl-1",
+		});
 	});
 
 	it("passes failback to the main node's database", async () => {

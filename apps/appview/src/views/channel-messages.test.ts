@@ -251,6 +251,33 @@ describe("ChannelViews.messages", () => {
 	});
 });
 
+describe("ChannelViews.messages page keys", () => {
+	it("reports each page's message keys before hydrating it", async () => {
+		const rkeys = [nextTid(), nextTid(), nextTid(), nextTid()];
+
+		for (const rkey of rkeys) await putMessage(rkey);
+
+		const pages: string[][] = [];
+
+		await views.messages(
+			SPACE,
+			null,
+			{ limit: 2 },
+			{ onPage: (keys) => void pages.push(keys.map((key) => key.rkey)) },
+		);
+
+		await views.messages(
+			SPACE,
+			null,
+			{ limit: 4, around: rkeys[1] },
+			{ onPage: (keys) => void pages.push(keys.map((key) => key.rkey)) },
+		);
+
+		expect(pages[0]).toEqual([rkeys[3], rkeys[2]]);
+		expect(pages.slice(1).flat().sort()).toEqual([rkeys[0], rkeys[1], rkeys[2], rkeys[3]].sort());
+	});
+});
+
 describe("ChannelViews.messages around a message", () => {
 	const seed = async (count: number) => {
 		const rkeys = Array.from({ length: count }, () => nextTid());

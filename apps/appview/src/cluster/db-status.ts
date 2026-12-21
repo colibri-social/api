@@ -309,7 +309,7 @@ export const switchoverChecks = (input: SwitchoverInput): SwitchoverCheck[] => {
 							)
 							.join(
 								". ",
-							)}. Restart those nodes with \`colibri-admin node recover <id>\` so they read the current list`,
+							)}. Run \`colibri-admin db hosts\`, then \`colibri-admin node recover <id>\` on those nodes so they read the new list`,
 					}),
 		},
 	];
