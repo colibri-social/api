@@ -84,6 +84,8 @@ import { createVideoArtworkClient } from "./video-artwork.js";
 import { createVoiceCalls } from "./voice-calls.js";
 import type { VoiceRoster } from "./ws/voice.js";
 
+const LOADER_CACHE = { ttlMs: 60_000, maxEntries: 50_000, settleMs: 5_000 };
+
 const emptyVoiceRoster: VoiceRoster = {
 	isJoined: () => false,
 	apply: async () => {},
@@ -248,9 +250,12 @@ export const createContext = async (config: Config) => {
 	const loader = new CommunityLoader({
 		db: database.db,
 		tables: database.tables,
+		cache: LOADER_CACHE,
 	});
 
 	const authzChanges = createAuthzChanges();
+
+	authzChanges.subscribe((change) => loader.invalidate(change.community));
 
 	const rateLimitReporter = new RateLimitReporter(log);
 

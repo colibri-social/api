@@ -188,6 +188,7 @@ export const handleCreateCommunity = async (
 	}
 
 	await recordOfferedDefaults(ctx.database, provisioned.did);
+	ctx.loader.invalidate(provisioned.did);
 
 	return await announceCommunityCreated(ctx, communities, callerDid, provisioned, input);
 };
@@ -258,6 +259,7 @@ export const handleAdoptCommunity = async (
 	}
 
 	await recordOfferedDefaults(ctx.database, provisioned.did);
+	ctx.loader.invalidate(provisioned.did);
 
 	return await announceCommunityCreated(ctx, communities, callerDid, provisioned, input);
 };

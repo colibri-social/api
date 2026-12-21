@@ -128,22 +128,21 @@ const withoutUnreadable = async (
 	deps: NotificationDeps,
 	rows: readonly NotificationRow[],
 ): Promise<NotificationRow[]> => {
-	const decided = new Map<string, boolean>();
-	const out: NotificationRow[] = [];
+	const keyOf = (row: NotificationRow) => {
+		return `${row.space} ${row.recipient}`;
+	};
 
-	for (const row of rows) {
-		const key = `${row.space} ${row.recipient}`;
-		let allowed = decided.get(key);
+	const distinct = new Map(rows.map((row) => [keyOf(row), row]));
 
-		if (allowed === undefined) {
-			allowed = await deps.mayRead(row.space, row.recipient);
-			decided.set(key, allowed);
-		}
+	const decided = new Map(
+		await Promise.all(
+			[...distinct].map(
+				async ([key, row]) => [key, await deps.mayRead(row.space, row.recipient)] as const,
+			),
+		),
+	);
 
-		if (allowed) out.push(row);
-	}
-
-	return out;
+	return rows.filter((row) => decided.get(keyOf(row)) === true);
 };
 
 const withoutBlocked = async (

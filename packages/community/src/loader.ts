@@ -1,5 +1,6 @@
 import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { SPACE_TYPES } from "@colibri-social/lexicons";
+import { tryParseSpaceRef } from "@colibri-social/space";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import {
 	type ActorAuthz,
@@ -9,12 +10,14 @@ import {
 	type RoleState,
 	type ThreadState,
 } from "./authz.js";
+import { LoaderCache, type LoaderCacheOptions } from "./loader-cache.js";
 
 export type CommunityRow = Awaited<ReturnType<CommunityLoader["community"]>>;
 
 export type LoaderDeps = {
 	db: Queryable;
 	tables: Schema;
+	cache?: LoaderCacheOptions;
 };
 
 const toRole = (row: Schema["roles"]["$inferSelect"]): RoleState => {
@@ -97,34 +100,65 @@ const toThread = (row: Schema["threads"]["$inferSelect"]): ThreadState => {
 	};
 };
 
+const communityOfSpace = (space: string): string | null => {
+	return tryParseSpaceRef(space)?.authority ?? null;
+};
+
 export class CommunityLoader {
-	constructor(private readonly deps: LoaderDeps) {}
+	private readonly cache: LoaderCache | null;
 
-	async community(did: string) {
-		const [row] = await this.deps.db
-			.select()
-			.from(this.deps.tables.communities)
-			.where(eq(this.deps.tables.communities.did, did))
-			.limit(1);
-
-		return row ?? null;
+	constructor(private readonly deps: LoaderDeps) {
+		this.cache = deps.cache ? new LoaderCache(deps.cache) : null;
 	}
 
-	async channel(space: string): Promise<ChannelState | null> {
-		const [row] = await this.deps.db
-			.select()
-			.from(this.deps.tables.channels)
-			.where(eq(this.deps.tables.channels.space, space))
-			.limit(1);
+	invalidate(community: string): void {
+		this.cache?.invalidate(community);
+	}
 
-		if (!row) return null;
+	private cached<T>(community: string | null, key: string, load: () => Promise<T>): Promise<T> {
+		if (!this.cache || !community) return load();
 
-		return toChannelState(row, await this.categoryScope(row.community, row.category));
+		return this.cache.get(community, key, load);
+	}
+
+	community(did: string) {
+		return this.cached(did, "community", async () => {
+			const [row] = await this.deps.db
+				.select()
+				.from(this.deps.tables.communities)
+				.where(eq(this.deps.tables.communities.did, did))
+				.limit(1);
+
+			return row ?? null;
+		});
+	}
+
+	channel(space: string): Promise<ChannelState | null> {
+		return this.cached(communityOfSpace(space), `channel ${space}`, async () => {
+			const [row] = await this.deps.db
+				.select()
+				.from(this.deps.tables.channels)
+				.where(eq(this.deps.tables.channels.space, space))
+				.limit(1);
+
+			if (!row) return null;
+
+			return toChannelState(row, await this.categoryScope(row.community, row.category));
+		});
 	}
 
 	async categoryScope(community: string, category: string | null): Promise<CategoryScope | null> {
 		if (!category) return null;
 
+		return this.cached(community, `category ${category}`, () => {
+			return this.loadCategoryScope(community, category);
+		});
+	}
+
+	private async loadCategoryScope(
+		community: string,
+		category: string,
+	): Promise<CategoryScope | null> {
 		const [row] = await this.deps.db
 			.select()
 			.from(this.deps.tables.categories)
@@ -139,13 +173,15 @@ export class CommunityLoader {
 		return row ? toCategoryScope(row) : null;
 	}
 
-	async categoryScopes(community: string): Promise<Map<string, CategoryScope>> {
-		const rows = await this.deps.db
-			.select()
-			.from(this.deps.tables.categories)
-			.where(eq(this.deps.tables.categories.community, community));
+	categoryScopes(community: string): Promise<Map<string, CategoryScope>> {
+		return this.cached(community, "categories", async () => {
+			const rows = await this.deps.db
+				.select()
+				.from(this.deps.tables.categories)
+				.where(eq(this.deps.tables.categories.community, community));
 
-		return new Map(rows.map((row) => [row.rkey, toCategoryScope(row)]));
+			return new Map(rows.map((row) => [row.rkey, toCategoryScope(row)]));
+		});
 	}
 
 	async threadRow(space: string) {
@@ -176,10 +212,12 @@ export class CommunityLoader {
 		return row ?? null;
 	}
 
-	async thread(space: string): Promise<ThreadState | null> {
-		const row = await this.threadRow(space);
+	thread(space: string): Promise<ThreadState | null> {
+		return this.cached(communityOfSpace(space), `thread ${space}`, async () => {
+			const row = await this.threadRow(space);
 
-		return row ? toThread(row) : null;
+			return row ? toThread(row) : null;
+		});
 	}
 
 	async spaceStates(
@@ -197,24 +235,28 @@ export class CommunityLoader {
 		return { channel: await this.channel(thread.channel), thread };
 	}
 
-	async roles(community: string): Promise<RoleState[]> {
-		const rows = await this.deps.db
-			.select()
-			.from(this.deps.tables.roles)
-			.where(eq(this.deps.tables.roles.community, community))
-			.orderBy(desc(this.deps.tables.roles.position));
+	roles(community: string): Promise<RoleState[]> {
+		return this.cached(community, "roles", async () => {
+			const rows = await this.deps.db
+				.select()
+				.from(this.deps.tables.roles)
+				.where(eq(this.deps.tables.roles.community, community))
+				.orderBy(desc(this.deps.tables.roles.position));
 
-		return rows.map(toRole);
+			return rows.map(toRole);
+		});
 	}
 
-	async offeredDefaults(community: string): Promise<string[] | null> {
-		const [row] = await this.deps.db
-			.select({ value: this.deps.tables.serviceState.value })
-			.from(this.deps.tables.serviceState)
-			.where(eq(this.deps.tables.serviceState.key, offeredDefaultsKey(community)))
-			.limit(1);
+	offeredDefaults(community: string): Promise<string[] | null> {
+		return this.cached(community, "offeredDefaults", async () => {
+			const [row] = await this.deps.db
+				.select({ value: this.deps.tables.serviceState.value })
+				.from(this.deps.tables.serviceState)
+				.where(eq(this.deps.tables.serviceState.key, offeredDefaultsKey(community)))
+				.limit(1);
 
-		return row ? parseOffered(row.value) : null;
+			return row ? parseOffered(row.value) : null;
+		});
 	}
 
 	async baseline(community: string): Promise<string[]> {
@@ -223,7 +265,11 @@ export class CommunityLoader {
 		return BASELINE_PERMISSIONS.filter((permission) => !offered.includes(permission));
 	}
 
-	async isBanned(community: string, actor: string): Promise<boolean> {
+	isBanned(community: string, actor: string): Promise<boolean> {
+		return this.cached(community, `banned ${actor}`, () => this.loadBanned(community, actor));
+	}
+
+	private async loadBanned(community: string, actor: string): Promise<boolean> {
 		const [latest] = await this.deps.db
 			.select({ action: this.deps.tables.moderationLog.action })
 			.from(this.deps.tables.moderationLog)
@@ -245,6 +291,10 @@ export class CommunityLoader {
 			return { actor, community, isOwner: true, isBanned: false, member: null, roles: [] };
 		}
 
+		return this.cached(community, `authz ${actor}`, () => this.loadAuthz(community, actor));
+	}
+
+	private async loadAuthz(community: string, actor: string): Promise<ActorAuthz> {
 		const [[memberRow], banned, baseline] = await Promise.all([
 			this.deps.db
 				.select()

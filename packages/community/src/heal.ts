@@ -213,6 +213,7 @@ export const ensureDefaultRole = async (
 
 	if (!sameKeys(offered, DEFAULT_ROLE_PERMISSIONS)) {
 		await recordOfferedDefaults(deps, community);
+		deps.loader.invalidate(community);
 	}
 
 	const members = await deps.db

@@ -43,6 +43,8 @@ const BY_COLLECTION = new Map(ALL.map((projector) => [projector.collection, proj
 const ADMITTED = ALL.filter((projector) => projector.admission);
 
 const AUTHZ_COLLECTIONS: ReadonlySet<string> = new Set<string>([
+	COLLECTIONS.community,
+	COLLECTIONS.communitySettings,
 	COLLECTIONS.role,
 	COLLECTIONS.member,
 	COLLECTIONS.category,
