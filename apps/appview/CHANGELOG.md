@@ -1,5 +1,19 @@
 # @colibri-social/appview
 
+## 2.49.21
+
+### Patch Changes
+
+- 7377472: Refresh cached profiles less often, at most four at a time, read cached profile if present
+- a311513: Keeps Space permissions, channels and categories in memory and refreshes them as soon as they change
+- 1595430: Size read replica pool per-node with `DATABASE_READ_MAX_CONNECTIONS`, 60 connections by default
+- Updated dependencies [a311513]
+- Updated dependencies [1595430]
+  - @colibri-social/community@2.21.25
+  - @colibri-social/notifications@1.13.22
+  - @colibri-social/projections@1.19.15
+  - @colibri-social/appview-db@0.29.11
+
 ## 2.49.20
 
 ### Patch Changes
