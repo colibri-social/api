@@ -296,6 +296,8 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 	}
 
 	let invitedUntil = 0;
+	let localBehind = async (): Promise<boolean> => false;
+	let reportedBehind = false;
 	const deferState: DeferState = { unclaimedSince: null };
 
 	const mainNodesAlive = async (): Promise<(Alive | null)[]> => {
@@ -323,6 +325,15 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 	};
 
 	const mayTakeMain = async (): Promise<boolean> => {
+		const behind = await localBehind().catch(() => false);
+
+		if (behind !== reportedBehind) {
+			reportedBehind = behind;
+			if (behind) log.warn("main.localDatabaseBehind");
+		}
+
+		if (behind) return false;
+
 		if (roles.has("main") || Date.now() < invitedUntil) {
 			return true;
 		}
@@ -581,6 +592,8 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 					log,
 				})
 			: null;
+
+	if (fencing) localBehind = fencing.behind;
 
 	const fencingTimer = fencing
 		? setInterval(() => {

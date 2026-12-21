@@ -64,8 +64,23 @@ export const createFencing = (deps: FencingDeps) => {
 		return last === undefined || now() - last >= REJOIN_COOLDOWN_MS;
 	};
 
+	const peerUrls = async (): Promise<string[]> => {
+		const nodes = await deps.nodes().catch(() => []);
+
+		return nodes
+			.filter(
+				(node) =>
+					node.id !== deps.nodeId &&
+					node.state !== "retired" &&
+					(node.roles.includes("main") || node.roles.includes("failover")),
+			)
+			.map((node) => nodeDatabaseUrl(deps.databaseUrl, node));
+	};
+
 	const primaryOf = async (): Promise<HostProbe | null> => {
-		return pickPrimary(await Promise.all(hostUrls(deps.databaseUrl).map((url) => probe(url))));
+		const urls = new Set([...hostUrls(deps.databaseUrl), ...(await peerUrls())]);
+
+		return pickPrimary(await Promise.all([...urls].map((url) => probe(url))));
 	};
 
 	const checkSelf = async (primary: HostProbe | null): Promise<FenceOutcome> => {
@@ -80,14 +95,18 @@ export const createFencing = (deps: FencingDeps) => {
 			deps.log.warn({ localEpoch: local.epoch, primaryEpoch: primary?.epoch }, "failover.fenced");
 		}
 
-		if (!deps.rejoin || !due(deps.nodeId)) {
+		const primaryHosts = [...new Set([primary ? hostOf(primary.url) : "", ...remoteHosts])].filter(
+			(host) => host !== "" && host !== localHost,
+		);
+
+		if (!deps.rejoin || !due(deps.nodeId) || primaryHosts.length === 0) {
 			return "fenced";
 		}
 
 		rejoinedAt.set(deps.nodeId, now());
-		deps.log.warn({ primaryHosts: remoteHosts }, "failover.rejoiningSelf");
+		deps.log.warn({ primaryHosts }, "failover.rejoiningSelf");
 
-		return (await deps.rejoin(null, remoteHosts)) ? "rejoining" : "fenced";
+		return (await deps.rejoin(null, primaryHosts)) ? "rejoining" : "fenced";
 	};
 
 	const sweep = async (primary: HostProbe | null): Promise<void> => {
@@ -125,6 +144,11 @@ export const createFencing = (deps: FencingDeps) => {
 	};
 
 	return {
+		behind: async (): Promise<boolean> => {
+			const primary = await primaryOf();
+
+			return stale(await probe(deps.localUrl), primary);
+		},
 		tick: async (): Promise<FenceOutcome> => {
 			const primary = await primaryOf();
 			const outcome = await checkSelf(primary);

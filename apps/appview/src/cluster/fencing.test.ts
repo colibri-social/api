@@ -65,6 +65,80 @@ describe("createFencing", () => {
 		expect(rejoin).toHaveBeenCalledTimes(1);
 	});
 
+	it("fences its own primary when a node outside its database URL has a newer one", async () => {
+		const fence = vi.fn(async () => {});
+		const rejoin = vi.fn(async () => true);
+		const warn = vi.fn();
+
+		const fencing = createFencing({
+			nodeId: "hel-1",
+			localUrl: "postgres://u:p@postgres:5432/db",
+			databaseUrl: "postgres://u:p@postgres:5432/db",
+			ownTailnetHost: "hel-1",
+			isMain: () => true,
+			nodes: async () => [
+				row("hel-1", ["main"]),
+				row("lau-1", ["failover"]),
+				row("stl-1", ["api"]),
+			],
+			rejoin,
+			fence,
+			probe: async (url) => probe(url, { epoch: url.includes("lau-1") ? 2 : 1 }),
+			log: { info: vi.fn(), warn, error: vi.fn() },
+		});
+
+		expect(await fencing.tick()).toBe("rejoining");
+		expect(fence).toHaveBeenCalledWith("postgres://u:p@postgres:5432/db");
+		expect(rejoin).toHaveBeenCalledWith(null, ["lau-1"]);
+		expect(warn).toHaveBeenCalledWith({ localEpoch: 1, primaryEpoch: 2 }, "failover.fenced");
+	});
+
+	it("reports its database as behind while a peer holds a newer primary", async () => {
+		let lauEpoch = 2;
+
+		const fencing = createFencing({
+			nodeId: "hel-1",
+			localUrl: "postgres://u:p@postgres:5432/db",
+			databaseUrl: "postgres://u:p@postgres:5432/db",
+			ownTailnetHost: "hel-1",
+			isMain: () => false,
+			nodes: async () => [row("hel-1", ["main"]), row("lau-1", ["failover"])],
+			probe: async (url) =>
+				url.includes("lau-1")
+					? probe(url, { epoch: lauEpoch, recovery: lauEpoch === 1 })
+					: probe(url, { epoch: 1 }),
+			log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+		});
+
+		expect(await fencing.behind()).toBe(true);
+
+		lauEpoch = 1;
+
+		expect(await fencing.behind()).toBe(false);
+	});
+
+	it("stays healthy when no other node holds a primary", async () => {
+		const fence = vi.fn(async () => {});
+		const rejoin = vi.fn(async () => true);
+
+		const fencing = createFencing({
+			nodeId: "hel-1",
+			localUrl: "postgres://u:p@postgres:5432/db",
+			databaseUrl: "postgres://u:p@postgres:5432/db",
+			ownTailnetHost: "hel-1",
+			isMain: () => false,
+			nodes: async () => [],
+			rejoin,
+			fence,
+			probe: async (url) => probe(url, { epoch: 1 }),
+			log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+		});
+
+		expect(await fencing.tick()).toBe("healthy");
+		expect(fence).not.toHaveBeenCalled();
+		expect(rejoin).not.toHaveBeenCalled();
+	});
+
 	it("leaves a healthy standby alone", async () => {
 		const rejoin = vi.fn(async () => true);
 
