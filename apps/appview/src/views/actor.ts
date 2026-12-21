@@ -17,6 +17,7 @@ import type { AppContext } from "../context.js";
 import { signBlobUrl } from "../media-token.js";
 import { presenceOf } from "../presence.js";
 import { loadActivities } from "./activity.js";
+import { clearMiss, noteMiss, queueRefresh, recentlyMissed } from "./profile-refresh.js";
 import { loadVoiceStates } from "./voice-state.js";
 
 export type ProfileView = social.colibri.beta.actor.defs.ProfileView;
@@ -35,42 +36,10 @@ type BlueskyProfile = {
 	banner?: unknown;
 };
 
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 const inSpace = (voice: VoiceState, space: string | undefined) => {
 	return !!space && tryParseSpaceRef(voice.channel)?.authority === space;
-};
-
-const refreshing = new Map<string, Promise<unknown>>();
-
-const MISS_TTL_MS = 5 * 60 * 1000;
-
-const MISSES_MAX = 10_000;
-
-const misses = new Map<string, number>();
-
-const recentlyMissed = (did: string) => {
-	const at = misses.get(did);
-
-	if (at === undefined) return false;
-	if (Date.now() - at < MISS_TTL_MS) return true;
-
-	misses.delete(did);
-
-	return false;
-};
-
-const noteMiss = (did: string) => {
-	misses.delete(did);
-	misses.set(did, Date.now());
-
-	const oldest = misses.keys().next().value;
-
-	if (misses.size > MISSES_MAX && oldest !== undefined) misses.delete(oldest);
-};
-
-export const forgetProfileMisses = (): void => {
-	misses.clear();
 };
 
 export type HydrateOptions = {
@@ -183,7 +152,7 @@ export class ActorViews {
 			return undefined;
 		}
 
-		misses.delete(did);
+		clearMiss(did);
 
 		await this.ctx.database.db
 			.insert(this.ctx.database.tables.profileCache)
@@ -361,18 +330,16 @@ export class ActorViews {
 
 	private refreshInBackground(dids: readonly string[]): void {
 		for (const did of dids) {
-			if (refreshing.has(did)) continue;
-
-			const running = this.fetchProfile(did)
-				.catch((error: unknown) => this.ctx.log.warn({ did, err: error }, "profile.refreshFailed"))
-				.finally(() => refreshing.delete(did));
-
-			refreshing.set(did, running);
+			queueRefresh(did, async () => {
+				await this.fetchProfile(did).catch((error: unknown) => {
+					this.ctx.log.warn({ did, err: error }, "profile.refreshFailed");
+				});
+			});
 		}
 	}
 
 	async isBot(did: string): Promise<boolean> {
-		const profile = await this.fetchProfile(did);
+		const profile = (await this.cachedProfiles([did])).get(did) ?? (await this.fetchProfile(did));
 
 		return selfLabelled((profile?.colibri as ColibriProfile | null) ?? null, BOT_LABEL);
 	}

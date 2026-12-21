@@ -4,7 +4,8 @@ import { PdsClient } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "../context.js";
-import { ActorViews, forgetProfileMisses } from "./actor.js";
+import { ActorViews } from "./actor.js";
+import { forgetProfileMisses } from "./profile-refresh.js";
 
 const ACTOR = "did:plc:7fkdlwjqmzcuvvpjbztkaaaa";
 const PDS = "https://pds.test";
@@ -150,6 +151,13 @@ describe("ActorViews.hydrate", () => {
 		await views.one(ACTOR);
 
 		expect(local).toHaveBeenCalledTimes(2);
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
+	it("answers isBot from the cached profile without fetching it", async () => {
+		respondWith(() => json(500, { error: "Unexpected", message: "fetched" }));
+
+		expect(await views.isBot(ACTOR)).toBe(false);
 		expect(fetch).not.toHaveBeenCalled();
 	});
 
