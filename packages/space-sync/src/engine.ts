@@ -1000,10 +1000,11 @@ export class SpaceSyncEngine {
 		const now = this.now();
 
 		if (state.expiresAt && state.expiresAt <= now && !state.released) {
-			this.log("registration.lapsed", {
-				space,
-				downMs: now.getTime() - state.expiresAt.getTime(),
-			});
+			this.log(
+				"registration.lapsed",
+				{ space, downMs: now.getTime() - state.expiresAt.getTime() },
+				state.registeredAt === null ? "debug" : "warn",
+			);
 		}
 
 		try {

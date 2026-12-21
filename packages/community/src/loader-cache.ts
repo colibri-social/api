@@ -4,6 +4,7 @@ export type LoaderCacheOptions = {
 	settleMs: number;
 	now?: () => number;
 	schedule?: (run: () => void, delayMs: number) => void;
+	onLookup?: (kind: string, hit: boolean) => void;
 };
 
 type Entry = {
@@ -32,7 +33,11 @@ export class LoaderCache {
 		const entries = this.byCommunity.get(community);
 		const hit = entries?.get(key);
 
-		if (hit && at - hit.at < this.options.ttlMs) return hit.value as Promise<T>;
+		const fresh = hit !== undefined && at - hit.at < this.options.ttlMs;
+
+		this.options.onLookup?.(key.split(" ", 1)[0] ?? key, fresh);
+
+		if (hit && fresh) return hit.value as Promise<T>;
 
 		if (hit) this.remove(community, key);
 		if (this.size >= this.options.maxEntries) this.evict(at);

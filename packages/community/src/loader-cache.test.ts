@@ -33,6 +33,32 @@ const cacheWith = (overrides: { maxEntries?: number } = {}) => {
 };
 
 describe("LoaderCache", () => {
+	it("reports each lookup as a hit or a miss by key kind", async () => {
+		const lookups: Array<[string, boolean]> = [];
+		let clock = 0;
+
+		const cache = new LoaderCache({
+			ttlMs: 1_000,
+			maxEntries: 100,
+			settleMs: 500,
+			now: () => clock,
+			onLookup: (kind, hit) => void lookups.push([kind, hit]),
+		});
+
+		await cache.get(COMMUNITY, `authz ${MEMBER}`, async () => "row");
+		await cache.get(COMMUNITY, `authz ${MEMBER}`, async () => "row");
+		clock += 1_000;
+		await cache.get(COMMUNITY, `authz ${MEMBER}`, async () => "row");
+		await cache.get(COMMUNITY, "roles", async () => "row");
+
+		expect(lookups).toEqual([
+			["authz", false],
+			["authz", true],
+			["authz", false],
+			["roles", false],
+		]);
+	});
+
 	it("shares one load for the same key until the entry expires", async () => {
 		const { cache, advance } = cacheWith();
 		const load = vi.fn(async () => "row");

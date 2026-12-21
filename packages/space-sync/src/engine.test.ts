@@ -889,6 +889,28 @@ describe("notify registrations", () => {
 		vi.useRealTimers();
 	});
 
+	it("logs registrations that lapsed before this start at debug only", async () => {
+		const logged: Array<{ event: string; level: string }> = [];
+		const clock = new Date("2026-08-23T00:00:00.000Z").getTime();
+
+		const { engine } = engineFor([], async () => undefined, {
+			now: () => new Date(clock),
+			engine: {
+				store: {
+					...store(),
+					listRegistrations: async () => [{ space: SPACE, expiresAt: new Date(clock - 3_600_000) }],
+				},
+				log: (event, _detail, level = "warn") => void logged.push({ event, level }),
+			},
+		});
+
+		await engine.start();
+		await engine.stop();
+
+		expect(logged).toContainEqual({ event: "registration.lapsed", level: "debug" });
+		expect(logged).not.toContainEqual({ event: "registration.lapsed", level: "warn" });
+	});
+
 	it("renews registrations while the first sweep after a start is still running", async () => {
 		vi.useFakeTimers();
 

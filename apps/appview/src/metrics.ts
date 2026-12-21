@@ -57,7 +57,8 @@ export type CounterName =
 	| "busReplayWaits"
 	| "eventFrames"
 	| "recordsRateLimited"
-	| "blobSources";
+	| "blobSources"
+	| "loaderCacheLookups";
 
 export type HistogramName = "xrpcDuration" | "syncLag" | "voiceJoinDuration" | "busDeliveryLag";
 
@@ -230,6 +231,10 @@ const COUNTERS: Record<CounterName, { name: string; description: string }> = {
 		name: "colibri_blob_sources",
 		description:
 			"Blob requests by where the bytes came from (memory, disk, shared or upstream) and variant",
+	},
+	loaderCacheLookups: {
+		name: "colibri_loader_cache_lookups",
+		description: "Loader cache lookups by cache, key kind and whether they hit",
 	},
 	eventFrames: {
 		name: "colibri_events_frames_sent",

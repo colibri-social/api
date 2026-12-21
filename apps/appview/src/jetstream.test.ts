@@ -143,7 +143,7 @@ const storedCursor = async () => {
 };
 
 const listen = async (options: ServerOptions = {}) => {
-	server = new WebSocketServer({ port: 0, ...options });
+	server = new WebSocketServer({ host: "127.0.0.1", port: 0, ...options });
 
 	server.on("connection", (socket, request) => {
 		requests.push(new URL(request.url ?? "/", "http://localhost"));
@@ -216,7 +216,7 @@ const startRejectingJetstream = async (rejectionFor: (url: URL) => Rejection | n
 		sockets.handleUpgrade(request, socket, head, (accepted) => connections.push(accepted));
 	});
 
-	await new Promise((resolve) => http.listen(0, () => resolve(null)));
+	await new Promise((resolve) => http.listen(0, "127.0.0.1", () => resolve(null)));
 
 	const { port } = http.address() as AddressInfo;
 

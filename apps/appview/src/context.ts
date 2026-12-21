@@ -257,15 +257,21 @@ export const createContext = async (config: Config) => {
 		...pdsFetchOption,
 	});
 
+	const cacheLookups = (cache: string) => {
+		return (kind: string, hit: boolean) => {
+			count("loaderCacheLookups", { cache, kind, result: hit ? "hit" : "miss" });
+		};
+	};
+
 	const loader = new CommunityLoader({
 		db: database.db,
 		tables: database.tables,
-		cache: LOADER_CACHE,
+		cache: { ...LOADER_CACHE, onLookup: cacheLookups("loader") },
 	});
 
 	const authzChanges = createAuthzChanges();
 
-	const movedCache = new LoaderCache(LOADER_CACHE);
+	const movedCache = new LoaderCache({ ...LOADER_CACHE, onLookup: cacheLookups("moved") });
 
 	authzChanges.subscribe((change) => {
 		if (change.collection === COLLECTIONS.label) {
