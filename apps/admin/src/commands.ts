@@ -631,6 +631,22 @@ export const rolloutNow = async (admin: Admin, grace: string | undefined): Promi
 	await runOrder(admin, { kind: "rolloutNow", id: randomUUID(), graceMinutes });
 };
 
+export const rolloutRestart = async (admin: Admin, grace: string | undefined): Promise<void> => {
+	const graceMinutes = grace === undefined ? DEFAULT_ROLLOUT_GRACE_MINUTES : parseGrace(grace);
+
+	await admin.confirm({
+		risk: "disruptive",
+		title: "restart every node now",
+		effects: [
+			"Restarts every node on the stable image, one at a time: sub nodes, then the failover node, then the main node. Each node picks up its .env and the shared config again.",
+			`Each node drains for ${graceMinutes} minutes, and its sockets and calls move to other nodes.`,
+			"Without a failover node, writes wait for up to WRITE_QUEUE_SECONDS while the main node restarts.",
+		],
+	});
+
+	await runOrder(admin, { kind: "rolloutNow", id: randomUUID(), graceMinutes, restart: true });
+};
+
 export const networkDown = async (admin: Admin, grace: string | undefined): Promise<void> => {
 	const nodes = (await admin.registry.list()).filter((node) => node.state !== "retired");
 	const sockets = nodes.reduce((total, node) => total + node.connections, 0);

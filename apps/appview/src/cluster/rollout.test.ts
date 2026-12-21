@@ -318,6 +318,21 @@ describe("createRollout", () => {
 		expect(runs).toEqual([]);
 	});
 
+	it("restarts every node on the stable version when asked to restart them all", async () => {
+		const { deps, runs } = setup([
+			row("hel-1", { roles: ["main", "api"], version: "2.0.0" }),
+			row("eu-2", { version: "2.0.0" }),
+		]);
+
+		expect(await createRollout(deps).tick({ restartAll: true })).toBe("restarting");
+
+		expect(runs.map((run) => [run.host, run.vars.pull_only === true])).toEqual([
+			["eu-2.tail", true],
+			["eu-2.tail", false],
+			["hel-1.tail", false],
+		]);
+	});
+
 	it("skips parked and silent nodes", async () => {
 		const { deps, runs } = setup([
 			row("hel-1", { version: "2.0.0" }),

@@ -31,7 +31,7 @@ export type ClusterOrder =
 	| { kind: "deployMonitoring"; id: string; node: string }
 	| { kind: "failback"; id: string; node: string; force?: boolean }
 	| { kind: "switchoverCheck"; id: string; node: string }
-	| { kind: "rolloutNow"; id: string; graceMinutes: number }
+	| { kind: "rolloutNow"; id: string; graceMinutes: number; restart?: boolean }
 	| { kind: "backup"; id: string; type: BackupType }
 	| { kind: "networkDown"; id: string; graceMinutes?: number }
 	| { kind: "networkUp"; id: string };
@@ -80,7 +80,7 @@ export type OrderDeps = {
 	};
 	rollout?: {
 		running: () => boolean;
-		now: (graceMinutes: number) => Promise<unknown>;
+		now: (graceMinutes: number, restart: boolean) => Promise<unknown>;
 		hurry: (graceMinutes: number) => void;
 	};
 	backup?: {
@@ -550,6 +550,15 @@ const rolloutNow = async (
 		);
 	}
 
+	const restart = order.restart === true;
+
+	if (restart && rollout.running()) {
+		return refused(
+			order,
+			"a rollout is running already. Restart the nodes once it's done, since it restarts every node it updates",
+		);
+	}
+
 	await deps.registry.resumeRollout();
 
 	if (rollout.running()) {
@@ -561,7 +570,7 @@ const rolloutNow = async (
 		);
 	}
 
-	const work = rollout.now(order.graceMinutes);
+	const work = rollout.now(order.graceMinutes, restart);
 
 	if (deps.background) {
 		deps.background(work);
@@ -569,9 +578,13 @@ const rolloutNow = async (
 		void work.catch(() => {});
 	}
 
+	const action = restart
+		? "restarting every node on the stable image now"
+		: "updating every node to the stable image now";
+
 	return done(
 		order,
-		`updating every node to the stable image now, one at a time, giving clients ${order.graceMinutes} minutes to move. Follow it with docker compose logs -f appview | grep rollout`,
+		`${action}, one at a time, giving clients ${order.graceMinutes} minutes to move. Follow it with docker compose logs -f appview | grep rollout`,
 	);
 };
 

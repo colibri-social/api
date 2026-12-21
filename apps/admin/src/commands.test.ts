@@ -28,6 +28,7 @@ import {
 	parseRoles,
 	RefusedError,
 	rolloutNow,
+	rolloutRestart,
 	statusDeploy,
 	UsageError,
 } from "./commands.js";
@@ -198,6 +199,14 @@ describe("node commands", () => {
 		expect(admin.sendOrder).toHaveBeenNthCalledWith(
 			2,
 			expect.objectContaining({ kind: "rolloutNow", graceMinutes: 1.5 }),
+		);
+	});
+
+	it("asks the main node to restart every node", async () => {
+		await rolloutRestart(admin, "1m");
+
+		expect(admin.sendOrder).toHaveBeenCalledWith(
+			expect.objectContaining({ kind: "rolloutNow", graceMinutes: 1, restart: true }),
 		);
 	});
 

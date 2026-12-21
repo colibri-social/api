@@ -551,7 +551,7 @@ describe("rollout orders", () => {
 		const result = await handleOrder(deps, { kind: "rolloutNow", id: "r1", graceMinutes: 2 });
 
 		expect(result.ok).toBe(true);
-		expect(now).toHaveBeenCalledWith(2);
+		expect(now).toHaveBeenCalledWith(2, false);
 		expect(await deps.registry.rolloutPaused()).toBe(false);
 	});
 
@@ -570,6 +570,36 @@ describe("rollout orders", () => {
 		expect(hurry).toHaveBeenCalledWith(2);
 		expect(now).not.toHaveBeenCalled();
 		expect(await deps.registry.rolloutPaused()).toBe(false);
+	});
+
+	it("starts a restart of every node", async () => {
+		const now = vi.fn(async () => "restarting");
+
+		deps = { ...deps, rollout: { running: () => false, now, hurry: vi.fn() } };
+
+		const result = await handleOrder(deps, {
+			kind: "rolloutNow",
+			id: "r4",
+			graceMinutes: 2,
+			restart: true,
+		});
+
+		expect(result.ok).toBe(true);
+		expect(now).toHaveBeenCalledWith(2, true);
+	});
+
+	it("refuses a restart while a rollout runs", async () => {
+		const now = vi.fn();
+		const hurry = vi.fn();
+
+		const result = await handleOrder(
+			{ ...deps, rollout: { running: () => true, now, hurry } },
+			{ kind: "rolloutNow", id: "r5", graceMinutes: 2, restart: true },
+		);
+
+		expect(result.ok).toBe(false);
+		expect(hurry).not.toHaveBeenCalled();
+		expect(now).not.toHaveBeenCalled();
 	});
 
 	it("refuses without a rollout", async () => {

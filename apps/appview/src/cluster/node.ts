@@ -634,9 +634,9 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 						rollout: {
 							running: () => rollout.running,
 							hurry: (graceMinutes: number) => rollout.hurry(graceMinutes),
-							now: (graceMinutes: number) =>
+							now: (graceMinutes: number, restart: boolean) =>
 								rollout
-									.tick({ graceMinutes })
+									.tick({ graceMinutes, restartAll: restart })
 									.catch((error: unknown) => log.error({ err: error }, "rollout.tickFailed")),
 						},
 					}

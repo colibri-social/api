@@ -49,6 +49,7 @@ import {
 	RefusedError,
 	rollout,
 	rolloutNow,
+	rolloutRestart,
 	statusDeploy,
 	UsageError,
 } from "./commands.js";
@@ -100,6 +101,7 @@ Network
 Rollouts
   rollout pause|resume
   rollout now [--grace 2m]                                     [disruptive]
+  rollout restart [--grace 2m]                                 [disruptive]
 
 Status page and monitoring
   status
@@ -619,6 +621,8 @@ const main = async (): Promise<void> => {
 				return rollout(admin, false);
 			case "rollout now":
 				return rolloutNow(admin, values.grace);
+			case "rollout restart":
+				return rolloutRestart(admin, values.grace);
 			case "federation list":
 				return federationList(admin);
 			case "federation block":

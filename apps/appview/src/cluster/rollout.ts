@@ -14,6 +14,7 @@ const FORCED_RETRY_MS = 10_000;
 
 type TickOptions = {
 	graceMinutes?: number;
+	restartAll?: boolean;
 };
 
 type RolloutOutcome =
@@ -346,7 +347,10 @@ export const createRollout = (deps: RolloutDeps): Rollout => {
 		const since = now() - PEER_HEARTBEAT_WINDOW_MS;
 
 		const behind = (await deps.registry.list()).filter(
-			(node) => node.state === "active" && fresh(node, since) && node.version !== target.version,
+			(node) =>
+				node.state === "active" &&
+				fresh(node, since) &&
+				(options.restartAll === true || node.version !== target.version),
 		);
 
 		if (behind.length === 0) {
@@ -388,6 +392,7 @@ export const createRollout = (deps: RolloutDeps): Rollout => {
 				version: target.version,
 				nodes: behind.map((node) => node.id),
 				...(options.graceMinutes === undefined ? {} : { graceMinutes: options.graceMinutes }),
+				...(options.restartAll ? { restartAll: true } : {}),
 			},
 			"rollout.started",
 		);
