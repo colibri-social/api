@@ -445,6 +445,24 @@ describe("EventServer", () => {
 		ws.close();
 	});
 
+	it("keeps a bridge's channels when only a label changes", async () => {
+		bridgeLinks.add(CHANNEL);
+
+		const ws = connect("bridge-token");
+
+		await waitForOpen(ws);
+		await subscribed(ws, CHANNEL);
+
+		bridgeLinks.delete(CHANNEL);
+		authzChanges.publish({ community: COMMUNITY, collection: COLLECTIONS.label });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+
+		expect(heldOfType(ws, "channelEvent")).toEqual([]);
+		expect(heldOfType(ws, "subscribed")).toEqual([]);
+
+		ws.close();
+	});
+
 	it("hands thread events to a bridge holding a linked channel, and to nobody else", async () => {
 		bridgeLinks.add(CHANNEL);
 

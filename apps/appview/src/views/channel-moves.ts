@@ -7,9 +7,9 @@ import {
 	movedOutOf,
 	movedPlacementKey,
 	movedPlacements,
+	type SuppressionDeps,
 } from "@colibri-social/projections";
 import { and, eq, or } from "drizzle-orm";
-import type { AppContext } from "../context.js";
 
 export type MessageRow = Schema["messages"]["$inferSelect"];
 
@@ -19,7 +19,7 @@ export type Placed = { row: MessageRow; key: string };
 
 export type MovedIn = { rows: MessageRow[]; placements: Map<string, string> };
 
-type Database = AppContext["database"];
+type Database = SuppressionDeps;
 
 export const placementRefKey = (row: MessageRow): string => {
 	return movedPlacementKey(row.space, row.author, row.rkey);

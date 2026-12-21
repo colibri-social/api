@@ -29,6 +29,7 @@ import {
 import { movedInto, movedIntoMany } from "@colibri-social/projections";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
+import { labelReads } from "../label-reads.js";
 import type { ChannelViews } from "./channel.js";
 import { CHANNEL_CHECK_CONCURRENCY } from "./channel-unread.js";
 import { followedThreads } from "./thread-follows.js";
@@ -171,7 +172,7 @@ export class ThreadViews {
 				),
 				this.channels.latestSummaries(spaces, authz.community, viewer, authz),
 				threadUnreadCandidates(this.ctx, viewer, readable, sources),
-				movedIntoMany(this.ctx.database, spaces, sources),
+				movedIntoMany(labelReads(this.ctx), spaces, sources),
 			]);
 
 		return mapWithConcurrency(readable, CHANNEL_CHECK_CONCURRENCY, async (row) => {
@@ -251,7 +252,7 @@ export class ThreadViews {
 				.from(messageTable)
 				.where(eq(messageTable.space, row.space))
 				.orderBy(desc(messageTable.placement)),
-			movedInto(this.ctx.database, row.space, sources),
+			movedInto(labelReads(this.ctx), row.space, sources),
 			this.ctx.database.db
 				.select({ did: followTable.did })
 				.from(followTable)

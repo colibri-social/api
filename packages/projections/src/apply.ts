@@ -52,6 +52,7 @@ const AUTHZ_COLLECTIONS: ReadonlySet<string> = new Set<string>([
 	COLLECTIONS.thread,
 	COLLECTIONS.moderation,
 	COLLECTIONS.bridgeRegistration,
+	COLLECTIONS.label,
 ]);
 
 const announceAuthzChange = (deps: ProjectionDeps, ref: RecordRef): void => {

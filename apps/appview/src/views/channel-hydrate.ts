@@ -21,6 +21,7 @@ import {
 import { parseSpaceRef, spaceRecordUri } from "@colibri-social/space";
 import { inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
+import { labelReads } from "../label-reads.js";
 import { linkUrisOf } from "../link-embeds.js";
 import type { DeletedMessageView, HydrateOptions, MessageView } from "./channel.js";
 import { attachmentViews, type RawForward, rowAttachments } from "./channel-attachments.js";
@@ -76,7 +77,7 @@ const movedParents = async (
 
 	const wanted = new Set(keys.map((key) => messageRefKey(key.author, key.rkey)));
 
-	const moved = (await movedInto(ctx.database, space, sources)).filter((entry) =>
+	const moved = (await movedInto(labelReads(ctx), space, sources)).filter((entry) =>
 		wanted.has(messageRefKey(entry.author, entry.rkey)),
 	);
 

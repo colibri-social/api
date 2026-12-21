@@ -11,6 +11,8 @@ export {
 	messageFutureRefusal,
 	messageTimeRefusal,
 } from "./mappers/channel.js";
+export * from "./moved.js";
+export type { MovedCache } from "./moved-cache.js";
 export * from "./placement.js";
 export * from "./preferences.js";
 export * from "./projector.js";

@@ -10,6 +10,7 @@ import {
 	CommunityLoader,
 	CommunityProvisioner,
 	CommunityWriter,
+	LoaderCache,
 	RateLimitKeys,
 	SecretBox,
 	spaceRegistry,
@@ -28,6 +29,7 @@ import {
 	ServiceAuth,
 	serviceId,
 } from "@colibri-social/identity";
+import { COLLECTIONS } from "@colibri-social/lexicons";
 import type { ProjectionDeps } from "@colibri-social/projections";
 import {
 	DidDocumentSpaceHostResolver,
@@ -255,7 +257,17 @@ export const createContext = async (config: Config) => {
 
 	const authzChanges = createAuthzChanges();
 
-	authzChanges.subscribe((change) => loader.invalidate(change.community));
+	const movedCache = new LoaderCache(LOADER_CACHE);
+
+	authzChanges.subscribe((change) => {
+		if (change.collection === COLLECTIONS.label) {
+			movedCache.invalidate(change.community);
+
+			return;
+		}
+
+		loader.invalidate(change.community);
+	});
 
 	const rateLimitReporter = new RateLimitReporter(log);
 
@@ -533,6 +545,7 @@ export const createContext = async (config: Config) => {
 		announce: silentAnnouncer as Announcer,
 		voiceRoster: emptyVoiceRoster as VoiceRoster,
 		authzChanges: authzChanges as AuthzChanges,
+		movedCache: movedCache as LoaderCache | undefined,
 		config,
 		log,
 		database,

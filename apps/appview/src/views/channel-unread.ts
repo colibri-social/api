@@ -5,6 +5,7 @@ import { asSpaceRef, asTid } from "@colibri-social/lexicons";
 import { hiddenFrom, messageLabels, messageRefKey, movedOutOf } from "@colibri-social/projections";
 import { and, asc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import type { AppContext } from "../context.js";
+import { labelReads } from "../label-reads.js";
 import type { UnreadStatus } from "./channel.js";
 import { groupBySpace, movedIn, placementRefKey } from "./channel-moves.js";
 import { labelSources } from "./channel-policy.js";
@@ -27,7 +28,7 @@ const hasUnreadMovedIn = async (
 	sources: readonly string[],
 	cursor: string | undefined,
 ): Promise<boolean> => {
-	const arrived = await movedIn(ctx.database, space, sources);
+	const arrived = await movedIn(labelReads(ctx), space, sources);
 
 	const fresh = arrived.rows.filter((row) => {
 		const placement = arrived.placements.get(placementRefKey(row)) ?? row.placement;
@@ -59,7 +60,7 @@ export const hasUnreadMessages = async (
 	if (candidate?.messages === false) return false;
 
 	const table = ctx.database.tables.messages;
-	const gone = await movedOutOf(ctx.database, space, sources);
+	const gone = await movedOutOf(labelReads(ctx), space, sources);
 	let after = cursor;
 
 	for (let batch = 0; batch < UNREAD_SCAN_BATCHES_MAX; batch += 1) {

@@ -12,6 +12,7 @@ export * from "./heal.js";
 export * from "./host-record.js";
 export * from "./legacy.js";
 export * from "./loader.js";
+export { LoaderCache } from "./loader-cache.js";
 export * from "./membership.js";
 export * from "./migrate.js";
 export * from "./moderation.js";

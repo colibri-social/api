@@ -4,7 +4,7 @@ import type { WriteMode } from "@colibri-social/appview-db";
 import { decideSpaceAccess, has } from "@colibri-social/community";
 import { ServiceAuthError } from "@colibri-social/identity";
 import type { Permission } from "@colibri-social/lexicons";
-import { isThreadSpaceType, social, spaceTypeOf } from "@colibri-social/lexicons";
+import { COLLECTIONS, isThreadSpaceType, social, spaceTypeOf } from "@colibri-social/lexicons";
 import { parseSpaceRef, tryParseSpaceRef } from "@colibri-social/space";
 import type { NotifyWriteHint } from "@colibri-social/space-sync";
 import { type WebSocket, WebSocketServer } from "ws";
@@ -148,6 +148,8 @@ export class EventServer {
 		this.communities = new CommunityViews(ctx, new ActorViews(ctx));
 
 		this.stopWatchingAuthz = ctx.authzChanges.subscribe((change) => {
+			if (change.collection === COLLECTIONS.label) return;
+
 			void this.revalidate(change.community).catch((error: unknown) => {
 				ctx.log.warn(
 					{ community: change.community, reason: error instanceof Error ? error.message : error },

@@ -14,6 +14,7 @@ import { tryParseSpaceRef } from "@colibri-social/space";
 import { and, eq, inArray } from "drizzle-orm";
 import type { Request, Response, Router } from "express";
 import type { AppContext } from "../context.js";
+import { labelReads } from "../label-reads.js";
 import { verifyMediaGrant } from "../media-token.js";
 import { asyncHandler } from "./async-handler.js";
 
@@ -54,7 +55,7 @@ const movedSourceFor = async (
 	const community = await ctx.loader.community(parsed.authority);
 	const sources = [...new Set([...(community?.labelers ?? []), parsed.authority])];
 
-	const moved = (await movedInto(ctx.database, parsed.uri, sources)).filter(
+	const moved = (await movedInto(labelReads(ctx), parsed.uri, sources)).filter(
 		(entry) => entry.author === did,
 	);
 

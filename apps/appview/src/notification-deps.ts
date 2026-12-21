@@ -50,5 +50,6 @@ export const notificationDeps = (ctx: AppContext): NotificationDeps => {
 		mayRead: (space, did) => mayReadSpace(ctx, space, did),
 		usesOtherAppviews: (dids) => ctx.deliveries.elsewhere(dids),
 		labelSources: (community) => labelSources(ctx, community),
+		movedCache: ctx.movedCache,
 	};
 };

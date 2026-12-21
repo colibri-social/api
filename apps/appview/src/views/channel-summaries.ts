@@ -22,6 +22,7 @@ import {
 } from "@colibri-social/projections";
 import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
 import type { AppContext } from "../context.js";
+import { labelReads } from "../label-reads.js";
 import type { ChannelSummary } from "./channel.js";
 import {
 	attachmentKindOf,
@@ -151,8 +152,8 @@ export const latestSummaries = async (
 	const sources = [...new Set([...(communityRow?.labelers ?? []), community])];
 
 	const [goneBySpace, arrivedBySpace] = await Promise.all([
-		movedOutOfMany(ctx.database, spaces, sources),
-		movedInMany(ctx.database, spaces, sources),
+		movedOutOfMany(labelReads(ctx), spaces, sources),
+		movedInMany(labelReads(ctx), spaces, sources),
 	]);
 
 	const found = await mapWithConcurrency(spaces, SUMMARY_CONCURRENCY, async (space) => {

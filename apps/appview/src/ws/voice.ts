@@ -11,7 +11,7 @@ import {
 	voicePermissionKeys,
 } from "@colibri-social/community";
 import { ServiceAuthError } from "@colibri-social/identity";
-import { asDid, asSpaceRef, SPACE_TYPES, social } from "@colibri-social/lexicons";
+import { asDid, asSpaceRef, COLLECTIONS, SPACE_TYPES, social } from "@colibri-social/lexicons";
 import { parseSpaceRef } from "@colibri-social/space";
 import type { VoiceSfu } from "@colibri-social/voice";
 import { trace } from "@opentelemetry/api";
@@ -168,6 +168,8 @@ export class VoiceServer {
 		if (ctx.voice) this.wireVoiceEvents(ctx.voice);
 
 		this.stopWatchingAuthz = ctx.authzChanges.subscribe((change) => {
+			if (change.collection === COLLECTIONS.label) return;
+
 			void this.revalidate(change.community).catch((error: unknown) => {
 				ctx.log.warn(
 					{ community: change.community, reason: error instanceof Error ? error.message : error },

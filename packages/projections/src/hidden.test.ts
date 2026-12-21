@@ -1,12 +1,8 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import { COLLECTIONS, LABEL_VALUES } from "@colibri-social/lexicons";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-	messageLabelsMany,
-	messageRefKey,
-	movedDestinationsMany,
-	movedIntoMany,
-} from "./hidden.js";
+import { messageLabelsMany, messageRefKey } from "./hidden.js";
+import { movedDestinationsMany, movedIntoMany } from "./moved.js";
 
 const COMMUNITY = "did:plc:7fkdlwjqmzcuvvpjbztkcccc";
 const AUTHOR = "did:plc:7fkdlwjqmzcuvvpjbztkaaaa";
@@ -87,6 +83,6 @@ describe("batched label lookups", () => {
 		const into = await movedIntoMany(database, [THREAD, SECOND], [COMMUNITY]);
 
 		expect(into.get(THREAD)?.map((entry) => entry.source)).toEqual([FIRST]);
-		expect(into.get(SECOND)).toBeUndefined();
+		expect(into.get(SECOND)).toEqual([]);
 	});
 });

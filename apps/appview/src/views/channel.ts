@@ -5,6 +5,7 @@ import { messageRefKey, movedOutOf } from "@colibri-social/projections";
 import { parseSpaceRef } from "@colibri-social/space";
 import { and, asc, desc, eq, gt, gte, lt, lte } from "drizzle-orm";
 import type { AppContext } from "../context.js";
+import { labelReads } from "../label-reads.js";
 import type { ActorViews } from "./actor.js";
 import { signedForViewer } from "./channel-attachments.js";
 import { hydrateMessages } from "./channel-hydrate.js";
@@ -110,7 +111,7 @@ export class ChannelViews {
 		hydration: HydrateOptions,
 	): Promise<MessagePage> {
 		const sources = await this.sourcesFor(space, hydration);
-		const placement = await placementOf(this.ctx.database, space, around, sources);
+		const placement = await placementOf(labelReads(this.ctx), space, around, sources);
 		const newerLimit = Math.floor(limit / 2);
 
 		const [older, newer] = await Promise.all([
@@ -163,8 +164,8 @@ export class ChannelViews {
 			: undefined;
 
 		const [gone, arrived, native] = await Promise.all([
-			movedOutOf(this.ctx.database, space, sources),
-			movedIn(this.ctx.database, space, sources),
+			movedOutOf(labelReads(this.ctx), space, sources),
+			movedIn(labelReads(this.ctx), space, sources),
 			this.ctx.database.db
 				.select()
 				.from(table)
@@ -270,7 +271,7 @@ export class ChannelViews {
 		if (!view || readingSpace === space) return view ?? null;
 
 		const sources = await this.sourcesFor(readingSpace, options);
-		const { placements } = await movedIn(this.ctx.database, readingSpace, sources);
+		const { placements } = await movedIn(labelReads(this.ctx), readingSpace, sources);
 		const placement = placements.get(placementRefKey(row));
 
 		return placement ? { ...view, placement: asTid(placement) } : view;

@@ -3,6 +3,7 @@ import { spaceRecordUri } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { applyChange } from "./apply.js";
 import {
+	authzChanges,
 	COMMUNITY,
 	closeProjectionFixture,
 	database,
@@ -387,6 +388,11 @@ describe("labels", () => {
 		expect(row?.src).toBe(COMMUNITY);
 		expect(row?.val).toBe("hidden");
 		expect(row?.subjectRkey).toBe("3mry5ybrkzc22");
+
+		expect(authzChanges).toContainEqual({
+			community: COMMUNITY,
+			collection: "social.colibri.beta.label",
+		});
 	});
 
 	it("accepts a label from a third-party labeler, leaving trust to the reader", async () => {
