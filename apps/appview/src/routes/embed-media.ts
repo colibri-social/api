@@ -25,6 +25,10 @@ const asString = (value: unknown): string | undefined => {
 	return typeof value === "string" && value.length > 0 ? value : undefined;
 };
 
+const hostOf = (target: string): string | null => {
+	return URL.canParse(target) ? new URL(target).host : null;
+};
+
 const fail = (res: Response, status: number, error: string, message: string): void => {
 	res.status(status).json({ error, message });
 };
@@ -66,13 +70,18 @@ export const mountEmbedMediaRoutes = (ctx: AppContext, app: Router): void => {
 		} catch (error) {
 			const reason = isEmbedError(error) ? error.reason : "could not be fetched";
 
-			ctx.log.debug({ kind, reason }, "embed.fetchFailed");
+			ctx.log.warn({ kind, host: hostOf(target), reason }, "embed.fetchFailed");
 			fail(res, 502, "NotFetchable", reason);
 
 			return;
 		}
 
 		if (upstream.statusCode >= 400) {
+			ctx.log.warn(
+				{ kind, host: hostOf(target), status: upstream.statusCode },
+				"embed.originRefused",
+			);
+
 			fail(res, 502, "NotFetchable", `the origin answered ${upstream.statusCode}`);
 
 			return;
