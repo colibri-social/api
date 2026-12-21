@@ -1,5 +1,17 @@
 # @colibri-social/community
 
+## 2.21.26
+
+### Patch Changes
+
+- a714814: Count loader cache hits and misses by cache and key kind
+- 2c0f768: Cache moved message lookups per Space, cleared on every node when a label lands, label changes no longer revalidate ws and voice connections
+- Updated dependencies [5dfdb66]
+- Updated dependencies [ca87cf6]
+- Updated dependencies [2c0f768]
+- Updated dependencies [7273ac8]
+  - @colibri-social/projections@1.19.16
+
 ## 2.21.25
 
 ### Patch Changes

@@ -1,5 +1,18 @@
 # @colibri-social/notifications
 
+## 1.13.23
+
+### Patch Changes
+
+- 5dfdb66: Batch notification label and move lookups per Space, cache legacy repo reads for 5 minutes, one query for migration jobs
+- ca87cf6: Less DB reads for notifications, properly handle missing files
+- 2c0f768: Cache moved message lookups per Space, cleared on every node when a label lands, label changes no longer revalidate ws and voice connections
+- Updated dependencies [5dfdb66]
+- Updated dependencies [ca87cf6]
+- Updated dependencies [2c0f768]
+- Updated dependencies [7273ac8]
+  - @colibri-social/projections@1.19.16
+
 ## 1.13.22
 
 ### Patch Changes

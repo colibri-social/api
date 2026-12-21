@@ -1,5 +1,44 @@
 # @colibri-social/appview
 
+## 2.49.22
+
+### Patch Changes
+
+- 5dfdb66: Batch notification label and move lookups per Space, cache legacy repo reads for 5 minutes, one query for migration jobs
+- a714814: Count loader cache hits and misses by cache and key kind
+- 14d193d: Add colibri-admin rollout restart, drains and restarts every node on the stable image for config-only changes
+- cb1cef6: Size the primary pool per-node with `DATABASE_WRITE_MAX_CONNECTIONS`, falls back to `DATABASE_MAX_CONNECTIONS`
+- dc44cf5: Log origin host and status for embed image and video 502s
+- ca87cf6: Checked unread state in one query for a whole page, count moved messages in one query, limit to 8 parallel workers.
+- 7d105f3: Drop the separate render limit in `BlobService`
+- edff5d7: Sub nodes only forward write hints to the main node, no local space-sync fallback
+- 5038c7b: Longer keep-alive for blob fetches, optional PDS_ORIGIN_HOST to reach the PDS without the CDN, blob cache source metric
+- 5a8c927: Read polyfill blob lookups from the replica, primary only for blobs the replica has not seen yet
+- 410f8ea: Back off per PDS host on rate limits for space-sync and emoji tracking, answer 429 with retry-after, log as warning
+- ca87cf6: Less DB reads for notifications, properly handle missing files
+- 2ab2a4a: Fence a database that comes back as primary behind a newer one even when the database URL only lists itself, refuse to take main while the local database is behind
+- 2c0f768: Cache moved message lookups per Space, cleared on every node when a label lands, label changes no longer revalidate ws and voice connections
+- 32bffca: Add `colibri-admin db hosts` to write every Postgres host into each node's DATABASE_URL, point the switchover warning at it
+- 32bffca: Look up thread anchors for a message page while it hydrates
+- 7273ac8: Batch DB queries for channel previews, unread markers, moved messages. Use pre-checl result in unread check
+- Updated dependencies [5dfdb66]
+- Updated dependencies [a714814]
+- Updated dependencies [e2cb894]
+- Updated dependencies [1c207fb]
+- Updated dependencies [ca87cf6]
+- Updated dependencies [7d105f3]
+- Updated dependencies [5038c7b]
+- Updated dependencies [410f8ea]
+- Updated dependencies [ca87cf6]
+- Updated dependencies [2c0f768]
+- Updated dependencies [7273ac8]
+- Updated dependencies [a714814]
+  - @colibri-social/notifications@1.13.23
+  - @colibri-social/projections@1.19.16
+  - @colibri-social/community@2.21.26
+  - @colibri-social/space-sync@0.10.15
+  - @colibri-social/blobs@0.5.9
+
 ## 2.49.21
 
 ### Patch Changes

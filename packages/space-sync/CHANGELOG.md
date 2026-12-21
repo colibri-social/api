@@ -1,5 +1,14 @@
 # @colibri-social/space-sync
 
+## 0.10.15
+
+### Patch Changes
+
+- e2cb894: Renew notify registrations during the startup sweep, one registration call per space at a time
+- 1c207fb: Park repo hosts that answer 404 without an XRPC error, park a space when a repo sync finds no delegation token and skip its repos until it wakes
+- 410f8ea: Back off per PDS host on rate limits for space-sync and emoji tracking, answer 429 with retry-after, log as warning
+- a714814: Log registrations that lapsed before the engine started at debug
+
 ## 0.10.14
 
 ### Patch Changes

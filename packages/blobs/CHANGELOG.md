@@ -1,5 +1,13 @@
 # @colibri-social/blobs
 
+## 0.5.9
+
+### Patch Changes
+
+- 7d105f3: Drop the separate render limit in `BlobService`
+- 5038c7b: Longer keep-alive for blob fetches, optional PDS_ORIGIN_HOST to reach the PDS without the CDN, blob cache source metric
+- ca87cf6: Less DB reads for notifications, properly handle missing files
+
 ## 0.5.8
 
 ### Patch Changes

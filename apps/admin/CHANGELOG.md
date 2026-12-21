@@ -1,5 +1,32 @@
 # @colibri-social/admin
 
+## 0.5.36
+
+### Patch Changes
+
+- 14d193d: Add colibri-admin rollout restart, drains and restarts every node on the stable image for config-only changes
+- 32bffca: Add `colibri-admin db hosts` to write every Postgres host into each node's DATABASE_URL, point the switchover warning at it
+- Updated dependencies [5dfdb66]
+- Updated dependencies [a714814]
+- Updated dependencies [14d193d]
+- Updated dependencies [cb1cef6]
+- Updated dependencies [dc44cf5]
+- Updated dependencies [ca87cf6]
+- Updated dependencies [7d105f3]
+- Updated dependencies [edff5d7]
+- Updated dependencies [5038c7b]
+- Updated dependencies [5a8c927]
+- Updated dependencies [410f8ea]
+- Updated dependencies [ca87cf6]
+- Updated dependencies [2ab2a4a]
+- Updated dependencies [2c0f768]
+- Updated dependencies [32bffca]
+- Updated dependencies [32bffca]
+- Updated dependencies [7273ac8]
+  - @colibri-social/appview@2.49.22
+  - @colibri-social/community@2.21.26
+  - @colibri-social/blobs@0.5.9
+
 ## 0.5.35
 
 ### Patch Changes
