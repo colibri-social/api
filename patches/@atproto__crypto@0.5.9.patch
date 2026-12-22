@@ -1,0 +1,71 @@
+diff --git a/dist/p256/encoding.js b/dist/p256/encoding.js
+index 75926fd9d79af9b113931f0a590850be3713df56..5c8cdedb5d990e05ed47805a198c0b0b068cdae2 100644
+--- a/dist/p256/encoding.js
++++ b/dist/p256/encoding.js
+@@ -1,13 +1,22 @@
+-import { p256 } from '@noble/curves/p256';
++import { ECDH } from 'node:crypto';
++export const assertPubkeyFormat = (bytes) => {
++    const compressed = bytes.length === 33 && (bytes[0] === 2 || bytes[0] === 3);
++    const uncompressed = bytes.length === 65 && bytes[0] === 4;
++    if (!compressed && !uncompressed) {
++        throw new Error('Invalid P-256 public key');
++    }
++};
++const convert = (bytes, format) => {
++    assertPubkeyFormat(bytes);
++    return new Uint8Array(ECDH.convertKey(bytes, 'prime256v1', undefined, undefined, format));
++};
+ export const compressPubkey = (pubkeyBytes) => {
+-    const point = p256.ProjectivePoint.fromHex(pubkeyBytes);
+-    return point.toRawBytes(true);
++    return convert(pubkeyBytes, 'compressed');
+ };
+ export const decompressPubkey = (compressed) => {
+     if (compressed.length !== 33) {
+         throw new Error('Expected 33 byte compress pubkey');
+     }
+-    const point = p256.ProjectivePoint.fromHex(compressed);
+-    return point.toRawBytes(false);
++    return convert(compressed, 'uncompressed');
+ };
+ //# sourceMappingURL=encoding.js.map
+\ No newline at end of file
+diff --git a/dist/p256/keypair.js b/dist/p256/keypair.js
+index d9075e0b538cc11676c3b60629a2b3f1401cae65..24d54abe747eb393d0403cecb9610b619bd6fdc3 100644
+--- a/dist/p256/keypair.js
++++ b/dist/p256/keypair.js
+@@ -1,14 +1,21 @@
++import { createECDH } from 'node:crypto';
+ import { p256 } from '@noble/curves/p256';
+ import { sha256 } from '@noble/hashes/sha256';
+ import { fromString as ui8FromString, toString as ui8ToString, } from 'uint8arrays';
+ import { P256_JWT_ALG } from '../const.js';
+ import * as did from '../did.js';
++import { assertPubkeyFormat } from './encoding.js';
+ export class P256Keypair {
+     constructor(privateKey, exportable) {
+         this.privateKey = privateKey;
+         this.exportable = exportable;
+         this.jwtAlg = P256_JWT_ALG;
+-        this.publicKey = p256.getPublicKey(privateKey);
++        if (!p256.utils.isValidPrivateKey(privateKey)) {
++            throw new Error('Invalid P-256 private key');
++        }
++        this.native = createECDH('prime256v1');
++        this.native.setPrivateKey(privateKey);
++        this.publicKey = new Uint8Array(this.native.getPublicKey(null, 'compressed'));
+     }
+     static async create(opts) {
+         const { exportable = false } = opts || {};
+@@ -40,8 +47,8 @@ export class P256Keypair {
+      * uncompressed). Returns the 32-byte x-coordinate of the shared point.
+      */
+     ecdh(publicKey) {
+-        const sharedPoint = p256.getSharedSecret(this.privateKey, publicKey, true);
+-        return sharedPoint.slice(1);
++        assertPubkeyFormat(publicKey);
++        return new Uint8Array(this.native.computeSecret(publicKey));
+     }
+     async export() {
+         if (!this.exportable) {

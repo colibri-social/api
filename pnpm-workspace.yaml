@@ -69,3 +69,6 @@ allowBuilds:
   "@sentry/cli": false
   "@firebase/util": false
   core-js: false
+
+patchedDependencies:
+  "@atproto/crypto@0.5.9": patches/@atproto__crypto@0.5.9.patch

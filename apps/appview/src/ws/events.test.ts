@@ -277,7 +277,7 @@ describe("EventServer", () => {
 		events.attach(http);
 
 		port = await new Promise<number>((resolve) => {
-			http.listen(0, () => resolve((http.address() as AddressInfo).port));
+			http.listen(0, "127.0.0.1", () => resolve((http.address() as AddressInfo).port));
 		});
 	});
 

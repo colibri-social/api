@@ -28,6 +28,7 @@ RUN apt-get update \
 		python3-pip \
 	&& rm -rf /var/lib/apt/lists/*
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY patches/ patches/
 COPY apps/admin/package.json apps/admin/
 COPY apps/appview/package.json apps/appview/
 COPY apps/bridge/package.json apps/bridge/

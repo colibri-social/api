@@ -298,6 +298,9 @@ catalogs:
       specifier: ^4.6.7
       version: 4.6.7
 
+patchedDependencies:
+  '@atproto/crypto@0.5.9': ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca
+
 importers:
 
   .:
@@ -355,7 +358,7 @@ importers:
     dependencies:
       '@atproto/crypto':
         specifier: 'catalog:'
-        version: 0.5.9
+        version: 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
       '@atproto/lex-schema':
         specifier: 'catalog:'
         version: 0.4.2
@@ -521,7 +524,7 @@ importers:
     dependencies:
       '@atproto/crypto':
         specifier: 'catalog:'
-        version: 0.5.9
+        version: 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
       '@colibri-social/lexicons':
         specifier: workspace:*
         version: link:../lexicons
@@ -618,7 +621,7 @@ importers:
     dependencies:
       '@atproto/crypto':
         specifier: 'catalog:'
-        version: 0.5.9
+        version: 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
       '@atproto/identity':
         specifier: 'catalog:'
         version: 0.5.32
@@ -688,7 +691,7 @@ importers:
         version: 0.8.17
       '@atproto/crypto':
         specifier: 'catalog:'
-        version: 0.5.9
+        version: 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
       '@atproto/identity':
         specifier: 'catalog:'
         version: 0.5.32
@@ -722,7 +725,7 @@ importers:
     devDependencies:
       '@atproto/crypto':
         specifier: 'catalog:'
-        version: 0.5.9
+        version: 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
 
   packages/telemetry:
     dependencies:
@@ -4525,7 +4528,7 @@ snapshots:
       multiformats: 13.4.2
       pino: 10.4.0
 
-  '@atproto/crypto@0.5.9':
+  '@atproto/crypto@0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)':
     dependencies:
       '@noble/curves': 1.9.7
       '@noble/hashes': 1.8.0
@@ -4539,7 +4542,7 @@ snapshots:
     dependencies:
       '@atproto-labs/fetch-node': 0.6.1
       '@atproto/common-web': 0.5.23
-      '@atproto/crypto': 0.5.9
+      '@atproto/crypto': 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
 
   '@atproto/jwk-jose@0.3.0':
     dependencies:
@@ -4621,7 +4624,7 @@ snapshots:
   '@atproto/lex-resolver@0.4.16':
     dependencies:
       '@atproto-labs/did-resolver': 0.4.1
-      '@atproto/crypto': 0.5.9
+      '@atproto/crypto': 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
       '@atproto/lex-data': 0.1.13
       '@atproto/lex-document': 0.2.2
       '@atproto/lex-rpc': 0.3.5
@@ -4725,7 +4728,7 @@ snapshots:
     dependencies:
       '@atproto/car': 0.1.2
       '@atproto/common-web': 0.5.23
-      '@atproto/crypto': 0.5.9
+      '@atproto/crypto': 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
       '@atproto/lex-cbor': 0.1.13
       '@atproto/lex-data': 0.1.13
       '@atproto/syntax': 0.8.0
@@ -4733,7 +4736,7 @@ snapshots:
 
   '@atproto/space@0.1.2':
     dependencies:
-      '@atproto/crypto': 0.5.9
+      '@atproto/crypto': 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
       '@atproto/lex-cbor': 0.1.13
       '@atproto/lex-data': 0.1.13
       '@atproto/lex-schema': 0.4.2
@@ -4762,7 +4765,7 @@ snapshots:
   '@atproto/xrpc-server@0.13.24(supports-color@11.0.0)':
     dependencies:
       '@atproto/common': 0.8.17
-      '@atproto/crypto': 0.5.9
+      '@atproto/crypto': 0.5.9(patch_hash=ad7e3983adaa4f11497f8aff1a8cd19413eef8bd1e282c666372822800c3ceca)
       '@atproto/lex-cbor': 0.1.13
       '@atproto/lex-client': 0.7.5
       '@atproto/lex-data': 0.1.13
