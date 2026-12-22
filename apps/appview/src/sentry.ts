@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/node";
 import type { Config } from "./config.js";
 import type { Logger } from "./logger.js";
+import { dropQueryValues } from "./query-values.js";
 
 const FLUSH_TIMEOUT_MS = 2000;
 
@@ -54,6 +55,7 @@ export const startErrorReporting = (config: Config, release: string): boolean =>
 		tracesSampler: ({ name, attributes }) => {
 			return skipsTracing(name, attributes ?? {}) ? 0 : 1;
 		},
+		beforeSend: (event) => dropQueryValues(event),
 		beforeSendTransaction: (event) => {
 			return keepsTransaction(event, config.SENTRY_TRACES_SAMPLE_RATE) ? event : null;
 		},
