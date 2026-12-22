@@ -23,6 +23,7 @@ type BridgesTestState = {
 	writer: CommunityWriter;
 	clock: Date;
 	missingBlobs: Set<string>;
+	refusedKeys: Set<string>;
 	stored: Set<string>;
 	pdsCalls: string[];
 };
@@ -50,6 +51,12 @@ const missingAvatar = (record: Record<string, unknown>): string | undefined => {
 	return avatar && t.missingBlobs.has(avatar) ? avatar : undefined;
 };
 
+const checkKey = (rkey: string, method: string): void => {
+	if (!t.refusedKeys.has(rkey)) return;
+
+	throw new XrpcError(400, "InvalidRequest", "Unacceptable slur in record key", method);
+};
+
 type FakeWrite = {
 	$type: string;
 	collection: string;
@@ -64,6 +71,7 @@ const fakeCredentials = (): CommunityCredentials => {
 			write: { collection: string; rkey: string; record: Record<string, unknown> },
 		) => {
 			t.pdsCalls.push("putRecord");
+			checkKey(write.rkey, "com.atproto.space.putRecord");
 
 			const avatar = missingAvatar(write.record);
 
@@ -87,6 +95,8 @@ const fakeCredentials = (): CommunityCredentials => {
 			t.pdsCalls.push("applyWrites");
 
 			for (const write of params.writes) {
+				checkKey(write.rkey, "com.atproto.space.applyWrites");
+
 				const avatar = missingAvatar(write.value);
 				const key = `${write.collection} ${write.rkey}`;
 				const creates = write.$type === "com.atproto.space.applyWrites#create";
@@ -210,6 +220,7 @@ export const useBridgesHarness = (): void => {
 		t.database = await openTestDatabase();
 		t.clock = new Date("2026-09-24T12:00:00.000Z");
 		t.missingBlobs = new Set();
+		t.refusedKeys = new Set();
 		t.stored = new Set();
 		t.pdsCalls = [];
 		vi.useFakeTimers({ toFake: ["Date"] });

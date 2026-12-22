@@ -9,6 +9,7 @@ import type { BlobRef } from "../writes.js";
 import { BridgeError } from "./types.js";
 
 export const IMPORT_BATCH_SIZE = 50;
+export const REKEY_OFFSETS_MICROS = [0, 1, 33, 1_057, 33_825, 1_082_401];
 
 export const notLinked = (): BridgeError => {
 	return new BridgeError(
@@ -55,6 +56,10 @@ export const refusedBatch = (error: unknown): boolean => {
 	return (
 		error instanceof XrpcError && !error.isRateLimited && error.status >= 400 && error.status < 500
 	);
+};
+
+export const refusedKey = (error: unknown): boolean => {
+	return error instanceof XrpcError && error.isRecordKeyRefused;
 };
 
 export const isMissing = (error: unknown, blob: BlobRef): boolean => {

@@ -53,6 +53,10 @@ export class XrpcError extends Error {
 		return match?.[1] ?? null;
 	}
 
+	get isRecordKeyRefused(): boolean {
+		return this.status === 400 && this.message.startsWith("Unacceptable slur in record key");
+	}
+
 	get isRepoUnavailable(): boolean {
 		return (
 			REPO_UNAVAILABLE_CODES.has(this.code) ||

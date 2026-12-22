@@ -1040,6 +1040,50 @@
 			"id": 18
 		},
 		{
+			"type": "bargauge",
+			"title": "Spaces whose owner has to sign in again (failures in 24h)",
+			"datasource": {
+				"type": "loki",
+				"uid": "colibri-loki"
+			},
+			"gridPos": {
+				"x": 0,
+				"y": 52,
+				"w": 24,
+				"h": 8
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "loki",
+						"uid": "colibri-loki"
+					},
+					"queryType": "instant",
+					"expr": "sum by (space) (count_over_time({service_name=\"bridge\"} |= \"CredentialsUnavailable\" | json | code=\"CredentialsUnavailable\" | line_format \"{{.channel}}\" | regexp \"(?P<space>did:[a-z]+:[^/]+)\" [24h]))",
+					"legendFormat": "{{space}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short"
+				},
+				"overrides": []
+			},
+			"options": {
+				"orientation": "horizontal",
+				"displayMode": "basic",
+				"reduceOptions": {
+					"calcs": [
+						"lastNotNull"
+					],
+					"fields": "",
+					"values": false
+				}
+			},
+			"id": 20
+		},
+		{
 			"type": "logs",
 			"title": "Bridge warnings and errors",
 			"datasource": {
@@ -1048,7 +1092,7 @@
 			},
 			"gridPos": {
 				"x": 0,
-				"y": 52,
+				"y": 60,
 				"w": 24,
 				"h": 10
 			},

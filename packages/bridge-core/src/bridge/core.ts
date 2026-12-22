@@ -23,6 +23,10 @@ const silentMetrics: BridgeMetrics = {
 	record: () => {},
 };
 
+const needsSignIn = (error: unknown): boolean => {
+	return error instanceof ColibriRequestError && error.error === "CredentialsUnavailable";
+};
+
 export class BridgeCore {
 	private markConfigured: () => void = () => {};
 
@@ -163,7 +167,7 @@ export class BridgeCore {
 					"bridge.action.failed",
 				);
 
-				this.countRelay(action, "failed");
+				this.countRelay(action, needsSignIn(error) ? "signInNeeded" : "failed");
 
 				return;
 			}
@@ -205,7 +209,7 @@ export class BridgeCore {
 		}
 	}
 
-	private countRelay(action: string, outcome: "ok" | "failed"): void {
+	private countRelay(action: string, outcome: "ok" | "failed" | "signInNeeded"): void {
 		const direction = action.startsWith("colibri.") ? "outbound" : "inbound";
 
 		this.metrics.count("relays", { direction, action, outcome });

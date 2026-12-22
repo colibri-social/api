@@ -1,3 +1,4 @@
+import { tidAt, tidPlus, tidTime } from "@colibri-social/space";
 import { describe, expect, it } from "vitest";
 import { CommunityLoader } from "../loader.js";
 import { type BridgeRegistration, Bridges } from "./index.js";
@@ -174,6 +175,30 @@ describe("history import", () => {
 			["old-1", true],
 			["old-2", undefined],
 		]);
+	});
+
+	it("moves a message to the same nearby key each time the host refuses its own", async () => {
+		const registration = await requested();
+		const createdAt = "2026-09-05T08:00:00.000Z";
+		const refused = tidAt(createdAt, `${registration.id} old-1`);
+
+		t.refusedKeys.add(refused);
+		t.refusedKeys.add(tidPlus(refused, 1));
+
+		const input = {
+			...keyOf(registration),
+			channel: GENERAL,
+			messages: [earlier("old-1", createdAt), earlier("old-2", "2026-09-06T08:00:00.000Z")],
+		};
+
+		const first = await t.bridges.importMessages(BRIDGE, input);
+		const again = await t.bridges.importMessages(BRIDGE, input);
+		const rkey = first[0]?.rkey ?? "";
+
+		expect(t.refusedKeys.has(rkey)).toBe(false);
+		expect(Math.abs((tidTime(rkey) ?? 0) - Date.parse(createdAt))).toBeLessThan(2000);
+		expect(again).toEqual(first);
+		expect(await messages()).toHaveLength(2);
 	});
 
 	it("refuses an import no admin asked for", async () => {

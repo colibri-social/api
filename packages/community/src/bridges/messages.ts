@@ -1,5 +1,5 @@
 import { COLLECTIONS } from "@colibri-social/lexicons";
-import { type SpaceRecordPointer, tidAt } from "@colibri-social/space";
+import { type SpaceRecordPointer, tidAt, tidPlus } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import type { BlobRef, RecordWrite, SpaceRecordWrite } from "../writes.js";
 import type { BridgesCore } from "./core.js";
@@ -10,7 +10,9 @@ import {
 	messageUri,
 	notLinked,
 	pointerOf,
+	REKEY_OFFSETS_MICROS,
 	refusedBatch,
+	refusedKey,
 	replyFields,
 } from "./records.js";
 import {
@@ -290,7 +292,7 @@ export class BridgeMessages {
 
 		for (const write of batch) {
 			results.push(
-				await this.putBridged(community, {
+				await this.putImported(community, {
 					space,
 					collection: write.collection,
 					rkey: write.rkey,
@@ -300,6 +302,28 @@ export class BridgeMessages {
 		}
 
 		return results;
+	}
+
+	private async putImported(
+		community: string,
+		write: RecordWrite & { rkey: string },
+	): Promise<BridgedWrite> {
+		let refusal: unknown;
+
+		for (const offset of REKEY_OFFSETS_MICROS) {
+			try {
+				return await this.putBridged(community, {
+					...write,
+					rkey: tidPlus(write.rkey, offset),
+				});
+			} catch (error) {
+				if (!refusedKey(error)) throw error;
+
+				refusal = error;
+			}
+		}
+
+		throw refusal;
 	}
 
 	private async putBridged(community: string, write: RecordWrite): Promise<BridgedWrite> {

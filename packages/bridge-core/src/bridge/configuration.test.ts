@@ -393,6 +393,31 @@ describe("metrics", () => {
 		expect(metrics.record).toHaveBeenCalledWith("refreshDuration", expect.any(Number));
 	});
 
+	it("counts a relay apart from failures when the owner has to sign in again", async () => {
+		const { instance, metrics, watchedClient, watchedConnector } = await watched();
+
+		watchedClient.postMessage.mockRejectedValueOnce(
+			new ColibriRequestError(400, "CredentialsUnavailable", "sign in again", null),
+		);
+
+		watchedConnector.context?.emit({
+			type: "message",
+			remoteSpace: GUILD,
+			remoteRoom: ROOM,
+			id: "m1",
+			author: { id: "alice-1", name: "Alice" },
+			markdown: "hi",
+		});
+
+		await instance.idle();
+
+		expect(metrics.count).toHaveBeenCalledWith("relays", {
+			direction: "inbound",
+			action: "message",
+			outcome: "signInNeeded",
+		});
+	});
+
 	it("reports its health", async () => {
 		const { instance, open } = await watched();
 
