@@ -120,7 +120,7 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 	},
 	sfuPacketLoss: {
 		name: "colibri_sfu_packet_loss",
-		description: "Highest RTP packet loss ratio across transports, by direction",
+		description: "Highest RTP packet loss ratio across participants, by direction",
 	},
 	sfuTransports: {
 		name: "colibri_sfu_transports",

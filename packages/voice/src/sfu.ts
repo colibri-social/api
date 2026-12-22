@@ -13,6 +13,7 @@ import {
 	type ConsumerPreference,
 	type ModerationStore,
 	mediaCodecs,
+	type PacketLossSample,
 	type ParticipantLeftReason,
 	type ProducerSnapshot,
 	type RestrictionStore,
@@ -66,6 +67,7 @@ export type VoiceSfuStats = {
 	calls: number;
 	participants: number;
 	transports: TransportSample[];
+	packetLoss: PacketLossSample[];
 	video: VideoSamples;
 	workers: WorkerUsage[];
 };
@@ -317,12 +319,14 @@ export class VoiceSfu extends TypedEmitter<VoiceSfuEvents> {
 	async stats(): Promise<VoiceSfuStats> {
 		const rooms = [...this.rooms.values()];
 		const transports = (await Promise.all(rooms.map((room) => room.transportStats()))).flat();
+		const packetLoss = (await Promise.all(rooms.map((room) => room.packetLossStats()))).flat();
 		const video = await Promise.all(rooms.map((room) => room.videoStats()));
 
 		return {
 			calls: rooms.length,
 			participants: rooms.reduce((total, room) => total + room.participantDids.length, 0),
 			transports,
+			packetLoss,
 			video: {
 				producers: video.flatMap((sample) => sample.producers),
 				consumers: video.flatMap((sample) => sample.consumers),

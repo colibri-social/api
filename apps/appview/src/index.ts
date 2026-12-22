@@ -340,15 +340,15 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 	});
 
 	observe("sfuPacketLoss", async () => {
-		const transports = (await sfuStats())?.transports ?? [];
+		const samples = (await sfuStats())?.packetLoss ?? [];
 
 		return [
 			{
-				value: Math.max(0, ...transports.map((sample) => sample.lossReceived)),
+				value: Math.max(0, ...samples.map((sample) => sample.received)),
 				attributes: { direction: "in" },
 			},
 			{
-				value: Math.max(0, ...transports.map((sample) => sample.lossSent)),
+				value: Math.max(0, ...samples.map((sample) => sample.sent)),
 				attributes: { direction: "out" },
 			},
 		];

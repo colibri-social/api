@@ -1215,9 +1215,20 @@ describe("VoiceRoom producer demand", () => {
 		await vi.advanceTimersByTimeAsync(DEMAND_FALL_DELAY_MS);
 
 		expect(await room.videoStats()).toEqual({
-			producers: [{ source: "screen", codec: "av1", bitrate: 0, score: 10, demand: "none" }],
+			producers: [{ source: "screen", codec: "av1", bitrate: 32_000, score: 10, demand: "none" }],
 			consumers: [{ source: "screen", layer: "paused" }],
 		});
+	});
+
+	it("samples the packet loss of senders and viewers", async () => {
+		const { room, consumer } = await shareLayers();
+
+		await room.resumeConsumer("did:plc:viewer", consumer.id);
+
+		expect(await room.packetLossStats()).toEqual([
+			{ received: 0.25, sent: 0 },
+			{ received: 0, sent: 0.5 },
+		]);
 	});
 
 	it("drops the demand when the last viewer leaves", async () => {

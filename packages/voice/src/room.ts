@@ -14,6 +14,7 @@ import type {
 	WebRtcTransportOptions,
 } from "mediasoup/types";
 import { type DemandState, DemandTracker, topSpatialLayer } from "./demand.js";
+import { packetLossOf } from "./packet-loss.js";
 import {
 	applySpeakingTick,
 	createSpeakingTracker,
@@ -99,8 +100,11 @@ export type TransportSample = {
 	iceState: string;
 	recvBitrate: number;
 	sendBitrate: number;
-	lossReceived: number;
-	lossSent: number;
+};
+
+export type PacketLossSample = {
+	received: number;
+	sent: number;
 };
 
 export type VideoProducerSample = {
@@ -448,13 +452,26 @@ export class VoiceRoom extends TypedEmitter<VoiceRoomEvents> {
 					iceState: transport.iceState,
 					recvBitrate: stats?.recvBitrate ?? 0,
 					sendBitrate: stats?.sendBitrate ?? 0,
-					lossReceived: stats?.rtpPacketLossReceived ?? 0,
-					lossSent: stats?.rtpPacketLossSent ?? 0,
 				};
 			}),
 		);
 
 		return samples;
+	}
+
+	async packetLossStats(): Promise<PacketLossSample[]> {
+		return Promise.all(
+			[...this.participants.values()].map(async ({ producers, consumers }) => {
+				const sending = [...producers.values()].map((entry) => entry.producer);
+
+				const [received, sent] = await Promise.all([
+					packetLossOf(sending, "inbound-rtp"),
+					packetLossOf(consumers.values(), "outbound-rtp"),
+				]);
+
+				return { received, sent };
+			}),
+		);
 	}
 
 	get isClosed(): boolean {

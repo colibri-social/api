@@ -25,6 +25,9 @@ export function createFakeProducer(kind: MediaKind) {
 		resume: vi.fn(async () => {
 			paused = false;
 		}),
+		getStats: vi.fn(async () => [
+			{ type: "inbound-rtp", bitrate: 32_000, fractionLost: 64, score: 10 },
+		]),
 		close: vi.fn(),
 	});
 
@@ -57,6 +60,10 @@ export function createFakeConsumer(
 			async (_layers: { spatialLayer: number; temporalLayer?: number }) => {},
 		),
 		setPriority: vi.fn(async (_priority: number) => {}),
+		getStats: vi.fn(async () => [
+			{ type: "outbound-rtp", bitrate: 32_000, fractionLost: 128 },
+			{ type: "inbound-rtp", bitrate: 32_000, fractionLost: 64 },
+		]),
 		close: vi.fn(),
 	});
 
@@ -85,9 +92,7 @@ export function createFakeTransport() {
 		connect: vi.fn(async () => {}),
 		setMaxIncomingBitrate: vi.fn(async (_bitrate: number) => {}),
 		iceState: "completed",
-		getStats: vi.fn(async () => [
-			{ recvBitrate: 64_000, sendBitrate: 32_000, rtpPacketLossReceived: 0.01 },
-		]),
+		getStats: vi.fn(async () => [{ recvBitrate: 64_000, sendBitrate: 32_000 }]),
 		close: vi.fn(() => {
 			for (const producer of producers.values()) producer.emit("transportclose");
 
