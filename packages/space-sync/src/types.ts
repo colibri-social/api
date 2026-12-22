@@ -15,6 +15,10 @@ export type RepoCursor = {
 	retryAfter: Date | null;
 };
 
+export type SweptRepo = Pick<RepoCursor, "author" | "appliedRev" | "state" | "retryAfter"> & {
+	hasEmptySet: boolean;
+};
+
 export type RecordWrite = {
 	collection: string;
 	rkey: string;
@@ -69,7 +73,7 @@ export type SyncStore = {
 	listRegistrations?(): Promise<NotifyRegistration[]>;
 	saveRegistration?(registration: NotifyRegistration): Promise<void>;
 	isOrphaned?(space: string): Promise<boolean>;
-	listCursors(space: string): Promise<RepoCursor[]>;
+	listCursors(space: string): Promise<SweptRepo[]>;
 	expectedRepos?(space: string): Promise<string[]>;
 	sweepEligible?(space: string): Promise<boolean>;
 	hostedAuthors?(space: string, authors: readonly string[]): Promise<string[]>;

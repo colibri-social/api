@@ -1,14 +1,31 @@
-import { REPO_REMOVED_TYPE, REPO_WRITE_TYPE } from "@colibri-social/space";
+import {
+	emptySetHash,
+	REPO_REMOVED_TYPE,
+	REPO_WRITE_TYPE,
+	setHashToBase64,
+} from "@colibri-social/space";
 import { vi } from "vitest";
 import { SpaceSyncEngine } from "../src/engine.js";
 import type { SyncEngineOptions } from "../src/engine-options.js";
 import type { RepoSyncOutcome } from "../src/repo-sync.js";
-import type { RepoCursor, SyncStore } from "../src/types.js";
+import type { RepoCursor, SweptRepo, SyncStore } from "../src/types.js";
 
 export const SPACE = "at:space/did:plc:community/social.colibri.beta.channel.text/3lkchan";
 export const AUTHORITY = "did:plc:community";
 export const ALICE = "did:plc:alice";
 export const BOB = "did:plc:bob";
+
+const EMPTY_SET_HASH = setHashToBase64(emptySetHash());
+
+const sweptRepos = (cursors: Iterable<RepoCursor>): SweptRepo[] => {
+	return [...cursors].map((cursor) => ({
+		author: cursor.author,
+		appliedRev: cursor.appliedRev,
+		state: cursor.state,
+		retryAfter: cursor.retryAfter,
+		hasEmptySet: cursor.setHashBase64 === EMPTY_SET_HASH,
+	}));
+};
 
 type Remote = { did: string; rev: string; spaceRev?: string; removed?: boolean };
 
@@ -41,7 +58,7 @@ export const store = (expected?: string[]): SyncStore => {
 	return {
 		listSpaces: async () => [{ uri: SPACE, authority: AUTHORITY }],
 		isOrphaned: async () => state.orphaned,
-		listCursors: async () => [...state.cursors.values()],
+		listCursors: async () => sweptRepos(state.cursors.values()),
 		...(expected ? { expectedRepos: async () => expected } : {}),
 		loadCursor: async (_space, author) => state.cursors.get(author) ?? null,
 		saveCursor: async (next) => void state.cursors.set(next.author, next),

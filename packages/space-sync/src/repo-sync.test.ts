@@ -49,7 +49,7 @@ const memoryStore = () => {
 
 	const store: SyncStore = {
 		listSpaces: async () => [{ uri: SPACE, authority: "did:plc:2hnjxkqm6bpuvvpjbztkxxxx" }],
-		listCursors: async () => [...cursors.values()],
+		listCursors: async () => [],
 		loadCursor: async (_space, author) => cursors.get(author) ?? null,
 		saveCursor: async (cursor) => void cursors.set(cursor.author, cursor),
 		commit: async (change, cursor) => {

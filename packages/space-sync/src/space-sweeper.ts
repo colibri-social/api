@@ -1,4 +1,4 @@
-import { emptySetHash, REPO_REMOVED_TYPE, setHashToBase64 } from "@colibri-social/space";
+import { REPO_REMOVED_TYPE } from "@colibri-social/space";
 import type { EngineContext } from "./engine-context.js";
 import { DEFAULT_SWEEP_INTERVAL_MS } from "./engine-options.js";
 import type { PendingWrites } from "./pending-writes.js";
@@ -8,18 +8,15 @@ import type { RepoHosts } from "./repo-hosts.js";
 import { decodeKey, encodeKey, laterRev, spreadFraction } from "./repo-key.js";
 import type { SpaceActivity } from "./space-activity.js";
 import type { SpaceRevisions } from "./space-revisions.js";
+import { SweepSlots } from "./sweep-slots.js";
 import { isSpaceDeleted } from "./sync-errors.js";
-import type { RepoCursor } from "./types.js";
+import type { SweptRepo } from "./types.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const EMPTY_SET_HASH = setHashToBase64(emptySetHash());
+const MAX_CONCURRENT_SWEEPS = 8;
 
-const isKnownEmpty = (cursor: RepoCursor) => {
-	return (
-		cursor.state === "active" &&
-		cursor.appliedRev === null &&
-		cursor.setHashBase64 === EMPTY_SET_HASH
-	);
+const isKnownEmpty = (cursor: SweptRepo) => {
+	return cursor.state === "active" && cursor.appliedRev === null && cursor.hasEmptySet;
 };
 
 const lastDailyCheck = (key: string, now: number) => {
@@ -39,12 +36,19 @@ export type SweeperParts = {
 
 export class SpaceSweeper {
 	private readonly emptyCheckedAt = new Map<string, number>();
+	private readonly slots: SweepSlots;
 	private sweeping = false;
 
 	constructor(
 		private readonly context: EngineContext,
 		private readonly parts: SweeperParts,
-	) {}
+	) {
+		this.slots = new SweepSlots(
+			MAX_CONCURRENT_SWEEPS,
+			(space, options) => this.sweepNow(space, options),
+			context.isPaused,
+		);
+	}
 
 	async sweep(): Promise<void> {
 		if (this.sweeping) {
@@ -84,12 +88,16 @@ export class SpaceSweeper {
 		}
 	}
 
-	async sweepSpace(space: string, options: PushOptions = {}): Promise<void> {
+	sweepSpace(space: string, options: PushOptions = {}): Promise<void> {
+		return this.slots.run(space, options);
+	}
+
+	private async sweepNow(space: string, options: PushOptions): Promise<void> {
 		this.parts.activity.markSwept(space);
 
 		if (!(await this.parts.registrations.ensureRegistered(space))) return;
 
-		const cursors = new Map<string, RepoCursor>();
+		const cursors = new Map<string, SweptRepo>();
 
 		for (const cursor of await this.context.options.store.listCursors(space)) {
 			cursors.set(cursor.author, cursor);
@@ -220,14 +228,14 @@ export class SpaceSweeper {
 		});
 	}
 
-	private mayHaveAdvanced(cursor: RepoCursor | undefined): boolean {
+	private mayHaveAdvanced(cursor: SweptRepo | undefined): boolean {
 		if (!cursor) return true;
 		if (cursor.state === "gone") return false;
 
 		return !cursor.retryAfter || cursor.retryAfter <= this.context.now();
 	}
 
-	private shouldSync(cursor: RepoCursor | undefined, remoteRev: string): boolean {
+	private shouldSync(cursor: SweptRepo | undefined, remoteRev: string): boolean {
 		if (!cursor) return true;
 		if (cursor.state === "gone") return false;
 		if (cursor.retryAfter && cursor.retryAfter > this.context.now()) return false;

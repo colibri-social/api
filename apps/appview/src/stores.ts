@@ -13,9 +13,9 @@ import {
 	applyChange,
 	type ProjectionDeps,
 } from "@colibri-social/projections";
-import type { CredentialStorage } from "@colibri-social/space";
-import type { RepoChange, RepoCursor, SyncStore } from "@colibri-social/space-sync";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { type CredentialStorage, emptySetHash, setHashToBase64 } from "@colibri-social/space";
+import type { RepoChange, RepoCursor, SweptRepo, SyncStore } from "@colibri-social/space-sync";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { STORED_PREVIEW_TTL_MS, type StoredPreviews } from "./link-embeds.js";
 import { type SupportProbe, spacesSupport, spacesSupportProbe } from "./polyfill/detect.js";
 import { hostedAuthorsIn, isAuthoritativeHere, repoHostMode } from "./polyfill/host-mode.js";
@@ -27,6 +27,7 @@ export type NotifyTokens = {
 };
 
 const IDENTITY_WRITE_CONCURRENCY = 8;
+const EMPTY_SET_HASH = setHashToBase64(emptySetHash());
 
 export const drizzleIdentityStore = ({ db, tables }: Database): IdentityStore => {
 	return {
@@ -393,12 +394,24 @@ export const drizzleSyncStore = (
 		},
 
 		listCursors: async (space) => {
+			const { author, appliedRev, state, retryAfter, setHashBase64 } = tables.spaceRepos;
+
 			const rows = await db
-				.select()
+				.select({
+					author,
+					appliedRev,
+					state,
+					retryAfter,
+					hasEmptySet: sql`coalesce(${eq(setHashBase64, EMPTY_SET_HASH)}, false)`.mapWith(Boolean),
+				})
 				.from(tables.spaceRepos)
 				.where(eq(tables.spaceRepos.space, space));
 
-			return rows.map(toCursor);
+			return rows.map((row) => ({
+				...row,
+				state: row.state as SweptRepo["state"],
+				retryAfter: row.retryAfter ? new Date(row.retryAfter) : null,
+			}));
 		},
 
 		loadCursor: async (space, author) => {

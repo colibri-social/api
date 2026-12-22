@@ -1,6 +1,7 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import { COLLECTIONS, channelSpace, SPACE_TYPES } from "@colibri-social/lexicons";
 import type { ProjectionDeps } from "@colibri-social/projections";
+import { emptySetHash, setHashToBase64 } from "@colibri-social/space";
 import type { RepoChange, RepoCursor, SyncStore } from "@colibri-social/space-sync";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -296,6 +297,58 @@ describe("refusals", () => {
 		await gated.dropRepo(SPACE, AUTHOR);
 
 		expect(await refusedRkeys()).toEqual([]);
+	});
+});
+
+describe("listCursors", () => {
+	it("flags the repos with an empty set and leaves out the hashes", async () => {
+		const retryAfter = new Date("2026-08-24T00:00:00.000Z");
+		const empty = setHashToBase64(emptySetHash());
+
+		const save = (author: string, overrides: Partial<RepoCursor>) => {
+			return store.saveCursor({
+				space: SPACE,
+				author,
+				appliedRev: null,
+				setHashBase64: null,
+				state: "active",
+				consecutiveFailures: 0,
+				retryAfter: null,
+				...overrides,
+			});
+		};
+
+		await save("did:plc:empty", { setHashBase64: empty });
+		await save("did:plc:unsynced", { state: "error", retryAfter });
+		await save("did:plc:written", { appliedRev: "rev1", setHashBase64: "aGFzaA==" });
+
+		const listed = await store.listCursors(SPACE);
+
+		expect(listed.sort((a, b) => a.author.localeCompare(b.author))).toEqual([
+			{
+				author: "did:plc:empty",
+				appliedRev: null,
+				state: "active",
+				retryAfter: null,
+				hasEmptySet: true,
+			},
+			{
+				author: "did:plc:unsynced",
+				appliedRev: null,
+				state: "error",
+				retryAfter,
+				hasEmptySet: false,
+			},
+			{
+				author: "did:plc:written",
+				appliedRev: "rev1",
+				state: "active",
+				retryAfter: null,
+				hasEmptySet: false,
+			},
+		]);
+
+		expect((await store.loadCursor(SPACE, "did:plc:empty"))?.setHashBase64).toBe(empty);
 	});
 });
 
