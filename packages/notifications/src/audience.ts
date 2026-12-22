@@ -1,14 +1,34 @@
 import { isThreadSpaceType, spaceTypeOf } from "@colibri-social/lexicons";
 import { honoredLabelers, movedInto } from "@colibri-social/projections";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { NotificationDeps } from "./deps.js";
 import type { IndexMessageInput } from "./message-types.js";
 
-const allMemberDids = async (deps: NotificationDeps, community: string): Promise<string[]> => {
+const membersWantingEveryMessage = async (
+	deps: NotificationDeps,
+	community: string,
+): Promise<string[]> => {
+	const { actorSettings, members, spaceNotifications } = deps.tables;
+
+	const wantingEverywhere = deps.db
+		.select({ did: actorSettings.did })
+		.from(actorSettings)
+		.where(eq(actorSettings.notificationLevel, "all"));
+
+	const wantingHere = deps.db
+		.select({ did: spaceNotifications.did })
+		.from(spaceNotifications)
+		.where(and(eq(spaceNotifications.community, community), eq(spaceNotifications.level, "all")));
+
 	const rows = await deps.db
-		.select({ did: deps.tables.members.did })
-		.from(deps.tables.members)
-		.where(eq(deps.tables.members.community, community));
+		.select({ did: members.did })
+		.from(members)
+		.where(
+			and(
+				eq(members.community, community),
+				inArray(members.did, wantingEverywhere.union(wantingHere)),
+			),
+		);
 
 	return rows.map((row) => row.did);
 };
@@ -58,5 +78,5 @@ const threadAudienceDids = async (
 export const plainMessageAudience = (deps: NotificationDeps, message: IndexMessageInput) => {
 	return isThreadMessage(message)
 		? threadAudienceDids(deps, message.space, message.community)
-		: allMemberDids(deps, message.community);
+		: membersWantingEveryMessage(deps, message.community);
 };
