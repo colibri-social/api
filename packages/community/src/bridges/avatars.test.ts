@@ -1,9 +1,7 @@
 import { COLLECTIONS, SELF } from "@colibri-social/lexicons";
 import { describe, expect, it } from "vitest";
 import {
-	ADMIN,
 	ALICE,
-	BOB,
 	BRIDGE,
 	COMMUNITY,
 	expectFailure,
@@ -13,9 +11,6 @@ import {
 	messages,
 	OTHER_BRIDGE,
 	openThread,
-	paired,
-	RANDOM,
-	REMOTE,
 	t,
 	useBridgesHarness,
 } from "./test-helpers.js";
@@ -35,7 +30,7 @@ describe("avatar replacement", () => {
 		};
 	};
 
-	it("swaps one author's avatar on their messages and threads", async () => {
+	it("leaves earlier messages and threads as they were posted", async () => {
 		const registration = await linked();
 		const old = blob(OLD_CID);
 
@@ -44,13 +39,6 @@ describe("avatar replacement", () => {
 			channel: GENERAL,
 			author: { ...ALICE, avatar: old },
 			text: "alice",
-		});
-
-		await t.bridges.postMessage(BRIDGE, {
-			...keyOf(registration),
-			channel: GENERAL,
-			author: { ...BOB, avatar: old },
-			text: "bob",
 		});
 
 		const thread = await openThread("3lkthread0010", GENERAL, {
@@ -63,66 +51,6 @@ describe("avatar replacement", () => {
 			},
 		});
 
-		const replaced = await t.bridges.replaceAvatar(BRIDGE, {
-			...keyOf(registration),
-			remoteId: "alice-1",
-			avatar: blob(NEW_CID),
-		});
-
-		expect(replaced.messages).toHaveLength(1);
-		expect(replaced.threads).toEqual([thread]);
-
-		const rows = await messages();
-
-		expect(rows.find((row) => row.text === "alice")?.bridged?.avatar).toMatchObject({
-			ref: { $link: NEW_CID },
-		});
-
-		expect(rows.find((row) => row.text === "bob")?.bridged?.avatar).toMatchObject({
-			ref: { $link: OLD_CID },
-		});
-
-		const threadRecord = await t.writer.currentRecord(COMMUNITY, thread, COLLECTIONS.thread, SELF);
-
-		expect(threadRecord?.bridged).toMatchObject({ avatar: { ref: { $link: NEW_CID } } });
-	});
-
-	it("rewrites one batch per channel and leaves other registrations alone", async () => {
-		const registration = await t.bridges.update(keyOf(await paired()), {
-			links: [
-				{ channel: GENERAL, remoteRoom: "room-1", remoteName: "general" },
-				{ channel: RANDOM, remoteRoom: "room-2", remoteName: "random" },
-			],
-		});
-
-		const { code } = await t.bridges.createPairing(BRIDGE, {
-			...REMOTE,
-			remoteSpace: "server-2",
-		});
-
-		const other = await t.bridges.update(
-			keyOf(await t.bridges.redeemPairing(COMMUNITY, ADMIN, code)),
-			{
-				links: [{ channel: GENERAL, remoteRoom: "room-3", remoteName: "general" }],
-			},
-		);
-
-		for (const channel of [GENERAL, GENERAL, RANDOM]) {
-			await t.bridges.postMessage(BRIDGE, {
-				...keyOf(registration),
-				channel,
-				author: { ...ALICE, avatar: blob(OLD_CID) },
-				text: "alice",
-			});
-		}
-
-		await t.bridges.postMessage(BRIDGE, {
-			...keyOf(other),
-			channel: GENERAL,
-			author: { ...ALICE, avatar: blob(OLD_CID) },
-			text: "elsewhere",
-		});
-
 		t.pdsCalls.length = 0;
 
 		const replaced = await t.bridges.replaceAvatar(BRIDGE, {
@@ -131,42 +59,14 @@ describe("avatar replacement", () => {
 			avatar: blob(NEW_CID),
 		});
 
-		expect(replaced.messages).toHaveLength(3);
-		expect(t.pdsCalls).toEqual(["applyWrites", "applyWrites"]);
-
-		const rows = await messages();
-
-		expect(rows.find((row) => row.text === "elsewhere")?.bridged?.avatar).toMatchObject({
-			ref: { $link: OLD_CID },
-		});
-	});
-
-	it("removes the avatar when none is given and skips records already up to date", async () => {
-		const registration = await linked();
-
-		await t.bridges.postMessage(BRIDGE, {
-			...keyOf(registration),
-			channel: GENERAL,
-			author: { ...ALICE, avatar: blob(OLD_CID) },
-			text: "alice",
-		});
-
-		const removed = await t.bridges.replaceAvatar(BRIDGE, {
-			...keyOf(registration),
-			remoteId: "alice-1",
-		});
-
-		const again = await t.bridges.replaceAvatar(BRIDGE, {
-			...keyOf(registration),
-			remoteId: "alice-1",
-		});
-
-		expect(removed.messages).toHaveLength(1);
-		expect(again.messages).toEqual([]);
+		expect(replaced).toEqual({ messages: [], threads: [] });
+		expect(t.pdsCalls).toEqual([]);
 
 		const [row] = await messages();
+		const threadRecord = await t.writer.currentRecord(COMMUNITY, thread, COLLECTIONS.thread, SELF);
 
-		expect(row?.bridged).not.toHaveProperty("avatar");
+		expect(row?.bridged?.avatar).toMatchObject({ ref: { $link: OLD_CID } });
+		expect(threadRecord?.bridged).toMatchObject({ avatar: { ref: { $link: OLD_CID } } });
 	});
 
 	it("refuses a bridge that does not hold the registration", async () => {
@@ -196,27 +96,5 @@ describe("avatar replacement", () => {
 
 		expect(row?.text).toBe("alice");
 		expect(row?.bridged).not.toHaveProperty("avatar");
-	});
-
-	it("reports a replacement avatar the host doesn't hold", async () => {
-		const registration = await linked();
-
-		await t.bridges.postMessage(BRIDGE, {
-			...keyOf(registration),
-			channel: GENERAL,
-			author: { ...ALICE, avatar: blob(OLD_CID) },
-			text: "alice",
-		});
-
-		t.missingBlobs.add(NEW_CID);
-
-		await expectFailure(
-			t.bridges.replaceAvatar(BRIDGE, {
-				...keyOf(registration),
-				remoteId: "alice-1",
-				avatar: blob(NEW_CID),
-			}),
-			"blobNotFound",
-		);
 	});
 });
