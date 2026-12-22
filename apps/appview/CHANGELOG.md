@@ -1,5 +1,53 @@
 # @colibri-social/appview
 
+## 2.49.23
+
+### Patch Changes
+
+- abae66f: Limit concurrent space sweeps and leave repo hashes in the database
+- 35c1d7c: Remember confirmed community host records across restarts
+- 29a89b2: Update the voice server to mediasoup 3.34 and measure packet loss per participant
+- 5802fd3: Import bridged messages under a nearby record key when the host refuses the original, and count relays that need a Space owner to sign in again apart from failures
+- 77844ce: Keep the avatar on earlier bridged messages when someone changes it
+- c8da5b2: Keep query values out of logs and error reports
+- 425f7d8: Fix notifications failing or going missing in large communities
+- 13bc979: Check request signatures faster
+- 1c6e030: Speed up credential exchanges with Space hosts
+- 13bc979: Stop saving the position of each new message twice
+- 3476cd8: Update the AT Protocol packages from alpha builds to stable releases
+- 2e64732: Start replica base backups with a fast checkpoint
+- 1b35d57: Update dependencies to their latest minor and patch versions
+- 13bc979: Load channel and thread lists with fewer database queries
+- Updated dependencies [abae66f]
+- Updated dependencies [cd26d02]
+- Updated dependencies [35c1d7c]
+- Updated dependencies [29a89b2]
+- Updated dependencies [5802fd3]
+- Updated dependencies [77844ce]
+- Updated dependencies [425f7d8]
+- Updated dependencies [13bc979]
+- Updated dependencies [1c6e030]
+- Updated dependencies [13bc979]
+- Updated dependencies [3476cd8]
+- Updated dependencies [a2bc6e2]
+- Updated dependencies [7912eca]
+- Updated dependencies [1b35d57]
+- Updated dependencies [755a8ab]
+- Updated dependencies [59256be]
+- Updated dependencies [1f09efd]
+  - @colibri-social/space-sync@0.10.16
+  - @colibri-social/appview-db@0.29.12
+  - @colibri-social/projections@1.19.17
+  - @colibri-social/voice@0.6.4
+  - @colibri-social/community@2.21.27
+  - @colibri-social/space@0.13.7
+  - @colibri-social/notifications@1.13.24
+  - @colibri-social/identity@0.6.4
+  - @colibri-social/blobs@0.5.10
+  - @colibri-social/lexicons@2.53.0
+  - @colibri-social/embeds@0.3.3
+  - @colibri-social/telemetry@0.2.1
+
 ## 2.49.22
 
 ### Patch Changes

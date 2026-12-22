@@ -1,5 +1,23 @@
 # @colibri-social/projections
 
+## 1.19.17
+
+### Patch Changes
+
+- 35c1d7c: Remember confirmed community host records across restarts
+- 13bc979: Stop saving the position of each new message twice
+- 1b35d57: Update dependencies to their latest minor and patch versions
+- Updated dependencies [35c1d7c]
+- Updated dependencies [5802fd3]
+- Updated dependencies [425f7d8]
+- Updated dependencies [1c6e030]
+- Updated dependencies [3476cd8]
+- Updated dependencies [a2bc6e2]
+- Updated dependencies [1b35d57]
+  - @colibri-social/appview-db@0.29.12
+  - @colibri-social/space@0.13.7
+  - @colibri-social/lexicons@2.53.0
+
 ## 1.19.16
 
 ### Patch Changes

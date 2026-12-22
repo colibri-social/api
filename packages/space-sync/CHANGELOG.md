@@ -1,5 +1,21 @@
 # @colibri-social/space-sync
 
+## 0.10.16
+
+### Patch Changes
+
+- abae66f: Limit concurrent space sweeps and leave repo hashes in the database
+- cd26d02: Sync new messages ahead of empty repo checks after a lapsed registration
+- 3476cd8: Update the AT Protocol packages from alpha builds to stable releases
+- 7912eca: Speed up prioritizing new messages in a long sync queue
+- 1b35d57: Update dependencies to their latest minor and patch versions
+- 755a8ab: Keep new messages fast while the server catches up on routine checks after a restart
+- 59256be: Check empty repos once a day, spread over the day
+- Updated dependencies [5802fd3]
+- Updated dependencies [1c6e030]
+- Updated dependencies [3476cd8]
+  - @colibri-social/space@0.13.7
+
 ## 0.10.15
 
 ### Patch Changes

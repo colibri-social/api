@@ -1,5 +1,11 @@
 # @colibri-social/telemetry
 
+## 0.2.1
+
+### Patch Changes
+
+- 1b35d57: Update dependencies to their latest minor and patch versions
+
 ## 0.2.0
 
 ### Minor Changes

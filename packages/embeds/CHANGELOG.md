@@ -1,5 +1,11 @@
 # @colibri-social/embeds
 
+## 0.3.3
+
+### Patch Changes
+
+- 1b35d57: Update dependencies to their latest minor and patch versions
+
 ## 0.3.2
 
 ### Patch Changes

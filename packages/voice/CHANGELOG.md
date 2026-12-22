@@ -1,5 +1,12 @@
 # @colibri-social/voice
 
+## 0.6.4
+
+### Patch Changes
+
+- 29a89b2: Update the voice server to mediasoup 3.34 and measure packet loss per participant
+- 1b35d57: Update dependencies to their latest minor and patch versions
+
 ## 0.6.3
 
 ### Patch Changes
