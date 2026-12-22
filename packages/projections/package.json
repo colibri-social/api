@@ -1,6 +1,6 @@
 {
 	"name": "@colibri-social/projections",
-	"version": "1.19.16",
+	"version": "1.19.17",
 	"description": "Materialises typed read models from synced space records",
 	"type": "module",
 	"private": true,

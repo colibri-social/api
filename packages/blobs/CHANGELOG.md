@@ -1,5 +1,16 @@
 # @colibri-social/blobs
 
+## 0.5.10
+
+### Patch Changes
+
+- 3476cd8: Update the AT Protocol packages from alpha builds to stable releases
+- 1b35d57: Update dependencies to their latest minor and patch versions
+- Updated dependencies [5802fd3]
+- Updated dependencies [1c6e030]
+- Updated dependencies [3476cd8]
+  - @colibri-social/space@0.13.7
+
 ## 0.5.9
 
 ### Patch Changes

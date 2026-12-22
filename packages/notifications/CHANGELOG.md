@@ -1,5 +1,25 @@
 # @colibri-social/notifications
 
+## 1.13.24
+
+### Patch Changes
+
+- 425f7d8: Fix notifications failing or going missing in large communities
+- 1b35d57: Update dependencies to their latest minor and patch versions
+- 1f09efd: Speed up notifications for messages in large communities
+- Updated dependencies [35c1d7c]
+- Updated dependencies [5802fd3]
+- Updated dependencies [425f7d8]
+- Updated dependencies [1c6e030]
+- Updated dependencies [13bc979]
+- Updated dependencies [3476cd8]
+- Updated dependencies [a2bc6e2]
+- Updated dependencies [1b35d57]
+  - @colibri-social/appview-db@0.29.12
+  - @colibri-social/projections@1.19.17
+  - @colibri-social/space@0.13.7
+  - @colibri-social/lexicons@2.53.0
+
 ## 1.13.23
 
 ### Patch Changes

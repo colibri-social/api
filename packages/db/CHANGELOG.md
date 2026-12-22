@@ -1,5 +1,13 @@
 # @colibri-social/appview-db
 
+## 0.29.12
+
+### Patch Changes
+
+- 35c1d7c: Remember confirmed community host records across restarts
+- 425f7d8: Fix notifications failing or going missing in large communities
+- 1b35d57: Update dependencies to their latest minor and patch versions
+
 ## 0.29.11
 
 ### Patch Changes

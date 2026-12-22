@@ -1,5 +1,15 @@
 # @colibri-social/lexicons
 
+## 2.53.0
+
+### Minor Changes
+
+- a2bc6e2: Add Parfait to the known Bluesky clients and remove Deer Social
+
+### Patch Changes
+
+- 3476cd8: Update the AT Protocol packages from alpha builds to stable releases
+
 ## 2.52.1
 
 ### Patch Changes

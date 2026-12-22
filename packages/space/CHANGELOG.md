@@ -1,5 +1,13 @@
 # @colibri-social/space
 
+## 0.13.7
+
+### Patch Changes
+
+- 5802fd3: Import bridged messages under a nearby record key when the host refuses the original, and count relays that need a Space owner to sign in again apart from failures
+- 1c6e030: Speed up credential exchanges with Space hosts
+- 3476cd8: Update the AT Protocol packages from alpha builds to stable releases
+
 ## 0.13.6
 
 ### Patch Changes

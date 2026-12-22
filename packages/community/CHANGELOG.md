@@ -1,5 +1,25 @@
 # @colibri-social/community
 
+## 2.21.27
+
+### Patch Changes
+
+- 5802fd3: Import bridged messages under a nearby record key when the host refuses the original, and count relays that need a Space owner to sign in again apart from failures
+- 77844ce: Keep the avatar on earlier bridged messages when someone changes it
+- 1b35d57: Update dependencies to their latest minor and patch versions
+- Updated dependencies [35c1d7c]
+- Updated dependencies [5802fd3]
+- Updated dependencies [425f7d8]
+- Updated dependencies [1c6e030]
+- Updated dependencies [13bc979]
+- Updated dependencies [3476cd8]
+- Updated dependencies [a2bc6e2]
+- Updated dependencies [1b35d57]
+  - @colibri-social/appview-db@0.29.12
+  - @colibri-social/projections@1.19.17
+  - @colibri-social/space@0.13.7
+  - @colibri-social/lexicons@2.53.0
+
 ## 2.21.26
 
 ### Patch Changes

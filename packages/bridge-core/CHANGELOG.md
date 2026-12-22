@@ -1,5 +1,16 @@
 # @colibri-social/bridge-core
 
+## 0.6.15
+
+### Patch Changes
+
+- 5802fd3: Import bridged messages under a nearby record key when the host refuses the original, and count relays that need a Space owner to sign in again apart from failures
+- 3476cd8: Update the AT Protocol packages from alpha builds to stable releases
+- 1b35d57: Update dependencies to their latest minor and patch versions
+- Updated dependencies [3476cd8]
+- Updated dependencies [a2bc6e2]
+  - @colibri-social/lexicons@2.53.0
+
 ## 0.6.14
 
 ### Patch Changes
