@@ -13,10 +13,51 @@ export type QueueStats = {
 	dirty: number;
 };
 
+class Lane {
+	private readonly keys = new Set<string>();
+	private cursor = this.keys.values();
+
+	get size(): number {
+		return this.keys.size;
+	}
+
+	has(key: string): boolean {
+		return this.keys.has(key);
+	}
+
+	add(key: string): void {
+		this.keys.add(key);
+	}
+
+	delete(key: string): void {
+		this.keys.delete(key);
+	}
+
+	clear(): void {
+		this.keys.clear();
+	}
+
+	take(): string | undefined {
+		if (this.keys.size === 0) return undefined;
+
+		let next = this.cursor.next();
+
+		if (next.done) {
+			this.cursor = this.keys.values();
+			next = this.cursor.next();
+		}
+
+		if (next.done) return undefined;
+
+		this.keys.delete(next.value);
+
+		return next.value;
+	}
+}
+
 export class KeyedWorkQueue {
-	private readonly waiting: string[] = [];
-	private readonly urgentWaiting: string[] = [];
-	private readonly queued = new Set<string>();
+	private readonly waiting = new Lane();
+	private readonly urgentWaiting = new Lane();
 	private readonly running = new Set<string>();
 	private readonly dirty = new Set<string>();
 	private readonly dirtyUrgent = new Set<string>();
@@ -31,7 +72,7 @@ export class KeyedWorkQueue {
 
 	get stats(): QueueStats {
 		return {
-			pending: this.waiting.length + this.urgentWaiting.length,
+			pending: this.waiting.size + this.urgentWaiting.size,
 			running: this.running.size,
 			dirty: this.dirty.size,
 		};
@@ -44,12 +85,6 @@ export class KeyedWorkQueue {
 			this.dirty.add(key);
 
 			if (options.urgent) this.dirtyUrgent.add(key);
-
-			return;
-		}
-
-		if (this.queued.has(key)) {
-			if (options.urgent) this.promote(key);
 
 			return;
 		}
@@ -74,39 +109,32 @@ export class KeyedWorkQueue {
 
 	stop(): void {
 		this.stopped = true;
-		this.waiting.length = 0;
-		this.urgentWaiting.length = 0;
-		this.queued.clear();
+		this.waiting.clear();
+		this.urgentWaiting.clear();
 		this.dirty.clear();
 		this.dirtyUrgent.clear();
 		this.settleIfIdle();
 	}
 
 	private enqueue(key: string, urgent: boolean): void {
-		this.queued.add(key);
+		if (this.urgentWaiting.has(key)) return;
 
-		if (urgent) {
-			this.urgentWaiting.push(key);
-		} else {
-			this.waiting.push(key);
+		if (!urgent) {
+			this.waiting.add(key);
+
+			return;
 		}
-	}
 
-	private promote(key: string): void {
-		const index = this.waiting.indexOf(key);
-
-		if (index === -1) return;
-
-		this.waiting.splice(index, 1);
-		this.urgentWaiting.push(key);
+		this.waiting.delete(key);
+		this.urgentWaiting.add(key);
 	}
 
 	private nextKey(): string | undefined {
-		return this.urgentWaiting.shift() ?? this.waiting.shift();
+		return this.urgentWaiting.take() ?? this.waiting.take();
 	}
 
 	private isIdle(): boolean {
-		return this.waiting.length === 0 && this.urgentWaiting.length === 0 && this.running.size === 0;
+		return this.waiting.size === 0 && this.urgentWaiting.size === 0 && this.running.size === 0;
 	}
 
 	private settleIfIdle(): void {
@@ -132,7 +160,6 @@ export class KeyedWorkQueue {
 
 			if (key === undefined) break;
 
-			this.queued.delete(key);
 			this.running.add(key);
 			void this.execute(key);
 		}

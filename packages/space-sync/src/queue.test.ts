@@ -261,6 +261,53 @@ describe("KeyedWorkQueue", () => {
 		expect(runs).toEqual(["first", "c", "a", "b"]);
 	});
 
+	it("runs promoted keys once each, in the order they were promoted", async () => {
+		const runs: string[] = [];
+		const gate = deferred();
+
+		const queue = new KeyedWorkQueue(
+			async (key) => {
+				runs.push(key);
+
+				if (key === "first") await gate.promise;
+			},
+			{ concurrency: 1 },
+		);
+
+		queue.push("first");
+		await Promise.resolve();
+		await Promise.resolve();
+		queue.pushAll(["a", "b", "c", "d"]);
+		queue.push("c", { urgent: true });
+		queue.push("a", { urgent: true });
+		queue.push("c", { urgent: true });
+		queue.push("a");
+
+		expect(queue.stats.pending).toBe(4);
+
+		gate.resolve();
+		await queue.onIdle();
+
+		expect(runs).toEqual(["first", "c", "a", "b", "d"]);
+	});
+
+	it("keeps the order of keys pushed after the queue ran empty or stopped", async () => {
+		const runs: string[] = [];
+		const queue = new KeyedWorkQueue(async (key) => void runs.push(key), { concurrency: 1 });
+
+		queue.pushAll(["a", "b"]);
+		await queue.onIdle();
+		queue.pushAll(["b", "a"]);
+		await queue.onIdle();
+		queue.pushAll(["c", "d"]);
+		queue.stop();
+		queue.resume();
+		queue.pushAll(["d", "a"]);
+		await queue.onIdle();
+
+		expect(runs).toEqual(["a", "b", "b", "a", "d", "a"]);
+	});
+
 	it("re-runs a running key in the urgent lane when it was pushed as urgent", async () => {
 		const runs: string[] = [];
 		const gate = deferred();
