@@ -18,9 +18,9 @@ if [ -n "${PRIMARY_HOST:-}" ] && [ ! -s "$PGDATA/PG_VERSION" ]; then
 		sleep 2
 	done
 
-	if ! gosu postgres pg_basebackup -d "$source" -D "$PGDATA" -R -X stream -C -S "$REPLICATION_SLOT"; then
+	if ! gosu postgres pg_basebackup --checkpoint=fast -d "$source" -D "$PGDATA" -R -X stream -C -S "$REPLICATION_SLOT"; then
 		find "$PGDATA" -mindepth 1 -delete
-		gosu postgres pg_basebackup -d "$source" -D "$PGDATA" -R -X stream -S "$REPLICATION_SLOT"
+		gosu postgres pg_basebackup --checkpoint=fast -d "$source" -D "$PGDATA" -R -X stream -S "$REPLICATION_SLOT"
 	fi
 
 	unset PGPASSWORD
