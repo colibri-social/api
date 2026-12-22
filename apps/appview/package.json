@@ -69,10 +69,10 @@
 		"pg": "catalog:",
 		"pino": "catalog:",
 		"socket.io-client": "catalog:",
-		"tldts": "7.5.5",
+		"tldts": "7.6.10",
 		"undici": "catalog:",
 		"ws": "catalog:",
-		"youtubei.js": "^18.0.0",
+		"youtubei.js": "^18.3.0",
 		"zod": "catalog:"
 	},
 	"devDependencies": {

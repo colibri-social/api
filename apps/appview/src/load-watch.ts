@@ -1,4 +1,4 @@
-import { type IntervalHistogram, monitorEventLoopDelay } from "node:perf_hooks";
+import { monitorEventLoopDelay } from "node:perf_hooks";
 import { observe } from "./metrics.js";
 
 const SAMPLE_MS = 5_000;
@@ -12,6 +12,8 @@ const HOLD_MS = 30_000;
 const WARMUP_MS = 60_000;
 
 const LAG_SAMPLES = 3;
+
+type DelayHistogram = ReturnType<typeof monitorEventLoopDelay>;
 
 type OverloadReason = "eventLoop" | "bus";
 
@@ -32,7 +34,7 @@ export type LoadWatchOptions = {
 	lagSamples?: number;
 };
 
-const histogramLag = (histogram: IntervalHistogram) => {
+const histogramLag = (histogram: DelayHistogram) => {
 	return () => {
 		const lagMs = histogram.percentile(99) / 1e6;
 
@@ -54,7 +56,7 @@ export const createLoadWatch = ({
 	lagSamples = LAG_SAMPLES,
 }: LoadWatchOptions): LoadWatch => {
 	const histogram = lagMs ? null : monitorEventLoopDelay({ resolution: 20 });
-	const sampleLag = lagMs ?? histogramLag(histogram as IntervalHistogram);
+	const sampleLag = lagMs ?? histogramLag(histogram as DelayHistogram);
 	const warmUntil = now() + warmupMs;
 	let lastLagMs = 0;
 	let lagStreak = 0;

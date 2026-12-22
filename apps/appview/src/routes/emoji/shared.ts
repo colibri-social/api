@@ -146,7 +146,7 @@ export const assertNameFree = async (
 	}
 };
 
-export const membershipsOf = (
+export const membershipsOf = async (
 	ctx: AppContext,
 	community: string,
 	column: "pack" | "subject",
