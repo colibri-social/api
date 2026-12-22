@@ -111,6 +111,7 @@ export class SpaceSweeper {
 		const removed = new Set<string>();
 		const stale: string[] = [];
 		const unlisted: string[] = [];
+		const emptyChecks: string[] = [];
 		let latest = this.parts.revisions.get(space) ?? null;
 
 		try {
@@ -155,10 +156,13 @@ export class SpaceSweeper {
 			const key = encodeKey(space, repo);
 			const cursor = cursors.get(repo);
 
-			if (cursor && isKnownEmpty(cursor) && !emptyCheckDue(key)) continue;
 			if (!this.mayHaveAdvanced(cursor)) continue;
 
-			unlisted.push(key);
+			if (!cursor || !isKnownEmpty(cursor)) {
+				unlisted.push(key);
+			} else if (emptyCheckDue(key)) {
+				emptyChecks.push(key);
+			}
 		}
 
 		const hosted = await this.hostedAuthors(space, [...new Set([...seen, ...cursors.keys()])]);
@@ -181,6 +185,7 @@ export class SpaceSweeper {
 
 		this.parts.queue.pushAll(stale.filter(isRemote), options);
 		this.parts.queue.pushAll(unlisted.filter(isRemote));
+		this.parts.queue.pushAllInBackground(emptyChecks.filter(isRemote));
 		this.emptyCheckedAt.set(space, now);
 	}
 

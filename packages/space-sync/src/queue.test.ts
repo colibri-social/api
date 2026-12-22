@@ -340,4 +340,86 @@ describe("KeyedWorkQueue", () => {
 
 		expect(queue.stats.pending).toBe(2);
 	});
+
+	describe("background keys", () => {
+		const heldQueue = (concurrency: number) => {
+			const started: string[] = [];
+			const gate = deferred();
+
+			const queue = new KeyedWorkQueue(
+				async (key) => {
+					started.push(key);
+					await gate.promise;
+				},
+				{ concurrency },
+			);
+
+			return { queue, started, release: gate.resolve };
+		};
+
+		const settle = () => {
+			return new Promise((resolve) => setTimeout(resolve, 0));
+		};
+
+		it("use a quarter of the slots and leave the rest to other keys", async () => {
+			const { queue, started, release } = heldQueue(8);
+
+			queue.pushAllInBackground(["a", "b", "c", "d"]);
+			await settle();
+
+			expect(started).toEqual(["a", "b"]);
+
+			queue.push("live", { urgent: true });
+			queue.push("normal");
+			await settle();
+
+			expect(started).toEqual(["a", "b", "live", "normal"]);
+			expect(queue.stats).toEqual({ pending: 2, running: 4, dirty: 0 });
+
+			release();
+			await queue.onIdle();
+
+			expect(started).toEqual(["a", "b", "live", "normal", "c", "d"]);
+		});
+
+		it("still run one at a time when there is a single slot", async () => {
+			const { queue, started, release } = heldQueue(1);
+
+			queue.pushAllInBackground(["a", "b"]);
+			release();
+			await queue.onIdle();
+
+			expect(started).toEqual(["a", "b"]);
+		});
+
+		it("run once, ahead of the limit, when they are pushed again as normal or urgent", async () => {
+			const { queue, started, release } = heldQueue(4);
+
+			queue.pushAllInBackground(["a", "b", "c"]);
+			await settle();
+			queue.push("c", { urgent: true });
+			queue.push("b");
+			queue.pushAllInBackground(["a", "b", "c"]);
+			await settle();
+
+			expect(started).toEqual(["a", "c", "b"]);
+
+			release();
+			await queue.onIdle();
+
+			expect(started).toEqual(["a", "c", "b"]);
+		});
+
+		it("are forgotten when the queue stops", async () => {
+			const { queue, started, release } = heldQueue(4);
+
+			queue.pushAllInBackground(["a", "b"]);
+			await settle();
+			queue.stop();
+			release();
+			await queue.onIdle();
+
+			expect(started).toEqual(["a"]);
+		});
+	});
 });

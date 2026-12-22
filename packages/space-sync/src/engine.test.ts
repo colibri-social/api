@@ -376,6 +376,44 @@ describe("daily checks of empty repos", () => {
 
 		expect(pullCounts()).toEqual(oncePerMember);
 	});
+
+	it("leaves room for a new message while many checks wait", async () => {
+		let release: () => void = () => {
+			return undefined;
+		};
+
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+
+		const { engine } = engineFor(
+			[],
+			async (_space, author) => {
+				pulled.push(author);
+				await held;
+			},
+			{
+				expected: members,
+				now: () => new Date(now),
+				engine: {
+					concurrency: 4,
+					idle: { idleAfterMs: HOUR_MS, idleSweepIntervalMs: 24 * HOUR_MS },
+				},
+			},
+		);
+
+		await engine.sweepSpace(SPACE);
+		await vi.waitFor(() => expect(pulled).toHaveLength(1));
+		engine.notifyWrite(SPACE, ALICE);
+		await vi.waitFor(() => expect(pulled).toContain(ALICE));
+
+		expect(pulled).toHaveLength(2);
+
+		release();
+		await engine.drain();
+
+		expect(pulled).toHaveLength(members.length + 1);
+	});
 });
 
 describe("write notifications", () => {

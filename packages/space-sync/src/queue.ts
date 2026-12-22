@@ -1,3 +1,5 @@
+const BACKGROUND_SHARE = 0.25;
+
 export type QueueOptions = {
 	concurrency: number;
 	onError?: (key: string, error: unknown) => void;
@@ -58,24 +60,33 @@ class Lane {
 export class KeyedWorkQueue {
 	private readonly waiting = new Lane();
 	private readonly urgentWaiting = new Lane();
+	private readonly backgroundWaiting = new Lane();
 	private readonly running = new Set<string>();
+	private readonly backgroundRunning = new Set<string>();
 	private readonly dirty = new Set<string>();
 	private readonly dirtyUrgent = new Set<string>();
 	private readonly idleWaiters: Array<() => void> = [];
+	private readonly backgroundLimit: number;
 	private draining = false;
 	private stopped = false;
 
 	constructor(
 		private readonly run: (key: string) => Promise<void>,
 		private readonly options: QueueOptions,
-	) {}
+	) {
+		this.backgroundLimit = Math.max(1, Math.floor(options.concurrency * BACKGROUND_SHARE));
+	}
 
 	get stats(): QueueStats {
 		return {
-			pending: this.waiting.size + this.urgentWaiting.size,
+			pending: this.pending,
 			running: this.running.size,
 			dirty: this.dirty.size,
 		};
+	}
+
+	private get pending(): number {
+		return this.urgentWaiting.size + this.waiting.size + this.backgroundWaiting.size;
 	}
 
 	push(key: string, options: PushOptions = {}): void {
@@ -97,6 +108,18 @@ export class KeyedWorkQueue {
 		for (const key of keys) this.push(key, options);
 	}
 
+	pushAllInBackground(keys: Iterable<string>): void {
+		if (this.stopped) return;
+
+		for (const key of keys) {
+			if (this.running.has(key) || this.urgentWaiting.has(key) || this.waiting.has(key)) continue;
+
+			this.backgroundWaiting.add(key);
+		}
+
+		this.drain();
+	}
+
 	async onIdle(): Promise<void> {
 		if (this.isIdle()) return;
 
@@ -111,6 +134,7 @@ export class KeyedWorkQueue {
 		this.stopped = true;
 		this.waiting.clear();
 		this.urgentWaiting.clear();
+		this.backgroundWaiting.clear();
 		this.dirty.clear();
 		this.dirtyUrgent.clear();
 		this.settleIfIdle();
@@ -118,6 +142,8 @@ export class KeyedWorkQueue {
 
 	private enqueue(key: string, urgent: boolean): void {
 		if (this.urgentWaiting.has(key)) return;
+
+		this.backgroundWaiting.delete(key);
 
 		if (!urgent) {
 			this.waiting.add(key);
@@ -130,11 +156,21 @@ export class KeyedWorkQueue {
 	}
 
 	private nextKey(): string | undefined {
-		return this.urgentWaiting.take() ?? this.waiting.take();
+		return this.urgentWaiting.take() ?? this.waiting.take() ?? this.nextBackgroundKey();
+	}
+
+	private nextBackgroundKey(): string | undefined {
+		if (this.backgroundRunning.size >= this.backgroundLimit) return undefined;
+
+		const key = this.backgroundWaiting.take();
+
+		if (key !== undefined) this.backgroundRunning.add(key);
+
+		return key;
 	}
 
 	private isIdle(): boolean {
-		return this.waiting.size === 0 && this.urgentWaiting.size === 0 && this.running.size === 0;
+		return this.pending === 0 && this.running.size === 0;
 	}
 
 	private settleIfIdle(): void {
@@ -178,6 +214,7 @@ export class KeyedWorkQueue {
 			if (this.dirty.delete(key) && !this.stopped) this.enqueue(key, urgent);
 
 			this.running.delete(key);
+			this.backgroundRunning.delete(key);
 			this.fill();
 		}
 	}
