@@ -1,10 +1,5 @@
 export type PdsSoftware =
-	| "Bluesky"
-	| "Reference PDS"
-	| "Spaces PDS"
-	| "Cocoon"
-	| "Tranquil"
-	| "other";
+	"Bluesky" | "Reference PDS" | "Spaces PDS" | "Cocoon" | "Tranquil" | "other";
 
 export type PdsSoftwareOptions = {
 	fetch?: typeof globalThis.fetch;

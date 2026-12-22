@@ -4,11 +4,7 @@ import { and, eq } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 
 export type HostSignInFailure =
-	| "cancelled"
-	| "wrongAccount"
-	| "spacesUnsupported"
-	| "alreadyHosts"
-	| "failed";
+	"cancelled" | "wrongAccount" | "spacesUnsupported" | "alreadyHosts" | "failed";
 
 const APP_RETURN_PROTOCOLS = new Set(["social.colibri:", "social.colibri.spaces:"]);
 const APP_RETURN_PATH = "/host";

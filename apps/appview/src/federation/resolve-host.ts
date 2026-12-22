@@ -1,6 +1,5 @@
 export type SpaceHost =
-	| { local: true; managingApp: string }
-	| { local: false; managingApp: string; endpoint: string };
+	{ local: true; managingApp: string } | { local: false; managingApp: string; endpoint: string };
 
 export type CachedSpaceHost = {
 	authority: string;

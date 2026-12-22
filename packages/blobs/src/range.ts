@@ -1,7 +1,5 @@
 export type RangeParseResult =
-	| { kind: "full" }
-	| { kind: "partial"; start: number; end: number }
-	| { kind: "unsatisfiable" };
+	{ kind: "full" } | { kind: "partial"; start: number; end: number } | { kind: "unsatisfiable" };
 
 const BYTES_PREFIX = "bytes=";
 const DIGITS = /^\d+$/;

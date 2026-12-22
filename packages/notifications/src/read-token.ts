@@ -7,8 +7,7 @@ export type ReadTokenClaims = { did: string; channel: string; through: string; e
 export type ReadTokenFailure = "InvalidToken" | "ExpiredToken";
 
 export type ReadTokenResult =
-	| { ok: true; claims: ReadTokenClaims }
-	| { ok: false; reason: ReadTokenFailure };
+	{ ok: true; claims: ReadTokenClaims } | { ok: false; reason: ReadTokenFailure };
 
 const signature = (secret: string, encodedClaims: string): Buffer => {
 	return createHmac("sha256", secret).update(encodedClaims).digest();

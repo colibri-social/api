@@ -92,8 +92,7 @@ const movedSourceFor = async (
 };
 
 type SpaceViewer =
-	| { authorized: true }
-	| { authorized: false; status: 401 | 403; error: string; message: string };
+	{ authorized: true } | { authorized: false; status: 401 | 403; error: string; message: string };
 
 const forbid = (message: string): SpaceViewer => {
 	return {

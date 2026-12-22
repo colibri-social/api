@@ -8,11 +8,7 @@ import type { Membership } from "./membership.js";
 import type { CommunityWriter } from "./writes.js";
 
 export type ModerationFailure =
-	| "notMember"
-	| "hierarchy"
-	| "alreadyBanned"
-	| "notBanned"
-	| "labelNotFound";
+	"notMember" | "hierarchy" | "alreadyBanned" | "notBanned" | "labelNotFound";
 
 export type LoggedAction = {
 	rkey: string;

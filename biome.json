@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.5.10/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
 	"files": {
 		"includes": [
 			"apps/**",
@@ -9,6 +9,7 @@
 			"!**/dist",
 			"!**/generated",
 			"!**/*.tsbuildinfo",
+			"!**/*.md",
 			"!packages/lexicons/lexicons/com/atproto"
 		]
 	},
@@ -21,6 +22,9 @@
 		"enabled": true,
 		"rules": {
 			"preset": "recommended",
+			"complexity": {
+				"useMathMinMax": "off"
+			},
 			"suspicious": {
 				"noConsole": "error"
 			},

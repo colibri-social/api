@@ -16,8 +16,7 @@ export type QueryParams = Record<
 >;
 
 type Payload =
-	| { kind: "json"; value: unknown }
-	| { kind: "bytes"; bytes: Uint8Array; mimeType: string };
+	{ kind: "json"; value: unknown } | { kind: "bytes"; bytes: Uint8Array; mimeType: string };
 
 export type XrpcClientOptions = {
 	service: string;
