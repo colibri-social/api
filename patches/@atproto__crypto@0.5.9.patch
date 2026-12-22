@@ -1,25 +1,68 @@
+diff --git a/dist/native.js b/dist/native.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..873461fa743ff1eca98c3a12b5751790f4fd9b44
+--- /dev/null
++++ b/dist/native.js
+@@ -0,0 +1,48 @@
++import { createPublicKey, ECDH, verify } from 'node:crypto';
++const isCompressed = (bytes) => bytes.length === 33 && (bytes[0] === 2 || bytes[0] === 3);
++const isUncompressed = (bytes) => bytes.length === 65 && bytes[0] === 4;
++const ZERO = Buffer.alloc(32);
++export const nativeCurve = ({ name, spkiPrefix, order, halfOrder }) => {
++    const prefix = Buffer.from(spkiPrefix, 'hex');
++    const curveOrder = Buffer.from(order, 'hex');
++    const highestS = Buffer.from(halfOrder, 'hex');
++    const inRange = (scalar) => Buffer.compare(scalar, ZERO) > 0 && Buffer.compare(scalar, curveOrder) < 0;
++    const assertPubkeyFormat = (bytes) => {
++        if (!isCompressed(bytes) && !isUncompressed(bytes)) {
++            throw new Error('Invalid public key');
++        }
++    };
++    const convert = (bytes, format) => {
++        assertPubkeyFormat(bytes);
++        return new Uint8Array(ECDH.convertKey(bytes, name, undefined, undefined, format));
++    };
++    const toKeyObject = (bytes) => {
++        const point = isCompressed(bytes) ? bytes : convert(bytes, 'compressed');
++        return createPublicKey({
++            key: Buffer.concat([prefix, point]),
++            format: 'der',
++            type: 'spki',
++        });
++    };
++    const canVerify = (sig, opts) => {
++        if (!(sig instanceof Uint8Array) || sig.length !== 64)
++            return false;
++        if (!inRange(sig.subarray(0, 32)) || !inRange(sig.subarray(32)))
++            return false;
++        if (opts?.format !== undefined)
++            return opts.format === 'compact';
++        return !opts?.allowMalleableSig || sig[0] !== 0x30;
++    };
++    const verifySig = (publicKey, data, sig, opts) => {
++        if (!opts?.allowMalleableSig && Buffer.compare(sig.subarray(32), highestS) > 0) {
++            return false;
++        }
++        try {
++            return verify('sha256', data, { key: toKeyObject(publicKey), dsaEncoding: 'ieee-p1363' }, sig);
++        }
++        catch {
++            return false;
++        }
++    };
++    return { assertPubkeyFormat, convert, canVerify, verifySig };
++};
 diff --git a/dist/p256/encoding.js b/dist/p256/encoding.js
-index 75926fd9d79af9b113931f0a590850be3713df56..5c8cdedb5d990e05ed47805a198c0b0b068cdae2 100644
+index 75926fd9d79af9b113931f0a590850be3713df56..c987458411b27226e92da0e1333e8618233d8df8 100644
 --- a/dist/p256/encoding.js
 +++ b/dist/p256/encoding.js
-@@ -1,13 +1,22 @@
+@@ -1,13 +1,11 @@
 -import { p256 } from '@noble/curves/p256';
-+import { ECDH } from 'node:crypto';
-+export const assertPubkeyFormat = (bytes) => {
-+    const compressed = bytes.length === 33 && (bytes[0] === 2 || bytes[0] === 3);
-+    const uncompressed = bytes.length === 65 && bytes[0] === 4;
-+    if (!compressed && !uncompressed) {
-+        throw new Error('Invalid P-256 public key');
-+    }
-+};
-+const convert = (bytes, format) => {
-+    assertPubkeyFormat(bytes);
-+    return new Uint8Array(ECDH.convertKey(bytes, 'prime256v1', undefined, undefined, format));
-+};
++import { native } from './native.js';
  export const compressPubkey = (pubkeyBytes) => {
 -    const point = p256.ProjectivePoint.fromHex(pubkeyBytes);
 -    return point.toRawBytes(true);
-+    return convert(pubkeyBytes, 'compressed');
++    return native.convert(pubkeyBytes, 'compressed');
  };
  export const decompressPubkey = (compressed) => {
      if (compressed.length !== 33) {
@@ -27,12 +70,12 @@ index 75926fd9d79af9b113931f0a590850be3713df56..5c8cdedb5d990e05ed47805a198c0b0b
      }
 -    const point = p256.ProjectivePoint.fromHex(compressed);
 -    return point.toRawBytes(false);
-+    return convert(compressed, 'uncompressed');
++    return native.convert(compressed, 'uncompressed');
  };
  //# sourceMappingURL=encoding.js.map
 \ No newline at end of file
 diff --git a/dist/p256/keypair.js b/dist/p256/keypair.js
-index d9075e0b538cc11676c3b60629a2b3f1401cae65..24d54abe747eb393d0403cecb9610b619bd6fdc3 100644
+index d9075e0b538cc11676c3b60629a2b3f1401cae65..bd6d2b8693ac736929a1c3a1804aa8bb103a4e72 100644
 --- a/dist/p256/keypair.js
 +++ b/dist/p256/keypair.js
 @@ -1,14 +1,21 @@
@@ -42,7 +85,7 @@ index d9075e0b538cc11676c3b60629a2b3f1401cae65..24d54abe747eb393d0403cecb9610b61
  import { fromString as ui8FromString, toString as ui8ToString, } from 'uint8arrays';
  import { P256_JWT_ALG } from '../const.js';
  import * as did from '../did.js';
-+import { assertPubkeyFormat } from './encoding.js';
++import { native } from './native.js';
  export class P256Keypair {
      constructor(privateKey, exportable) {
          this.privateKey = privateKey;
@@ -64,8 +107,100 @@ index d9075e0b538cc11676c3b60629a2b3f1401cae65..24d54abe747eb393d0403cecb9610b61
      ecdh(publicKey) {
 -        const sharedPoint = p256.getSharedSecret(this.privateKey, publicKey, true);
 -        return sharedPoint.slice(1);
-+        assertPubkeyFormat(publicKey);
++        native.assertPubkeyFormat(publicKey);
 +        return new Uint8Array(this.native.computeSecret(publicKey));
      }
      async export() {
          if (!this.exportable) {
+diff --git a/dist/p256/native.js b/dist/p256/native.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..e655d489861b82c91627e371f22a07c8119de616
+--- /dev/null
++++ b/dist/p256/native.js
+@@ -0,0 +1,7 @@
++import { nativeCurve } from '../native.js';
++export const native = nativeCurve({
++    name: 'prime256v1',
++    spkiPrefix: '3039301306072a8648ce3d020106082a8648ce3d030107032200',
++    order: 'ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551',
++    halfOrder: '7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a8',
++});
+diff --git a/dist/p256/operations.js b/dist/p256/operations.js
+index e601eefcbc4b6250de4e5ac7859bf55496335321..945eff7f523f1d07162b787ed9f61bb64a921f65 100644
+--- a/dist/p256/operations.js
++++ b/dist/p256/operations.js
+@@ -3,6 +3,7 @@ import { sha256 } from '@noble/hashes/sha256';
+ import { equals as ui8equals } from 'uint8arrays';
+ import { P256_DID_PREFIX } from '../const.js';
+ import { extractMultikey, extractPrefixedBytes, hasPrefix } from '../utils.js';
++import { native } from './native.js';
+ export const verifyDidSig = async (did, data, sig, opts) => {
+     const prefixedBytes = extractPrefixedBytes(extractMultikey(did));
+     if (!hasPrefix(prefixedBytes, P256_DID_PREFIX)) {
+@@ -12,6 +13,9 @@ export const verifyDidSig = async (did, data, sig, opts) => {
+     return verifySig(keyBytes, data, sig, opts);
+ };
+ export const verifySig = async (publicKey, data, sig, opts) => {
++    if (native.canVerify(sig, opts)) {
++        return native.verifySig(publicKey, data, sig, opts);
++    }
+     const allowMalleable = opts?.allowMalleableSig ?? false;
+     const msgHash = await sha256(data);
+     return p256.verify(sig, msgHash, publicKey, {
+diff --git a/dist/secp256k1/encoding.js b/dist/secp256k1/encoding.js
+index 3e36a8a2666a8178a4dbc9c655ea4995f3618b2d..c987458411b27226e92da0e1333e8618233d8df8 100644
+--- a/dist/secp256k1/encoding.js
++++ b/dist/secp256k1/encoding.js
+@@ -1,13 +1,11 @@
+-import { secp256k1 as k256 } from '@noble/curves/secp256k1';
++import { native } from './native.js';
+ export const compressPubkey = (pubkeyBytes) => {
+-    const point = k256.ProjectivePoint.fromHex(pubkeyBytes);
+-    return point.toRawBytes(true);
++    return native.convert(pubkeyBytes, 'compressed');
+ };
+ export const decompressPubkey = (compressed) => {
+     if (compressed.length !== 33) {
+         throw new Error('Expected 33 byte compress pubkey');
+     }
+-    const point = k256.ProjectivePoint.fromHex(compressed);
+-    return point.toRawBytes(false);
++    return native.convert(compressed, 'uncompressed');
+ };
+ //# sourceMappingURL=encoding.js.map
+\ No newline at end of file
+diff --git a/dist/secp256k1/native.js b/dist/secp256k1/native.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..34a2c03fa3cf4afa02d22171c13944cb7aa7396c
+--- /dev/null
++++ b/dist/secp256k1/native.js
+@@ -0,0 +1,7 @@
++import { nativeCurve } from '../native.js';
++export const native = nativeCurve({
++    name: 'secp256k1',
++    spkiPrefix: '3036301006072a8648ce3d020106052b8104000a032200',
++    order: 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141',
++    halfOrder: '7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0',
++});
+diff --git a/dist/secp256k1/operations.js b/dist/secp256k1/operations.js
+index e4644a594d754b136c4543e7b995c413f83eb738..0ba6a75270efecbc8e0af884f1e33c842b9b2448 100644
+--- a/dist/secp256k1/operations.js
++++ b/dist/secp256k1/operations.js
+@@ -3,6 +3,7 @@ import { sha256 } from '@noble/hashes/sha256';
+ import * as ui8 from 'uint8arrays';
+ import { SECP256K1_DID_PREFIX } from '../const.js';
+ import { extractMultikey, extractPrefixedBytes, hasPrefix } from '../utils.js';
++import { native } from './native.js';
+ export const verifyDidSig = async (did, data, sig, opts) => {
+     const prefixedBytes = extractPrefixedBytes(extractMultikey(did));
+     if (!hasPrefix(prefixedBytes, SECP256K1_DID_PREFIX)) {
+@@ -12,6 +13,9 @@ export const verifyDidSig = async (did, data, sig, opts) => {
+     return verifySig(keyBytes, data, sig, opts);
+ };
+ export const verifySig = async (publicKey, data, sig, opts) => {
++    if (native.canVerify(sig, opts)) {
++        return native.verifySig(publicKey, data, sig, opts);
++    }
+     const allowMalleable = opts?.allowMalleableSig ?? false;
+     const msgHash = await sha256(data);
+     return k256.verify(sig, msgHash, publicKey, {

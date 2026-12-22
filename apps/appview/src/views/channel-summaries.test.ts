@@ -271,6 +271,23 @@ describe("ChannelViews.summaries", () => {
 		expect(forAuthor?.rkey).toBe(hidden);
 	});
 
+	it("finds the latest visible message below a long run of withheld ones", async () => {
+		const visible = nextTid();
+
+		await putMessage(visible);
+
+		for (let count = 0; count < 32; count += 1) {
+			const hidden = nextTid();
+
+			await putMessage(hidden);
+			await putLabel(hidden, "hidden");
+		}
+
+		const [summary] = await summariesFor(AUTHOR_B);
+
+		expect(summary?.rkey).toBe(visible);
+	});
+
 	it("leaves out a channel whose only message was moved away", async () => {
 		const rkey = nextTid();
 

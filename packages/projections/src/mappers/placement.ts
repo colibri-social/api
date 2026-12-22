@@ -1,6 +1,6 @@
 import { COLLECTIONS, SPACE_TYPES, social } from "@colibri-social/lexicons";
 import { isTid } from "@colibri-social/space";
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne, or } from "drizzle-orm";
 import type { ProjectionDeps, RecordRef } from "../context.js";
 import { type PlacedMessage, placeMessage, recordedPlacement } from "../placement.js";
 import type { Projector } from "../projector.js";
@@ -31,12 +31,18 @@ export const placement: Projector<social.colibri.beta.channel.placement.Main> = 
 			subjectRkey: value.subject.rkey,
 		};
 
+		const table = deps.tables.messagePlacements;
+
 		await deps.db
-			.insert(deps.tables.messagePlacements)
+			.insert(table)
 			.values(row)
 			.onConflictDoUpdate({
-				target: [deps.tables.messagePlacements.space, deps.tables.messagePlacements.placement],
+				target: [table.space, table.placement],
 				set: row,
+				setWhere: or(
+					ne(table.subjectAuthor, row.subjectAuthor),
+					ne(table.subjectRkey, row.subjectRkey),
+				),
 			});
 
 		await replace(deps, { space: row.space, author: row.subjectAuthor, rkey: row.subjectRkey });

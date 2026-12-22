@@ -1,6 +1,6 @@
 import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { tidPlus, tidTime, tidWithTimeOf } from "@colibri-social/space";
-import { and, asc, eq, lte } from "drizzle-orm";
+import { and, asc, eq, lte, ne } from "drizzle-orm";
 
 export type PlacementDeps = { db: Queryable; tables: Schema };
 
@@ -131,6 +131,7 @@ export const placeMessage = async (
 				eq(table.space, message.space),
 				eq(table.author, message.author),
 				eq(table.rkey, message.rkey),
+				ne(table.placement, placement),
 			),
 		);
 

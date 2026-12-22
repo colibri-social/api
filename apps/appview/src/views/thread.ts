@@ -159,21 +159,30 @@ export class ThreadViews {
 		const spaces = readable.map((row) => row.space);
 		const sources = await this.channels.labelSources(authz.community);
 
-		const [counts, followed, muted, cursors, lastMessages, candidates, movedInBySpace] =
-			await Promise.all([
-				messageCounts(this.ctx, spaces),
-				followedThreads(this.ctx, viewer, sources, spaces),
-				viewerMutes(this.ctx, spaces, viewer),
-				viewerCursors(
-					this.ctx,
-					authz.community,
-					readable.map((row) => row.skey),
-					viewer,
-				),
-				this.channels.latestSummaries(spaces, authz.community, viewer, authz),
-				threadUnreadCandidates(this.ctx, viewer, readable, sources),
-				movedIntoMany(labelReads(this.ctx), spaces, sources),
-			]);
+		const [
+			counts,
+			followed,
+			muted,
+			cursors,
+			lastMessages,
+			candidates,
+			movedInBySpace,
+			participants,
+		] = await Promise.all([
+			messageCounts(this.ctx, spaces),
+			followedThreads(this.ctx, viewer, sources, spaces),
+			viewerMutes(this.ctx, spaces, viewer),
+			viewerCursors(
+				this.ctx,
+				authz.community,
+				readable.map((row) => row.skey),
+				viewer,
+			),
+			this.channels.latestSummaries(spaces, authz.community, viewer, authz),
+			threadUnreadCandidates(this.ctx, viewer, readable, sources),
+			movedIntoMany(labelReads(this.ctx), spaces, sources),
+			recentParticipants(this.ctx, spaces),
+		]);
 
 		return mapWithConcurrency(readable, CHANNEL_CHECK_CONCURRENCY, async (row) => {
 			const channel = channels.get(row.channel) as ChannelState;
@@ -183,8 +192,7 @@ export class ThreadViews {
 			const movedIn = movedInBySpace.get(row.space) ?? [];
 			const checks = unreadChecks(candidates.get(row.space));
 
-			const [participants, hasUnread, unreadMentions, anchorMessage] = await Promise.all([
-				recentParticipants(this.ctx, row.space),
+			const [hasUnread, unreadMentions, anchorMessage] = await Promise.all([
 				checks.messages
 					? this.channels.hasUnreadMessages(row.space, viewer, sources, cursor)
 					: false,
@@ -212,7 +220,7 @@ export class ThreadViews {
 				messageCount: (counts.get(row.space) ?? 0) + movedIn.length,
 				movedInCount: movedIn.length,
 				lastMessage: lastMessages.get(row.space),
-				participants: participants.map(asDid),
+				participants: (participants.get(row.space) ?? []).map(asDid),
 				private: isPrivateThread(state),
 				visibleToRoles: row.visibleToRoles.map(asRecordKey),
 				visibleToMembers: row.visibleToMembers.map(asDid),

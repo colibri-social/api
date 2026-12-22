@@ -1,6 +1,7 @@
 import type { ChannelState } from "@colibri-social/community";
-import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
+import { newestAuthors } from "./newest-messages.js";
 
 const PARTICIPANT_LIMIT = 5;
 const PARTICIPANT_SCAN = 200;
@@ -22,27 +23,21 @@ export const messageCounts = async (
 	return new Map(rows.map((row) => [row.space, row.total]));
 };
 
-export const recentParticipants = async (ctx: AppContext, space: string): Promise<string[]> => {
-	const table = ctx.database.tables.messages;
+export const recentParticipants = async (
+	ctx: AppContext,
+	spaces: string[],
+): Promise<Map<string, string[]>> => {
+	const participants = new Map<string, string[]>(spaces.map((space) => [space, []]));
 
-	const rows = await ctx.database.db
-		.select({ author: table.author })
-		.from(table)
-		.where(eq(table.space, space))
-		.orderBy(desc(table.placement))
-		.limit(PARTICIPANT_SCAN);
+	for (const row of await newestAuthors(ctx.database, spaces, PARTICIPANT_SCAN)) {
+		const seen = participants.get(row.space);
 
-	const seen: string[] = [];
-
-	for (const row of rows) {
-		if (seen.includes(row.author)) continue;
+		if (!seen || seen.length === PARTICIPANT_LIMIT || seen.includes(row.author)) continue;
 
 		seen.push(row.author);
-
-		if (seen.length === PARTICIPANT_LIMIT) break;
 	}
 
-	return seen;
+	return participants;
 };
 
 export const viewerMutes = async (

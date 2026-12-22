@@ -16,7 +16,7 @@ import {
 } from "@colibri-social/lexicons";
 import {
 	hiddenFrom,
-	messageLabels,
+	messageLabelsMany,
 	messageRefKey,
 	movedOutOfMany,
 } from "@colibri-social/projections";
@@ -41,10 +41,13 @@ import {
 	placementRefKey,
 } from "./channel-moves.js";
 import { type ChannelDeps, readPolicy } from "./channel-policy.js";
+import { newestMessages } from "./newest-messages.js";
 
 const SUMMARY_CONCURRENCY = 8;
 
 type ProfileView = social.colibri.beta.actor.defs.ProfileView;
+
+const FIRST_LOOK = 5;
 
 const SUMMARY_SCAN_BATCH = 25;
 
@@ -77,64 +80,83 @@ const toSummary = (
 
 type MovedAround = { gone: Set<string>; arrived: MovedIn };
 
+type HiddenBySpace = ReadonlyMap<string, ReadonlySet<string>>;
+
+type FirstLook = {
+	newest: MessageRow[];
+	hidden: HiddenBySpace;
+};
+
+const hiddenAmong = async (
+	ctx: AppContext,
+	rows: readonly MessageRow[],
+	sources: readonly string[],
+): Promise<HiddenBySpace> => {
+	const groups = [...groupBySpace(rows)].map(([space, subjects]) => ({ space, subjects }));
+	const labels = await messageLabelsMany(ctx.database, groups, sources);
+
+	return new Map([...labels].map(([space, held]) => [space, hiddenFrom(held)]));
+};
+
 const latestVisible = async (
 	ctx: AppContext,
 	space: string,
 	viewer: string,
 	authz: ActorAuthz,
+	sources: readonly string[],
 	{ gone, arrived }: MovedAround,
+	first: FirstLook,
 ): Promise<MessageRow | undefined> => {
-	const { sources, seesHidden } = await readPolicy(ctx, space, viewer, authz);
-
 	const keyOf = (row: MessageRow): string => {
 		return arrived.placements.get(placementRefKey(row)) ?? row.placement;
 	};
 
-	const visible = async (rows: readonly MessageRow[]): Promise<MessageRow[]> => {
-		const out: MessageRow[] = [];
-
-		for (const [rowSpace, group] of groupBySpace(rows)) {
-			const hidden = hiddenFrom(await messageLabels(ctx.database, rowSpace, sources, group));
-
-			for (const row of group) {
-				const withheld =
-					hidden.has(messageRefKey(row.author, row.rkey)) && !seesHidden && row.author !== viewer;
-
-				if (!withheld) out.push(row);
-			}
-		}
-
-		return out.sort((a, b) =>
-			byPlacementDesc({ row: a, key: keyOf(a) }, { row: b, key: keyOf(b) }),
+	const visible = async (
+		rows: readonly MessageRow[],
+		hidden: HiddenBySpace,
+	): Promise<MessageRow[]> => {
+		const withheld = new Set(
+			rows.filter((row) => {
+				return (
+					row.author !== viewer && hidden.get(row.space)?.has(messageRefKey(row.author, row.rkey))
+				);
+			}),
 		);
+
+		const showsAll = withheld.size > 0 && (await readPolicy(ctx, space, viewer, authz)).seesHidden;
+
+		return rows
+			.filter((row) => showsAll || !withheld.has(row))
+			.sort((a, b) => byPlacementDesc({ row: a, key: keyOf(a) }, { row: b, key: keyOf(b) }));
 	};
 
-	const moved = (await visible(arrived.rows))[0];
+	const moved = (await visible(arrived.rows, first.hidden))[0];
 	const table = ctx.database.tables.messages;
-	let before: string | undefined;
+	let batch = first.newest;
+	let hidden = first.hidden;
+	let batchSize = FIRST_LOOK;
 
 	for (;;) {
-		const batch = await ctx.database.db
-			.select()
-			.from(table)
-			.where(
-				before ? and(eq(table.space, space), lt(table.placement, before)) : eq(table.space, space),
-			)
-			.orderBy(desc(table.placement))
-			.limit(SUMMARY_SCAN_BATCH);
-
-		const native = (
-			await visible(batch.filter((row) => !gone.has(messageRefKey(row.author, row.rkey))))
-		)[0];
+		const staying = batch.filter((row) => !gone.has(messageRefKey(row.author, row.rkey)));
+		const native = (await visible(staying, hidden))[0];
 
 		if (native) return moved && keyOf(moved) > native.placement ? moved : native;
 
 		const last = batch.at(-1);
 
-		if (batch.length < SUMMARY_SCAN_BATCH || !last) return moved;
+		if (batch.length < batchSize || !last) return moved;
 		if (moved && keyOf(moved) > last.placement) return moved;
 
-		before = last.placement;
+		batchSize = SUMMARY_SCAN_BATCH;
+
+		batch = await ctx.database.db
+			.select()
+			.from(table)
+			.where(and(eq(table.space, space), lt(table.placement, last.placement)))
+			.orderBy(desc(table.placement))
+			.limit(batchSize);
+
+		hidden = await hiddenAmong(ctx, batch, sources);
 	}
 };
 
@@ -151,16 +173,34 @@ export const latestSummaries = async (
 	const emojiPolicy = customEmojiPolicy(communityRow?.customEmoji);
 	const sources = [...new Set([...(communityRow?.labelers ?? []), community])];
 
-	const [goneBySpace, arrivedBySpace] = await Promise.all([
+	const [goneBySpace, arrivedBySpace, newestBySpace] = await Promise.all([
 		movedOutOfMany(labelReads(ctx), spaces, sources),
 		movedInMany(labelReads(ctx), spaces, sources),
+		newestMessages(ctx.database, spaces, FIRST_LOOK),
 	]);
 
+	const hidden = await hiddenAmong(
+		ctx,
+		[
+			...[...newestBySpace.values()].flat(),
+			...[...arrivedBySpace.values()].flatMap((arrived) => arrived.rows),
+		],
+		sources,
+	);
+
 	const found = await mapWithConcurrency(spaces, SUMMARY_CONCURRENCY, async (space) => {
-		const message = await latestVisible(ctx, space, viewer, authz, {
-			gone: goneBySpace.get(space) ?? new Set(),
-			arrived: arrivedBySpace.get(space) ?? { rows: [], placements: new Map() },
-		});
+		const message = await latestVisible(
+			ctx,
+			space,
+			viewer,
+			authz,
+			sources,
+			{
+				gone: goneBySpace.get(space) ?? new Set(),
+				arrived: arrivedBySpace.get(space) ?? { rows: [], placements: new Map() },
+			},
+			{ newest: newestBySpace.get(space) ?? [], hidden },
+		);
 
 		return message ? ([space, message] as const) : undefined;
 	});

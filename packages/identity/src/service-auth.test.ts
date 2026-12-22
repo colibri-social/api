@@ -44,6 +44,17 @@ beforeAll(async () => {
 });
 
 describe("service auth", () => {
+	it("refuses a token whose signature was changed", async () => {
+		const [header, claims, signature] = (await mint()).split(".");
+		const bytes = Buffer.from(String(signature), "base64url");
+
+		bytes[40] = Number(bytes[40]) ^ 1;
+
+		const token = `${header}.${claims}.${bytes.toString("base64url")}`;
+
+		await expect(authFor().verify(token, null)).rejects.toMatchObject({ failure: "badSignature" });
+	});
+
 	it("accepts a token minted for this audience and method", async () => {
 		const caller = await authFor().verify(await mint(), "social.colibri.beta.actor.getProfile");
 
