@@ -1,4 +1,4 @@
-import type { Database, NodeRole } from "@colibri-social/appview-db";
+import { anyOf, type Database, type NodeRole } from "@colibri-social/appview-db";
 import { and, eq, gt, inArray, lt, ne, notInArray } from "drizzle-orm";
 import { PEER_HEARTBEAT_WINDOW_MS } from "./drain.js";
 
@@ -100,7 +100,7 @@ export const readParticipants = async (
 	const rows = await db
 		.select()
 		.from(tables.voiceParticipants)
-		.where(inArray(tables.voiceParticipants.did, [...dids]));
+		.where(anyOf(tables.voiceParticipants.did, dids));
 
 	return new Map(rows.map((row) => [row.did, toParticipant(row)]));
 };

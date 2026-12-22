@@ -1,3 +1,4 @@
+import { inBatches } from "./batches.js";
 import type { NotificationDeps } from "./deps.js";
 
 export type LedgerMessage = {
@@ -35,20 +36,22 @@ export const claimPings = async (
 
 	const pingedAt = deps.now();
 
-	const claimed = await deps.db
-		.insert(deps.tables.messagePings)
-		.values(
-			recipients.map((recipient) => ({
-				space: message.space,
-				messageAuthor: message.author,
-				messageRkey: message.rkey,
-				recipient,
-				community: message.community,
-				pingedAt,
-			})),
-		)
-		.onConflictDoNothing()
-		.returning({ recipient: deps.tables.messagePings.recipient });
+	const claimed = await inBatches(deps.db, recipients, (db, batch) =>
+		db
+			.insert(deps.tables.messagePings)
+			.values(
+				batch.map((recipient) => ({
+					space: message.space,
+					messageAuthor: message.author,
+					messageRkey: message.rkey,
+					recipient,
+					community: message.community,
+					pingedAt,
+				})),
+			)
+			.onConflictDoNothing()
+			.returning({ recipient: deps.tables.messagePings.recipient }),
+	);
 
 	return new Set(claimed.map((row) => row.recipient));
 };

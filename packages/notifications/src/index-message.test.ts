@@ -1007,3 +1007,66 @@ describe("notification levels", () => {
 		expect(await rowsFor(reader)).toHaveLength(0);
 	});
 });
+
+describe("a community with more recipients than one query can save", () => {
+	const crowd = async (size: number, roles: string[] = []) => {
+		const dids = Array.from({ length: size }, (_, index) => `did:plc:crowd${index}`);
+
+		for (let start = 0; start < size; start += 1_000) {
+			const batch = dids.slice(start, start + 1_000);
+
+			await database.db
+				.insert(database.tables.members)
+				.values(batch.map((did) => ({ community: COMMUNITY, did, roles, joinedAt: NOW })));
+
+			await database.db.insert(database.tables.pushSubscriptions).values(
+				batch.map((did) => ({
+					id: `push-${did}`,
+					actor: did,
+					provider: "fcm" as const,
+					platform: "android" as const,
+					token: `token-${did}`,
+					createdAt: NOW,
+				})),
+			);
+
+			await database.db
+				.insert(database.tables.actorSettings)
+				.values(batch.map((did) => ({ did, notificationLevel: "all" as const })));
+		}
+	};
+
+	const post = (facets: unknown[]) => {
+		return indexMessage(deps, {
+			space: CHANNEL,
+			community: COMMUNITY,
+			author: AUTHOR,
+			rkey: "3lkcrowd",
+			facets,
+			parentAuthor: null,
+			parentRkey: null,
+		});
+	};
+
+	const savedCount = () => {
+		return database.db.$count(database.tables.notifications);
+	};
+
+	it("saves a notification for everyone when a message is posted", async () => {
+		await crowd(5_000);
+
+		expect(await post([])).toHaveLength(5_000);
+		expect(await savedCount()).toBe(5_000);
+	});
+
+	it("saves a notification for everyone when their role is mentioned", async () => {
+		await role("everyone", { mentionable: true });
+		await crowd(11_000, ["everyone"]);
+
+		const rows = await post([roleFacet("everyone")]);
+
+		expect(rows).toHaveLength(11_000);
+		expect(rows.every((row) => row.kind === "mention")).toBe(true);
+		expect(await savedCount()).toBe(11_000);
+	});
+});

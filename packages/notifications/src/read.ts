@@ -1,4 +1,4 @@
-import type { Schema } from "@colibri-social/appview-db";
+import { anyOf, type Schema } from "@colibri-social/appview-db";
 import type { social } from "@colibri-social/lexicons";
 import {
 	asAtUri,
@@ -179,10 +179,7 @@ const withoutBlocked = async (
 		})
 		.from(deps.tables.blocks)
 		.where(
-			and(
-				inArray(deps.tables.blocks.did, recipients),
-				inArray(deps.tables.blocks.subject, authors),
-			),
+			and(anyOf(deps.tables.blocks.did, recipients), anyOf(deps.tables.blocks.subject, authors)),
 		);
 
 	if (blockRows.length === 0) return [...rows];

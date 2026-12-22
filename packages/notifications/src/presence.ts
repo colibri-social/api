@@ -1,5 +1,6 @@
+import { anyOf } from "@colibri-social/appview-db";
 import { SPACE_TYPES, spaceTypeOf } from "@colibri-social/lexicons";
-import { and, eq, gt, gte, inArray } from "drizzle-orm";
+import { and, eq, gt, gte } from "drizzle-orm";
 import type { NotificationDeps } from "./deps.js";
 
 export const ACTIVE_WINDOW_MS = 5 * 60 * 1000;
@@ -23,7 +24,7 @@ export const viewersOf = async (
 		.from(table)
 		.where(
 			and(
-				inArray(table.did, [...dids]),
+				anyOf(table.did, dids),
 				eq(table.viewingChannel, space),
 				gte(table.seenAt, connectionStaleBefore(deps.now())),
 			),
@@ -46,7 +47,7 @@ export const activeAnywhere = async (
 		.from(table)
 		.where(
 			and(
-				inArray(table.did, [...dids]),
+				anyOf(table.did, dids),
 				gt(table.activeUntil, now),
 				gte(table.seenAt, connectionStaleBefore(now)),
 			),
@@ -64,7 +65,7 @@ const doNotDisturb = async (
 	const rows = await deps.db
 		.select({ did: table.did })
 		.from(table)
-		.where(and(inArray(table.did, [...dids]), eq(table.requestedState, "dnd")));
+		.where(and(anyOf(table.did, dids), eq(table.requestedState, "dnd")));
 
 	return new Set(rows.map((row) => row.did));
 };

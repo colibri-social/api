@@ -3,6 +3,11 @@ export * from "./config.js";
 export * from "./deps.js";
 export * from "./id.js";
 export * from "./index-message.js";
+export {
+	extractMentionedDids,
+	extractMentionedRoles,
+	MENTION_ROLES_PERMISSION,
+} from "./mentions.js";
 export * from "./place.js";
 export * from "./presence.js";
 export * from "./prune.js";

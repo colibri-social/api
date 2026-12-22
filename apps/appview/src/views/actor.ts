@@ -1,4 +1,4 @@
-import type { BridgedAttribution } from "@colibri-social/appview-db";
+import { anyOf, type BridgedAttribution } from "@colibri-social/appview-db";
 import type { Variant } from "@colibri-social/blobs";
 import { mapWithConcurrency } from "@colibri-social/identity";
 import {
@@ -12,7 +12,6 @@ import {
 } from "@colibri-social/lexicons";
 import type { NotificationAuthors } from "@colibri-social/notifications";
 import { PdsClient, tryParseSpaceRef, XrpcError } from "@colibri-social/space";
-import { inArray } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 import { signBlobUrl } from "../media-token.js";
 import { presenceOf } from "../presence.js";
@@ -112,7 +111,7 @@ export class ActorViews {
 		const rows = await this.ctx.database.db
 			.select()
 			.from(this.ctx.database.tables.profileCache)
-			.where(inArray(this.ctx.database.tables.profileCache.did, dids));
+			.where(anyOf(this.ctx.database.tables.profileCache.did, dids));
 
 		return new Map(rows.map((row) => [row.did, row]));
 	}
@@ -356,7 +355,7 @@ export class ActorViews {
 		const rows = await this.ctx.database.db
 			.select()
 			.from(this.ctx.database.tables.userPresence)
-			.where(inArray(this.ctx.database.tables.userPresence.did, [...dids]));
+			.where(anyOf(this.ctx.database.tables.userPresence.did, dids));
 
 		return new Map(rows.map((row) => [row.did, row]));
 	}

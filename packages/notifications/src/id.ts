@@ -27,22 +27,12 @@ export const setClockId = (value: number): void => {
 	clockId = value;
 };
 
-let lastTimestamp = 0;
-let counter = 0;
+let lastMicros = 0;
 
 export const nextId = (): string => {
-	const now = Date.now();
+	lastMicros = Math.max(Date.now() * 1000, lastMicros + 1);
 
-	if (now > lastTimestamp) {
-		lastTimestamp = now;
-		counter = 0;
-	} else {
-		counter++;
-	}
-
-	const value = lastTimestamp * 1000 + counter;
-
-	return `${encode(value, TIMESTAMP_CHARS)}${encode(clockId, CLOCK_CHARS)}`;
+	return `${encode(lastMicros, TIMESTAMP_CHARS)}${encode(clockId, CLOCK_CHARS)}`;
 };
 
 export const isId = (value: string): boolean => {

@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import type { Database, Queryable } from "@colibri-social/appview-db";
+import { anyOf, type Database, type Queryable } from "@colibri-social/appview-db";
 import type { LinkEmbed } from "@colibri-social/embeds";
 import {
 	type CachedIdentity,
@@ -39,7 +39,7 @@ export const drizzleIdentityStore = ({ db, tables }: Database): IdentityStore =>
 			const rows = await db
 				.select()
 				.from(tables.identityCache)
-				.where(inArray(tables.identityCache.did, [...dids]));
+				.where(anyOf(tables.identityCache.did, dids));
 
 			for (const row of rows) {
 				out.set(row.did, {

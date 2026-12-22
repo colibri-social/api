@@ -1,6 +1,6 @@
-import type { ListeningSource } from "@colibri-social/appview-db";
+import { anyOf, type ListeningSource } from "@colibri-social/appview-db";
 import { asDatetime, asUri, type social } from "@colibri-social/lexicons";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { LISTENING_SOURCES } from "../activity-providers.js";
 import type { AppContext } from "../context.js";
 import { embedMediaUrl } from "../embed-token.js";
@@ -116,10 +116,7 @@ export const loadActivities = async (
 		.from(tables.actorActivity)
 		.innerJoin(tables.actorSettings, eq(tables.actorSettings.did, tables.actorActivity.did))
 		.where(
-			and(
-				inArray(tables.actorActivity.did, [...dids]),
-				eq(tables.actorSettings.shareActivity, true),
-			),
+			and(anyOf(tables.actorActivity.did, dids), eq(tables.actorSettings.shareActivity, true)),
 		);
 
 	const now = Date.now();
