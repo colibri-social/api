@@ -1,5 +1,11 @@
-import type { Database, PolyfillHostMode, Queryable, Schema } from "@colibri-social/appview-db";
-import { and, eq, inArray } from "drizzle-orm";
+import {
+	anyOf,
+	type Database,
+	type PolyfillHostMode,
+	type Queryable,
+	type Schema,
+} from "@colibri-social/appview-db";
+import { and, eq } from "drizzle-orm";
 
 export type HostMode = PolyfillHostMode;
 
@@ -11,8 +17,6 @@ const TRANSITIONS: ReadonlySet<string> = new Set([
 	"migrating>polyfill",
 	"native>polyfill",
 ]);
-
-const LOOKUP_CHUNK = 500;
 
 export const parseHostMode = (value: string | null | undefined): HostMode => {
 	if (value === "migrating" || value === "native") return value;
@@ -87,47 +91,33 @@ export const repoHostMode = async (
 	return (await actorMode(database, author)) ?? "native";
 };
 
-const chunks = <T>(items: readonly T[]): T[][] => {
-	const out: T[][] = [];
-
-	for (let start = 0; start < items.length; start += LOOKUP_CHUNK) {
-		out.push(items.slice(start, start + LOOKUP_CHUNK));
-	}
-
-	return out;
-};
-
 export const hostedAuthorsIn = async (
 	{ db, tables }: Tables,
 	space: string,
 	authors: readonly string[],
 ): Promise<string[]> => {
-	const hosted: string[] = [];
+	const unique = [...new Set(authors)];
+	const { polyfillActors, polyfillRepos } = tables;
 
-	for (const batch of chunks([...new Set(authors)])) {
-		const repos = await db
-			.select({ author: tables.polyfillRepos.author, mode: tables.polyfillRepos.mode })
-			.from(tables.polyfillRepos)
-			.where(
-				and(eq(tables.polyfillRepos.space, space), inArray(tables.polyfillRepos.author, batch)),
-			);
+	const [repos, actors] = await Promise.all([
+		db
+			.select({ author: polyfillRepos.author, mode: polyfillRepos.mode })
+			.from(polyfillRepos)
+			.where(and(eq(polyfillRepos.space, space), anyOf(polyfillRepos.author, unique))),
+		db
+			.select({ did: polyfillActors.did, mode: polyfillActors.mode })
+			.from(polyfillActors)
+			.where(anyOf(polyfillActors.did, unique)),
+	]);
 
-		const actors = await db
-			.select({ did: tables.polyfillActors.did, mode: tables.polyfillActors.mode })
-			.from(tables.polyfillActors)
-			.where(inArray(tables.polyfillActors.did, batch));
+	const repoModes = new Map(repos.map((row) => [row.author, row.mode as string]));
+	const actorModes = new Map(actors.map((row) => [row.did, row.mode as string]));
 
-		const repoModes = new Map(repos.map((row) => [row.author, row.mode as string]));
-		const actorModes = new Map(actors.map((row) => [row.did, row.mode as string]));
+	return unique.filter((author) => {
+		const mode = effectiveMode(repoModes.get(author) ?? null, actorModes.get(author) ?? null);
 
-		for (const author of batch) {
-			const mode = effectiveMode(repoModes.get(author) ?? null, actorModes.get(author) ?? null);
-
-			if (isAuthoritativeHere(mode)) hosted.push(author);
-		}
-	}
-
-	return hosted;
+		return isAuthoritativeHere(mode);
+	});
 };
 
 export const hostedChecker = (database: Pick<Database, "primary" | "tables">): IsHosted => {

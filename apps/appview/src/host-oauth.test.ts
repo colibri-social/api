@@ -107,6 +107,31 @@ describe("host session", () => {
 		expect(restore).toHaveBeenCalledTimes(2);
 	});
 
+	it("passes the path and query to the session, which picks the server", async () => {
+		const stored = fakeSession("key");
+
+		const session = oauthHostSession(
+			"did:plc:host",
+			"host.test",
+			async () => stored,
+			() => {},
+		);
+
+		const init = { method: "POST" };
+
+		await session.run(async (auth) => {
+			await fetchOf(auth)("https://pds.test/xrpc/a?space=at%3Aspace%2Fb&limit=1", init);
+			await fetchOf(auth)(new URL("https://pds.test/xrpc/b"));
+			await fetchOf(auth)(new Request("https://pds.test/xrpc/c?d=e"));
+		});
+
+		expect(stored.fetchHandler.mock.calls).toEqual([
+			["/xrpc/a?space=at%3Aspace%2Fb&limit=1", init],
+			["/xrpc/b", undefined],
+			["/xrpc/c?d=e", undefined],
+		]);
+	});
+
 	it("reports a lost authorization when restoring fails for good", async () => {
 		const onLost = vi.fn();
 

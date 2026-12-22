@@ -650,6 +650,23 @@ describe("fallback", () => {
 		).toEqual([SYNCED]);
 	});
 
+	it("finds hosted repos among more authors than one query has parameters for", async () => {
+		const others = Array.from({ length: 40_000 }, (_, index) => `did:plc:other${index}`);
+		const checkedAt = new Date().toISOString();
+
+		await database.db
+			.insert(database.tables.polyfillActors)
+			.values({ did: "did:plc:hosted", mode: "polyfill", checkedAt });
+
+		expect(
+			await hostedAuthorsIn({ db: database.db, tables: database.tables }, CHANNEL, [
+				...others,
+				"did:plc:hosted",
+				"did:plc:hosted",
+			]),
+		).toEqual(["did:plc:hosted"]);
+	});
+
 	it("leaves a user alone while their server still serves spaces", async () => {
 		const support = { check: async () => true };
 

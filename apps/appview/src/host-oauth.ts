@@ -146,6 +146,12 @@ const stateStore = (database: Database, secrets: SecretBox): NodeSavedStateStore
 	);
 };
 
+const requestPath = (input: string | URL | Request): `/${string}` => {
+	const { pathname, search } = new URL(input instanceof Request ? input.url : input);
+
+	return `/${pathname.slice(1)}${search}`;
+};
+
 export const oauthHostSession = (
 	did: string,
 	handle: string,
@@ -161,8 +167,7 @@ export const oauthHostSession = (
 
 				const auth: Auth = {
 					kind: "fetch",
-					fetch: (input, init) =>
-						session.fetchHandler(input instanceof Request ? input.url : String(input), init),
+					fetch: (input, init) => session.fetchHandler(requestPath(input), init),
 				};
 
 				return await call(auth);
