@@ -19,6 +19,7 @@ import {
 	state,
 	store,
 } from "../test/engine-fixtures.js";
+import type { SpaceSyncEngine } from "./engine.js";
 import type { ChangeTiming, SyncStore } from "./types.js";
 
 beforeEach(resetState);
@@ -239,39 +240,6 @@ describe("sweeping a space", () => {
 		expect(state.dropped).toEqual([]);
 	});
 
-	it("probes an expected repo with nothing in it at most once an hour", async () => {
-		let now = new Date("2026-12-01T12:00:00.000Z");
-
-		state.cursors.set(
-			ALICE,
-			cursor(ALICE, null, { setHashBase64: setHashToBase64(emptySetHash()) }),
-		);
-
-		const pulled: string[] = [];
-
-		const { engine } = engineFor([], async (_space, author) => void pulled.push(author), {
-			expected: [ALICE],
-			now: () => now,
-		});
-
-		await engine.sweepSpace(SPACE);
-		await engine.drain();
-
-		now = new Date(now.getTime() + 5 * 60 * 1000);
-
-		await engine.sweepSpace(SPACE);
-		await engine.drain();
-
-		expect(pulled).toEqual([ALICE]);
-
-		now = new Date(now.getTime() + 60 * 60 * 1000);
-
-		await engine.sweepSpace(SPACE);
-		await engine.drain();
-
-		expect(pulled).toEqual([ALICE, ALICE]);
-	});
-
 	it("still syncs a listed writer whose last probe found nothing", async () => {
 		state.cursors.set(
 			ALICE,
@@ -321,6 +289,92 @@ describe("sweeping a space", () => {
 
 		await expect(engine.sweepSpace(SPACE)).rejects.toBeInstanceOf(SpaceCredentialError);
 		expect(state.droppedSpaces).toEqual([]);
+	});
+});
+
+describe("daily checks of empty repos", () => {
+	const HOUR_MS = 60 * 60 * 1000;
+	const START = new Date("2026-12-01T12:00:00.000Z").getTime();
+	const members = Array.from({ length: 240 }, (_, index) => `did:plc:member${index}`);
+	const oncePerMember = Object.fromEntries(members.map((did) => [did, 1]));
+
+	let now: number;
+	let pulled: string[];
+
+	const memberEngine = (options: { listThrows?: unknown } = {}) => {
+		return engineFor(
+			[],
+			async (_space, author) => void pulled.push(author),
+			Object.assign(options, {
+				expected: members,
+				now: () => new Date(now),
+				engine: {
+					idle: { idleAfterMs: HOUR_MS, idleSweepIntervalMs: HOUR_MS },
+				},
+			}),
+		).engine;
+	};
+
+	const sweepAt = async (engine: SpaceSyncEngine, hour: number) => {
+		const before = pulled.length;
+
+		now = START + hour * HOUR_MS;
+		await engine.sweepSpace(SPACE);
+		await engine.drain();
+
+		return pulled.length - before;
+	};
+
+	const pullCounts = () => {
+		const counts: Record<string, number> = {};
+
+		for (const did of pulled) counts[did] = (counts[did] ?? 0) + 1;
+
+		return counts;
+	};
+
+	beforeEach(() => {
+		now = START;
+		pulled = [];
+
+		for (const did of members) {
+			state.cursors.set(did, cursor(did, null, { setHashBase64: setHashToBase64(emptySetHash()) }));
+		}
+	});
+
+	it("checks each repo once a day, spread over the day", async () => {
+		const engine = memberEngine();
+		const perSweep: number[] = [];
+
+		await sweepAt(engine, 0);
+		pulled = [];
+
+		for (let hour = 1; hour <= 24; hour++) perSweep.push(await sweepAt(engine, hour));
+
+		expect(pullCounts()).toEqual(oncePerMember);
+		expect(Math.max(...perSweep)).toBeLessThan(members.length / 8);
+	});
+
+	it("neither repeats nor misses a check when the engine restarts", async () => {
+		for (let hour = 1; hour <= 24; hour++) await sweepAt(memberEngine(), hour);
+
+		expect(pullCounts()).toEqual(oncePerMember);
+	});
+
+	it("catches up on the checks of a sweep that failed", async () => {
+		const options: { listThrows?: unknown } = {};
+		const engine = memberEngine(options);
+
+		await sweepAt(engine, 0);
+		pulled = [];
+
+		for (let hour = 1; hour <= 24; hour++) {
+			options.listThrows = hour === 5 ? new Error("the PDS is down") : undefined;
+
+			await sweepAt(engine, hour).catch(() => undefined);
+		}
+
+		expect(pullCounts()).toEqual(oncePerMember);
 	});
 });
 

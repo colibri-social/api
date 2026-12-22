@@ -1,4 +1,8 @@
-import type { EngineLog, SyncEngineOptions } from "./engine-options.js";
+import {
+	DEFAULT_SWEEP_INTERVAL_MS,
+	type EngineLog,
+	type SyncEngineOptions,
+} from "./engine-options.js";
 import { isMissingDelegation, isSpaceDeleted } from "./sync-errors.js";
 
 const REGISTRATION_RETRY_BASE_MS = 5_000;
@@ -168,7 +172,10 @@ export class SpaceRegistrations {
 	private renewMarginFor(state: RegistrationState): number {
 		const configured =
 			this.options.registrationRenewMarginMs ??
-			Math.max(2 * (this.options.sweepIntervalMs ?? 300_000), DEFAULT_RENEW_MARGIN_MS);
+			Math.max(
+				2 * (this.options.sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS),
+				DEFAULT_RENEW_MARGIN_MS,
+			);
 
 		if (!state.expiresAt || !state.registeredAt) return configured;
 

@@ -1,10 +1,11 @@
 import { Emitter } from "./emitter.js";
 import type { EngineContext } from "./engine-context.js";
-import type {
-	NotifyWriteHint,
-	PendingWrite,
-	SpaceRevHint,
-	SyncEngineOptions,
+import {
+	DEFAULT_SWEEP_INTERVAL_MS,
+	type NotifyWriteHint,
+	type PendingWrite,
+	type SpaceRevHint,
+	type SyncEngineOptions,
 } from "./engine-options.js";
 import { PendingWrites } from "./pending-writes.js";
 import { KeyedWorkQueue, type PushOptions } from "./queue.js";
@@ -148,7 +149,7 @@ export class SpaceSyncEngine {
 
 		if (this.paused) return;
 
-		const interval = this.options.sweepIntervalMs ?? 300_000;
+		const interval = this.options.sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS;
 
 		this.sweepTimer = setInterval(() => void this.sweep(), interval);
 		this.sweepTimer.unref?.();
@@ -268,10 +269,7 @@ export class SpaceSyncEngine {
 	}
 
 	private forgetRepo(space: string, author: string): void {
-		const key = encodeKey(space, author);
-
-		this.writes.forget(key);
-		this.sweeper.forgetRepo(key);
+		this.writes.forget(encodeKey(space, author));
 	}
 
 	private async dropSpace(space: string): Promise<void> {
@@ -279,6 +277,7 @@ export class SpaceSyncEngine {
 		this.revisions.forget(space);
 		this.activity.forget(space);
 		this.writes.forgetSpace(space);
+		this.sweeper.forgetSpace(space);
 
 		await this.options.credentials.invalidate(space);
 		await this.options.store.dropSpace(space);

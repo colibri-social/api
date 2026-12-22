@@ -3,6 +3,8 @@ import type { RepoSync } from "./repo-sync.js";
 import type { RepoHostResolver, SyncLog, SyncStore, SyncTrigger } from "./types.js";
 import type { Verifier } from "./verify-pool.js";
 
+export const DEFAULT_SWEEP_INTERVAL_MS = 300_000;
+
 export type NotifyWriteHint = {
 	rev?: string;
 	spaceRev?: string;

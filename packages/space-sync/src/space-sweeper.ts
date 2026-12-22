@@ -1,16 +1,17 @@
 import { emptySetHash, REPO_REMOVED_TYPE, setHashToBase64 } from "@colibri-social/space";
 import type { EngineContext } from "./engine-context.js";
+import { DEFAULT_SWEEP_INTERVAL_MS } from "./engine-options.js";
 import type { PendingWrites } from "./pending-writes.js";
 import type { KeyedWorkQueue, PushOptions } from "./queue.js";
 import type { SpaceRegistrations } from "./registrations.js";
 import type { RepoHosts } from "./repo-hosts.js";
-import { decodeKey, encodeKey, laterRev } from "./repo-key.js";
+import { decodeKey, encodeKey, laterRev, spreadFraction } from "./repo-key.js";
 import type { SpaceActivity } from "./space-activity.js";
 import type { SpaceRevisions } from "./space-revisions.js";
 import { isSpaceDeleted } from "./sync-errors.js";
 import type { RepoCursor } from "./types.js";
 
-const EMPTY_REPROBE_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const EMPTY_SET_HASH = setHashToBase64(emptySetHash());
 
 const isKnownEmpty = (cursor: RepoCursor) => {
@@ -19,6 +20,12 @@ const isKnownEmpty = (cursor: RepoCursor) => {
 		cursor.appliedRev === null &&
 		cursor.setHashBase64 === EMPTY_SET_HASH
 	);
+};
+
+const lastDailyCheck = (key: string, now: number) => {
+	const offset = spreadFraction(key) * DAY_MS;
+
+	return now - ((now - offset) % DAY_MS);
 };
 
 export type SweeperParts = {
@@ -31,7 +38,7 @@ export type SweeperParts = {
 };
 
 export class SpaceSweeper {
-	private readonly emptyProbedAt = new Map<string, number>();
+	private readonly emptyCheckedAt = new Map<string, number>();
 	private sweeping = false;
 
 	constructor(
@@ -127,12 +134,23 @@ export class SpaceSweeper {
 		}
 
 		const expected = new Set(await this.expectedRepos(space));
+		const now = this.context.now().getTime();
+		const checkedAt = this.emptyCheckedAt.get(space) ?? now - this.restartLookbackMs();
+
+		const emptyCheckDue = (key: string) => {
+			return lastDailyCheck(key, now) > checkedAt;
+		};
 
 		for (const repo of expected) {
 			if (seen.has(repo) || removed.has(repo)) continue;
-			if (!this.mayHaveAdvanced(encodeKey(space, repo), cursors.get(repo))) continue;
 
-			unlisted.push(encodeKey(space, repo));
+			const key = encodeKey(space, repo);
+			const cursor = cursors.get(repo);
+
+			if (cursor && isKnownEmpty(cursor) && !emptyCheckDue(key)) continue;
+			if (!this.mayHaveAdvanced(cursor)) continue;
+
+			unlisted.push(key);
 		}
 
 		const hosted = await this.hostedAuthors(space, [...new Set([...seen, ...cursors.keys()])]);
@@ -155,10 +173,17 @@ export class SpaceSweeper {
 
 		this.parts.queue.pushAll(stale.filter(isRemote), options);
 		this.parts.queue.pushAll(unlisted.filter(isRemote));
+		this.emptyCheckedAt.set(space, now);
 	}
 
-	forgetRepo(key: string): void {
-		this.emptyProbedAt.delete(key);
+	forgetSpace(space: string): void {
+		this.emptyCheckedAt.delete(space);
+	}
+
+	private restartLookbackMs(): number {
+		const { idle, sweepIntervalMs } = this.context.options;
+
+		return idle?.idleSweepIntervalMs ?? sweepIntervalMs ?? DEFAULT_SWEEP_INTERVAL_MS;
 	}
 
 	private async hostedAuthors(space: string, authors: string[]): Promise<Set<string>> {
@@ -195,23 +220,11 @@ export class SpaceSweeper {
 		});
 	}
 
-	private mayHaveAdvanced(key: string, cursor: RepoCursor | undefined): boolean {
+	private mayHaveAdvanced(cursor: RepoCursor | undefined): boolean {
 		if (!cursor) return true;
 		if (cursor.state === "gone") return false;
-		if (isKnownEmpty(cursor)) return this.emptyProbeDue(key);
 
 		return !cursor.retryAfter || cursor.retryAfter <= this.context.now();
-	}
-
-	private emptyProbeDue(key: string): boolean {
-		const now = this.context.now().getTime();
-		const probedAt = this.emptyProbedAt.get(key);
-
-		if (probedAt !== undefined && now - probedAt < EMPTY_REPROBE_MS) return false;
-
-		this.emptyProbedAt.set(key, now);
-
-		return true;
 	}
 
 	private shouldSync(cursor: RepoCursor | undefined, remoteRev: string): boolean {
