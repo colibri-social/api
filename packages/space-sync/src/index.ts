@@ -1,9 +1,12 @@
 export * from "./emitter.js";
 export * from "./engine.js";
+export * from "./engine-options.js";
 export * from "./host-backoff.js";
+export { PENDING_WRITE_TTL_MS } from "./pending-writes.js";
 export * from "./queue.js";
 export * from "./record-cid.js";
 export * from "./repo-sync.js";
+export { hostIncompatibility, signalsSpacesUnsupported } from "./sync-errors.js";
 export * from "./types.js";
 export * from "./verify-jobs.js";
 export * from "./verify-pool.js";
