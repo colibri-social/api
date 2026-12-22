@@ -10,6 +10,7 @@ const ALIAS = "did:web:alias.example";
 const NOW = "2026-11-26T12:00:00.000Z";
 
 let database: TestDatabase;
+let connected: string[];
 let written: string[];
 let published: Map<string, string>;
 let held: Set<string>;
@@ -54,23 +55,28 @@ const hostFor = (did: string): CommunityHost => {
 	} as unknown as CommunityHost;
 };
 
-const context = () => {
+const context = (did = OURS) => {
 	return {
 		database,
 		log,
 		config: {
-			APPVIEW_DID: OURS,
+			APPVIEW_DID: did,
 			appviewDids: [OURS, ALIAS],
 		},
 		credentials: {
 			has: async (did: string) => held.has(did),
-			connect: async (did: string) => hostFor(did),
+			connect: async (did: string) => {
+				connected.push(did);
+
+				return hostFor(did);
+			},
 		},
 	} as unknown as AppContext;
 };
 
 beforeEach(async () => {
 	database = await openTestDatabase();
+	connected = [];
 	written = [];
 	published = new Map();
 	held = new Set();
@@ -108,6 +114,45 @@ describe("backfillHostRecords", () => {
 			{ written: 3, code: "HostRecordsWritten" },
 			"federation.hostRecords",
 		);
+	});
+
+	it("asks each host only once, however often the AppView starts", async () => {
+		await insertCommunity("did:plc:missing", OURS);
+		await insertCommunity("did:plc:current", OURS);
+		held = new Set(["did:plc:missing", "did:plc:current"]);
+		published.set("did:plc:current", OURS);
+
+		await backfillHostRecords(context());
+
+		expect(connected.sort()).toEqual(["did:plc:current", "did:plc:missing"]);
+
+		connected = [];
+
+		await backfillHostRecords(context());
+
+		expect(connected).toEqual([]);
+	});
+
+	it("checks again once the AppView has another DID", async () => {
+		await insertCommunity("did:plc:current", OURS);
+		held = new Set(["did:plc:current"]);
+		published.set("did:plc:current", OURS);
+
+		await backfillHostRecords(context());
+		await backfillHostRecords(context(ALIAS));
+
+		expect(connected).toEqual(["did:plc:current", "did:plc:current"]);
+		expect(written).toEqual(["did:plc:current"]);
+	});
+
+	it("tries a failed community again on the next start", async () => {
+		await insertCommunity("did:plc:broken", OURS);
+		held = new Set(["did:plc:broken"]);
+
+		await backfillHostRecords(context());
+		await backfillHostRecords(context());
+
+		expect(connected).toEqual(["did:plc:broken", "did:plc:broken"]);
 	});
 
 	it("logs a failed write and carries on with the next community", async () => {

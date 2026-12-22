@@ -470,6 +470,13 @@
 			"when": 1797787637646,
 			"tag": "0066_emoji_pack_order",
 			"breakpoints": true
+		},
+		{
+			"idx": 67,
+			"version": "7",
+			"when": 1797941432782,
+			"tag": "0067_host_record_app",
+			"breakpoints": true
 		}
 	]
 }

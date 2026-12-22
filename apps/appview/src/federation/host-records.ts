@@ -1,6 +1,6 @@
 import { CommunityCredentialError, ensureHostRecord } from "@colibri-social/community";
 import { XrpcError } from "@colibri-social/space";
-import { inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import type { AppContext } from "../context.js";
 
 const failureCode = (error: unknown): string => {
@@ -18,7 +18,13 @@ export const backfillHostRecords = async (ctx: AppContext): Promise<void> => {
 		.select({ did: communities.did })
 		.from(communities)
 		.where(
-			or(inArray(communities.managingApp, ctx.config.appviewDids), isNull(communities.managingApp)),
+			and(
+				or(
+					inArray(communities.managingApp, ctx.config.appviewDids),
+					isNull(communities.managingApp),
+				),
+				or(isNull(communities.hostRecordApp), ne(communities.hostRecordApp, appview)),
+			),
 		);
 
 	let written = 0;
@@ -30,6 +36,11 @@ export const backfillHostRecords = async (ctx: AppContext): Promise<void> => {
 			const host = await ctx.credentials.connect(did);
 
 			if (await ensureHostRecord(host, appview)) written += 1;
+
+			await ctx.database.db
+				.update(communities)
+				.set({ hostRecordApp: appview })
+				.where(eq(communities.did, did));
 		} catch (error) {
 			ctx.log.warn({ community: did, code: failureCode(error) }, "federation.hostRecordFailed");
 		}

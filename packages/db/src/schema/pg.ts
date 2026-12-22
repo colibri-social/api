@@ -300,6 +300,7 @@ export const communities = pgTable(
 		name: text("name").notNull(),
 		description: text("description"),
 		managingApp: text("managing_app"),
+		hostRecordApp: text("host_record_app"),
 		pictureCid: text("picture_cid"),
 		bannerCid: text("banner_cid"),
 		requiresApproval: flag("requires_approval").notNull().default(false),

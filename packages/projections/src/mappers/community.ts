@@ -8,7 +8,7 @@ import {
 	SPACE_TYPES,
 	social,
 } from "@colibri-social/lexicons";
-import { and, asc, eq, isNull, notInArray } from "drizzle-orm";
+import { and, asc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import type { ProjectionDeps, RecordRef } from "../context.js";
 import { communityOf, type Projector } from "../projector.js";
 
@@ -100,6 +100,7 @@ export const communityProfile: Projector<social.colibri.beta.community.Main> = {
 	rkey: isSelf,
 	put: async (deps, ref, value) => {
 		const community = communityOf(ref.space);
+		const { managingApp, hostRecordApp } = deps.tables.communities;
 
 		await ensureCommunityRow(deps, community);
 
@@ -109,6 +110,7 @@ export const communityProfile: Projector<social.colibri.beta.community.Main> = {
 				name: value.name,
 				description: value.description ?? null,
 				managingApp: value.managingApp,
+				hostRecordApp: sql`case when ${eq(managingApp, value.managingApp)} then ${hostRecordApp} end`,
 				pictureCid: blobCid(value.picture),
 				bannerCid: blobCid(value.banner),
 				migratedFrom: value.migratedFrom ?? null,

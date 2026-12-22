@@ -41,6 +41,37 @@ describe("community projections", () => {
 		expect(row?.moderationSpace).toBe(SPACES.moderation);
 	});
 
+	it("forgets a confirmed host record only when the managing AppView changes", async () => {
+		const { communities } = database.tables;
+
+		const publish = (managingApp: string, name: string) => {
+			return applyChange(
+				deps,
+				put(SPACES.profile, COMMUNITY, "social.colibri.beta.community", SELF, {
+					$type: "social.colibri.beta.community",
+					name,
+					managingApp,
+				}),
+			);
+		};
+
+		const confirmed = async () => {
+			const [row] = await database.db.select().from(communities);
+
+			return row?.hostRecordApp;
+		};
+
+		await publish("did:web:appview.test", "Protocol Nerds");
+		await database.db.update(communities).set({ hostRecordApp: "did:web:appview.test" });
+		await publish("did:web:appview.test", "Protocol Friends");
+
+		expect(await confirmed()).toBe("did:web:appview.test");
+
+		await publish("did:web:other.example", "Protocol Friends");
+
+		expect(await confirmed()).toBeNull();
+	});
+
 	it("merges settings into the same community row", async () => {
 		await applyChange(
 			deps,

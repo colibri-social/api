@@ -1,0 +1,1 @@
+ALTER TABLE `communities` ADD `host_record_app` text;

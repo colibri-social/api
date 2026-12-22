@@ -38,6 +38,7 @@ const provisionedView = async (
 		name: input.name,
 		description: input.description ?? null,
 		managingApp,
+		hostRecordApp: null,
 		pictureCid: null,
 		bannerCid: null,
 		requiresApproval: input.requiresApprovalToJoin ?? false,
