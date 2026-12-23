@@ -316,6 +316,20 @@ describe("ChannelViews.unreadStatus", () => {
 		}
 	};
 
+	it.each([1, 4, 5, 6])("finds an unread message after %i hidden ones", async (hidden) => {
+		await putHiddenRun(hidden);
+
+		const [before] = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
+		expect(before).toMatchObject({ hasUnread: false });
+
+		await putMessage(nextTid());
+
+		const [after] = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
+		expect(after).toMatchObject({ hasUnread: true });
+	});
+
 	it("finds an unread message past a run of hidden ones", async () => {
 		await putHiddenRun(150);
 		await putMessage(nextTid());
