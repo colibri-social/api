@@ -10,7 +10,7 @@ import {
 	SpaceCredentials,
 } from "@colibri-social/space";
 import type { Config } from "./config.js";
-import { HostOAuth } from "./host-oauth.js";
+import { clusterRequestLock, HostOAuth } from "./host-oauth.js";
 import { localRouteFetch } from "./local-route.js";
 import type { Logger } from "./logger.js";
 import { originRouteFetch } from "./outbound-fetch.js";
@@ -89,6 +89,8 @@ export const createHostAccess = async ({
 		log: (event, detail) => log.warn(detail, event),
 	});
 
+	const passwordLock = clusterRequestLock(database);
+
 	const credentials = new CommunityCredentials({
 		db: database.db,
 		tables: database.tables,
@@ -107,6 +109,7 @@ export const createHostAccess = async ({
 			},
 		},
 		currentHost: (community) => hosts.refresh(community),
+		passwordLock: (community, work) => passwordLock(`password:${community}`, work),
 		log: (event, detail) => log.warn(detail, event),
 	});
 

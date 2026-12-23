@@ -22,6 +22,8 @@ export type OAuthHosts = {
 	revoke?(community: string): Promise<void>;
 };
 
+export type PasswordLock = <T>(community: string, work: () => Promise<T>) => Promise<T>;
+
 export type CredentialStoreDeps = {
 	db: Queryable;
 	tables: Schema;
@@ -32,6 +34,8 @@ export type CredentialStoreDeps = {
 	currentHost?: (community: string) => Promise<string>;
 	clientFor?: (endpoint: string) => PdsClient;
 	hostHeaders?: HostHeaders;
+	passwordLock?: PasswordLock;
+	onChanged?: (community: string) => void;
 	now?: () => Date;
 	log?: (event: string, detail: Record<string, unknown>) => void;
 };
@@ -66,6 +70,10 @@ const CONFIRMED_IN_MEMORY = { ttlMs: 60_000, maxEntries: 50_000 };
 const RECOVERY_COOLDOWN_MS = 30_000;
 const UNRECOVERABLE_BACKOFF_MS = 10 * 60 * 1000;
 
+const unsharedLock: PasswordLock = (_community, work) => {
+	return work();
+};
+
 export const isCredentialRejection = (error: unknown): boolean => {
 	return (
 		error instanceof XrpcError &&
@@ -85,9 +93,11 @@ export class CommunityCredentials {
 	private readonly confirmed: ExpiringMap<true>;
 	private readonly now: () => Date;
 	private readonly handOvers: HandOvers;
+	private readonly passwordLock: PasswordLock;
 
 	constructor(private readonly deps: CredentialStoreDeps) {
 		this.now = deps.now ?? (() => new Date());
+		this.passwordLock = deps.passwordLock ?? unsharedLock;
 
 		this.confirmed = new ExpiringMap({
 			...CONFIRMED_IN_MEMORY,
@@ -101,6 +111,7 @@ export class CommunityCredentials {
 			admin: deps.admin,
 			currentHost: deps.currentHost,
 			now: this.now,
+			passwordLock: this.passwordLock,
 			log: deps.log,
 			describe: (community) => this.describe(community),
 			load: (community) => this.load(community),
@@ -148,7 +159,7 @@ export class CommunityCredentials {
 			.values(row)
 			.onConflictDoUpdate({ target: this.deps.tables.communityCredentials.community, set: row });
 
-		this.hosts.delete(credentials.community);
+		this.changed(credentials.community);
 	}
 
 	async storeOAuth(credentials: OAuthCredentials): Promise<void> {
@@ -171,7 +182,7 @@ export class CommunityCredentials {
 			.values(row)
 			.onConflictDoUpdate({ target: this.deps.tables.communityCredentials.community, set: row });
 
-		this.hosts.delete(credentials.community);
+		this.changed(credentials.community);
 	}
 
 	async describe(community: string): Promise<CredentialRecord | null> {
@@ -252,12 +263,21 @@ export class CommunityCredentials {
 			.delete(this.deps.tables.communityCredentials)
 			.where(eq(this.deps.tables.communityCredentials.community, community));
 
+		this.changed(community);
+	}
+
+	evict(community: string): void {
+		this.changed(community);
+	}
+
+	dropSession(community: string): void {
 		this.hosts.delete(community);
 		this.confirmed.delete(community);
 	}
 
-	evict(community: string): void {
-		this.hosts.delete(community);
+	private changed(community: string): void {
+		this.dropSession(community);
+		this.deps.onChanged?.(community);
 	}
 
 	async markNeedsReauth(community: string): Promise<void> {
@@ -270,6 +290,7 @@ export class CommunityCredentials {
 			.set({ needsReauthAt: this.now().toISOString() })
 			.where(eq(table.community, community));
 
+		this.changed(community);
 		this.deps.log?.("credentials.needsReauth", { community });
 	}
 
@@ -383,7 +404,9 @@ export class CommunityCredentials {
 			throw this.reauthRequired(community);
 		}
 
-		if (!this.deps.admin) {
+		const admin = this.deps.admin;
+
+		if (!admin) {
 			throw new CommunityCredentialError(
 				community,
 				"recoveryUnavailable",
@@ -391,6 +414,20 @@ export class CommunityCredentials {
 			);
 		}
 
+		return this.passwordLock(community, async () => {
+			const current = await this.load(community);
+
+			if (current && current.password !== stored?.password) return current;
+
+			return this.resetPassword(admin, community, stored);
+		});
+	}
+
+	private async resetPassword(
+		admin: PdsAdmin,
+		community: string,
+		stored?: StoredCredentials,
+	): Promise<StoredCredentials> {
 		const blockedUntil = this.nextAttemptAt.get(community) ?? 0;
 
 		if (Date.now() < blockedUntil) {
@@ -403,7 +440,7 @@ export class CommunityCredentials {
 
 		this.nextAttemptAt.set(community, Date.now() + RECOVERY_COOLDOWN_MS);
 
-		const info = await this.deps.admin.getAccountInfo(community).catch((cause: unknown) => {
+		const info = await admin.getAccountInfo(community).catch((cause: unknown) => {
 			throw new CommunityCredentialError(
 				community,
 				"unrecoverable",
@@ -415,7 +452,7 @@ export class CommunityCredentials {
 		const password = generatePassword();
 
 		try {
-			await this.deps.admin.updateAccountPassword(community, password);
+			await admin.updateAccountPassword(community, password);
 		} catch (cause) {
 			this.nextAttemptAt.set(community, Date.now() + UNRECOVERABLE_BACKOFF_MS);
 
