@@ -1,11 +1,11 @@
 import { movedAuthorDestinations } from "@colibri-social/projections";
 import { and, eq, inArray } from "drizzle-orm";
 import { threadEvent } from "../announce.js";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import type { ThreadViews } from "./thread.js";
 
 const recordedFollows = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	spaces?: readonly string[],
 ): Promise<string[]> => {
@@ -23,7 +23,7 @@ const recordedFollows = async (
 };
 
 const leftSpaces = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	spaces: readonly string[],
 ): Promise<Set<string>> => {
@@ -40,7 +40,7 @@ const leftSpaces = async (
 };
 
 export const followedThreads = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	sources: readonly string[],
 	spaces?: readonly string[],
@@ -63,7 +63,7 @@ export const followedThreads = async (
 };
 
 export const publishThreadToUser = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	threads: ThreadViews,
 	space: string,
 	did: string,

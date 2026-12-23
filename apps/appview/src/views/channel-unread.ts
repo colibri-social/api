@@ -4,7 +4,7 @@ import { mapWithConcurrency } from "@colibri-social/identity";
 import { asSpaceRef, asTid } from "@colibri-social/lexicons";
 import { hiddenFrom, messageLabels, messageRefKey, movedOutOf } from "@colibri-social/projections";
 import { and, asc, eq, gt, inArray, ne, sql } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { labelReads } from "../label-reads.js";
 import type { UnreadStatus } from "./channel.js";
 import { groupBySpace, movedIn, placementRefKey } from "./channel-moves.js";
@@ -22,7 +22,7 @@ const cursorKey = (community: string, skey: string): string => {
 };
 
 const hasUnreadMovedIn = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	did: string,
 	sources: readonly string[],
@@ -46,7 +46,7 @@ const hasUnreadMovedIn = async (
 };
 
 export const hasUnreadMessages = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	did: string,
 	sources: readonly string[],
@@ -95,7 +95,7 @@ export const hasUnreadMessages = async (
 };
 
 export const countUnreadMentions = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	did: string,
 	sources: readonly string[],
@@ -149,7 +149,7 @@ export const countUnreadMentions = async (
 		.length;
 };
 
-const memberCommunities = async (ctx: AppContext, did: string): Promise<string[]> => {
+const memberCommunities = async (ctx: BaseContext, did: string): Promise<string[]> => {
 	const table = ctx.database.tables.members;
 
 	const rows = await ctx.database.db
@@ -161,7 +161,7 @@ const memberCommunities = async (ctx: AppContext, did: string): Promise<string[]
 };
 
 const readableChannels = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	communityDids: string[],
 ): Promise<ChannelRow[]> => {
@@ -199,7 +199,7 @@ const readableChannels = async (
 };
 
 export const unreadStatus = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	options: { community?: string; limit?: number } = {},
 ): Promise<UnreadStatus[]> => {

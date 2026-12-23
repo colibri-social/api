@@ -28,7 +28,7 @@ import {
 } from "@colibri-social/notifications";
 import { movedInto, movedIntoMany } from "@colibri-social/projections";
 import { and, desc, eq, inArray } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { labelReads } from "../label-reads.js";
 import type { ChannelViews } from "./channel.js";
 import { CHANNEL_CHECK_CONCURRENCY } from "./channel-unread.js";
@@ -72,7 +72,7 @@ export const anchorOf = (row: ThreadRow) => {
 
 export class ThreadViews {
 	constructor(
-		private readonly ctx: AppContext,
+		private readonly ctx: BaseContext,
 		private readonly channels: ChannelViews,
 	) {}
 

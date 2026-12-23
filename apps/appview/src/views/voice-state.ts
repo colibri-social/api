@@ -1,6 +1,6 @@
 import { asSpaceRef, type social } from "@colibri-social/lexicons";
 import type { VoiceSfu } from "@colibri-social/voice";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { type ParticipantRow, type ParticipantState, readParticipants } from "../voice-calls.js";
 
 type VoiceStateView = social.colibri.beta.actor.defs.VoiceState;
@@ -44,7 +44,7 @@ const voiceStateOf = (row: ParticipantRow): VoiceStateView => {
 };
 
 export const loadVoiceStates = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	dids: readonly string[],
 ): Promise<Map<string, VoiceStateView>> => {
 	await Promise.all(dids.map((did) => ctx.voiceRoster?.settled(did)));
@@ -55,7 +55,7 @@ export const loadVoiceStates = async (
 };
 
 export const loadVoiceState = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 ): Promise<VoiceStateView | undefined> => {
 	return (await loadVoiceStates(ctx, [did])).get(did);

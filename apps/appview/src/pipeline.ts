@@ -45,7 +45,7 @@ import {
 	seenEvent,
 	threadEvent,
 } from "./announce.js";
-import type { AppContext } from "./context.js";
+import type { BaseContext } from "./context-base.js";
 import { republishWhenPreviewsSettle } from "./embed-republish.js";
 import { ensureEmojiTracked } from "./emoji/backfill.js";
 import { announceLibrary } from "./emoji/library.js";
@@ -72,7 +72,7 @@ const SLOW_DELIVERY_MS = 2_000;
 const RECOVERED_LIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 type Deps = {
-	ctx: AppContext;
+	ctx: BaseContext;
 };
 
 type LabelValue = {
@@ -218,7 +218,7 @@ const readCursorsOf = (value: Record<string, unknown>): { channel: string; curso
 	});
 };
 
-const readingOwnWrites = (ctx: AppContext): AppContext => {
+const readingOwnWrites = (ctx: BaseContext): BaseContext => {
 	return { ...ctx, database: { ...ctx.database, db: ctx.database.primary } };
 };
 

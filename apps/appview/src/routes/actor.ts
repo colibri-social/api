@@ -10,7 +10,7 @@ import {
 } from "@colibri-social/lexicons";
 import { DEFAULT_NOTIFICATION_LEVEL } from "@colibri-social/projections";
 import { and, asc, count, eq, inArray, ne, or } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
 import { type CommunityView, CommunityViews } from "../views/community.js";
@@ -25,7 +25,7 @@ const actorNotFound = () => {
 	return new InvalidRequestError("no user matches the given DID or handle", "ActorNotFound");
 };
 
-const resolveActorDid = async (ctx: AppContext, identifier: string): Promise<string | null> => {
+const resolveActorDid = async (ctx: BaseContext, identifier: string): Promise<string | null> => {
 	if (identifier.startsWith("did:")) return identifier;
 
 	const identity = await ctx.identity.resolveAtIdentifier(identifier).catch(() => null);
@@ -34,7 +34,7 @@ const resolveActorDid = async (ctx: AppContext, identifier: string): Promise<str
 };
 
 export const handleGetProfile = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	actors: ActorViews,
 	identifier: string,
 	callerDid?: string,
@@ -48,7 +48,10 @@ export const handleGetProfile = async (
 	return { profile: await actors.one(did, { refresh }) };
 };
 
-export const loadPreferences = async (ctx: AppContext, callerDid: string): Promise<Preferences> => {
+export const loadPreferences = async (
+	ctx: BaseContext,
+	callerDid: string,
+): Promise<Preferences> => {
 	const [settings] = await ctx.database.db
 		.select()
 		.from(ctx.database.tables.actorSettings)
@@ -134,7 +137,7 @@ export const loadPreferences = async (ctx: AppContext, callerDid: string): Promi
 };
 
 const handleGetPreferences = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	callerDid: string,
 ): Promise<{ preferences: Preferences }> => {
 	return {
@@ -172,7 +175,7 @@ const clientPreferencesView = (
 type UnavailableCommunity = social.colibri.beta.actor.listCommunities.UnavailableCommunity;
 
 export const handleListCommunities = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	communities: CommunityViews,
 	callerDid: string,
 ): Promise<{ communities: CommunityView[]; unavailable?: UnavailableCommunity[] }> => {
@@ -279,7 +282,7 @@ export const handleListCommunities = async (
 };
 
 export const findSoleOwnedCommunities = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	callerDid: string,
 ): Promise<string[]> => {
 	const memberships = await ctx.database.db
@@ -319,7 +322,7 @@ export const findSoleOwnedCommunities = async (
 };
 
 const handleGetDeletionStatus = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	communities: CommunityViews,
 	callerDid: string,
 ): Promise<{ records: number; notifications: number; soleOwnedCommunities: CommunityView[] }> => {

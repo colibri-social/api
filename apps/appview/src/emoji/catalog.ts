@@ -1,7 +1,7 @@
 import { type EmojiRegistry, emojiRegistry } from "@colibri-social/emoji";
 import type { social } from "@colibri-social/lexicons";
 import { and, eq, inArray } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 
 type EmojiView = social.colibri.beta.emoji.defs.EmojiView;
 type PackView = social.colibri.beta.emoji.defs.PackView;
@@ -48,7 +48,7 @@ const emojiViewOf = (row: ItemRow, registry: EmojiRegistry): EmojiView[] => {
 };
 
 export const loadEmojis = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	keys: readonly { collection: string; rkey: string }[],
 	registry: EmojiRegistry = emojiRegistry,
@@ -75,7 +75,7 @@ export const loadEmojis = async (
 };
 
 export const loadCatalog = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<CatalogView> => {

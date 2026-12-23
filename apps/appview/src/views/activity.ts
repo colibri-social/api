@@ -2,7 +2,7 @@ import { anyOf, type ListeningSource } from "@colibri-social/appview-db";
 import { asDatetime, asUri, type social } from "@colibri-social/lexicons";
 import { and, eq } from "drizzle-orm";
 import { LISTENING_SOURCES } from "../activity-providers.js";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { embedMediaUrl } from "../embed-token.js";
 
 export type ActivityView = social.colibri.beta.actor.defs.Activity;
@@ -47,7 +47,7 @@ const datetimeOrUndefined = (value: string | null): ActivityView["startedAt"] =>
 	}
 };
 
-const proxiedImage = (ctx: AppContext, imageUrl: string | null): string | undefined => {
+const proxiedImage = (ctx: BaseContext, imageUrl: string | null): string | undefined => {
 	return imageUrl
 		? embedMediaUrl(
 				{
@@ -61,7 +61,7 @@ const proxiedImage = (ctx: AppContext, imageUrl: string | null): string | undefi
 		: undefined;
 };
 
-const activityView = (ctx: AppContext, row: ActivityRow): ActivityView => {
+const activityView = (ctx: BaseContext, row: ActivityRow): ActivityView => {
 	return {
 		kind: row.kind as ActivityView["kind"],
 		title: row.title,
@@ -99,7 +99,7 @@ export const pickListening = <Row extends Pick<ActivityRow, "source">>(
 };
 
 export const loadActivities = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	dids: readonly string[],
 ): Promise<Map<string, ActivityView[]>> => {
 	const out = new Map<string, ActivityView[]>();
@@ -147,7 +147,7 @@ export const loadActivities = async (
 };
 
 export const loadActorActivities = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 ): Promise<ActivityView[]> => {
 	return (await loadActivities(ctx, [did])).get(did) ?? [];

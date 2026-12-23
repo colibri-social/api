@@ -1,6 +1,6 @@
 import { COLLECTIONS, LABEL_VALUES } from "@colibri-social/lexicons";
 import { and, type Column, eq, exists, gt, inArray, ne, type SQL, sql } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 
 export type UnreadCandidate = {
 	messages: boolean;
@@ -21,7 +21,7 @@ type PlaceColumns = {
 };
 
 const candidateQuery = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	sources: readonly string[],
 	place: PlaceColumns,
@@ -96,7 +96,7 @@ const toCandidates = (
 };
 
 export const unreadCandidates = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	channels: readonly Place[],
 	sources: readonly string[],
@@ -119,7 +119,7 @@ export const unreadCandidates = async (
 };
 
 export const threadUnreadCandidates = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	threads: readonly Place[],
 	sources: readonly string[],

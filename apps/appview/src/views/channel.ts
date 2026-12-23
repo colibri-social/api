@@ -4,7 +4,7 @@ import { asTid, type social } from "@colibri-social/lexicons";
 import { messageRefKey, movedOutOf } from "@colibri-social/projections";
 import { parseSpaceRef } from "@colibri-social/space";
 import { and, asc, desc, eq, gt, gte, lt, lte } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { labelReads } from "../label-reads.js";
 import type { ActorViews } from "./actor.js";
 import { signedForViewer } from "./channel-attachments.js";
@@ -63,7 +63,7 @@ export class ChannelViews {
 	private readonly deps: ChannelDeps;
 
 	constructor(
-		private readonly ctx: AppContext,
+		private readonly ctx: BaseContext,
 		actors: ActorViews,
 	) {
 		this.deps = { ctx, actors };

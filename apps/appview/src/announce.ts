@@ -5,7 +5,7 @@ import type { NotifyWriteHint } from "@colibri-social/space-sync";
 import { eq } from "drizzle-orm";
 import type { EventBus } from "./bus.js";
 import type { ClusterOrder, OrderResult } from "./cluster/orders.js";
-import type { AppContext } from "./context.js";
+import type { BaseContext } from "./context-base.js";
 import type { CommunityView } from "./views/community.js";
 import type { ThreadRow, ThreadViews } from "./views/thread.js";
 import type { VoiceCommand } from "./voice-calls.js";
@@ -133,7 +133,7 @@ export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Anno
 type Lifecycle = "create" | "update" | "delete";
 
 export const threadFrameForBridges = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	threads: ThreadViews,
 	row: ThreadRow,
 	event: "create" | "update",
@@ -411,7 +411,7 @@ export const communityProgressEvent = (progress: {
 };
 
 export const announceToCommunities = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	frame: ServerFrame,
 ): Promise<void> => {
@@ -428,7 +428,7 @@ export const announceToCommunities = async (
 };
 
 export const announceApplication = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	event: "create" | "approve" | "dismiss" | "undismiss",
 	community: string,
 	subject: string,
@@ -448,7 +448,7 @@ export const announceApplication = (
 };
 
 export const announceBridgeUpdate = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	event: "rooms" | "backfill",
 	community: string,
 	registration: string,
@@ -469,7 +469,7 @@ export const announceBridgeUpdate = (
 };
 
 export const announceInvitation = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	event: "create" | "delete",
 	community: string,
 	code: string,

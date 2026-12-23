@@ -27,7 +27,7 @@ import {
 import { nextTid, parseSpaceRef } from "@colibri-social/space";
 import { and, asc, eq } from "drizzle-orm";
 import { labelEvent, messageGone, threadEvent } from "../announce.js";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { toXrpcError } from "../errors.js";
 import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
@@ -63,7 +63,7 @@ const isTextChannel = (space: string): boolean => {
 };
 
 const assertVisibilityHierarchy = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	community: string,
 	authz: ActorAuthz,
 	visibleToRoles: string[] | undefined,
@@ -122,7 +122,7 @@ export const threadRecord = (
 };
 
 const storedBridged = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	row: Pick<ThreadRow, "space" | "community">,
 ): Promise<Record<string, unknown> | undefined> => {
 	const table = ctx.database.tables.records;
@@ -145,7 +145,7 @@ const storedBridged = async (
 	return bridged && typeof bridged === "object" ? (bridged as Record<string, unknown>) : undefined;
 };
 
-export const reopenThread = async (ctx: AppContext, row: ThreadRow): Promise<void> => {
+export const reopenThread = async (ctx: BaseContext, row: ThreadRow): Promise<void> => {
 	await ctx.writer.put(row.community, {
 		space: row.space,
 		collection: COLLECTIONS.thread,
@@ -166,7 +166,7 @@ export const reopenThread = async (ctx: AppContext, row: ThreadRow): Promise<voi
 };
 
 const messageExists = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	author: string,
 	rkey: string,
@@ -514,7 +514,7 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 };
 
 export type MoveMessagesDeps = {
-	ctx: AppContext;
+	ctx: BaseContext;
 	channels: ChannelViews;
 	threads: ThreadViews;
 	moderation: Moderation;
@@ -648,7 +648,7 @@ export const moveMessages = async (
 };
 
 const carryThread = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	threads: ThreadViews,
 	source: string,
 	subject: { did: string; rkey: string },
@@ -684,7 +684,7 @@ const carryThread = async (
 };
 
 export const announceThread = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	row: ThreadRow,
 	event: "create" | "update",
 ): Promise<void> => {
@@ -698,7 +698,7 @@ export const announceThread = async (
 };
 
 export const announceThreadDeleted = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	row: Pick<ThreadRow, "community" | "channel" | "space">,
 ): void => {
 	const frame = threadEvent("delete", row.community, { channel: row.channel, space: row.space });
@@ -709,7 +709,7 @@ export const announceThreadDeleted = (
 };
 
 const requireReadable = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	spaceType: string,
 	authz: ActorAuthz,
@@ -721,7 +721,7 @@ const requireReadable = async (
 };
 
 const requirePostable = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	spaceType: string,
 	authz: ActorAuthz,
@@ -737,7 +737,7 @@ const requirePostable = async (
 };
 
 const movedDestination = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	community: string,
 	space: string,
 	subject: { did: string; rkey: string },
@@ -765,7 +765,7 @@ const movedDestination = async (
 	return latest.destination;
 };
 
-const touchThread = async (ctx: AppContext, space: string, community: string): Promise<void> => {
+const touchThread = async (ctx: BaseContext, space: string, community: string): Promise<void> => {
 	if (!isThreadSpaceType(spaceTypeOf(space) ?? "")) return;
 
 	const table = ctx.database.tables.threads;

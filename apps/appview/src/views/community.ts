@@ -29,7 +29,7 @@ import {
 	type social,
 } from "@colibri-social/lexicons";
 import { and, asc, eq, gt, or } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { loadEmojis, parseEmojiUri } from "../emoji/catalog.js";
 import { signBlobUrl } from "../media-token.js";
 import { currentOverrides } from "../routes/permission-overrides.js";
@@ -74,7 +74,7 @@ const overrideViews = (overrides: readonly PermissionOverride[]) => {
 
 export class CommunityViews {
 	constructor(
-		private readonly ctx: AppContext,
+		private readonly ctx: BaseContext,
 		private readonly actors: ActorViews,
 	) {}
 

@@ -9,7 +9,7 @@ import {
 	type Senders,
 } from "@colibri-social/notifications";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import type { AppContext } from "./context.js";
+import type { BaseContext } from "./context-base.js";
 import { count } from "./metrics.js";
 import { notificationDeps } from "./notification-deps.js";
 
@@ -69,7 +69,7 @@ export const measuredSenders = (senders: Senders): Senders => {
 	) as Senders;
 };
 
-const createPushDelivery = (ctx: AppContext): PushDelivery => {
+const createPushDelivery = (ctx: BaseContext): PushDelivery => {
 	const enabled = ctx.config.pushProviders.length > 0;
 	const senders: Senders = enabled ? measuredSenders(createSenders(ctx.config.notifications)) : {};
 
@@ -106,7 +106,7 @@ const createPushDelivery = (ctx: AppContext): PushDelivery => {
 	return { enabled, senders, options, readMoved, flush: fanout.flush, close: fanout.close };
 };
 
-export const pushDelivery = (ctx: AppContext): PushDelivery => {
+export const pushDelivery = (ctx: BaseContext): PushDelivery => {
 	const existing = deliveries.get(ctx);
 
 	if (existing) return existing;

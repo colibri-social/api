@@ -20,7 +20,7 @@ import {
 } from "@colibri-social/projections";
 import { parseSpaceRef, spaceRecordUri } from "@colibri-social/space";
 import { inArray } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { labelReads } from "../label-reads.js";
 import { linkUrisOf } from "../link-embeds.js";
 import type { DeletedMessageView, HydrateOptions, MessageView } from "./channel.js";
@@ -65,7 +65,7 @@ const toLabelViews = (labels: readonly CurrentLabel[]): LabelView[] => {
 };
 
 const movedParents = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	keys: readonly MessageKey[],
 	sources: readonly string[],
@@ -94,7 +94,7 @@ const movedParents = async (
 	return { rows, hidden };
 };
 
-const spaceNames = async (ctx: AppContext, spaces: string[]): Promise<Map<string, string>> => {
+const spaceNames = async (ctx: BaseContext, spaces: string[]): Promise<Map<string, string>> => {
 	const out = new Map<string, string>();
 
 	if (spaces.length === 0) return out;
