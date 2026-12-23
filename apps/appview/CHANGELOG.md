@@ -1,5 +1,24 @@
 # @colibri-social/appview
 
+## 2.49.24
+
+### Patch Changes
+
+- f8fda3c: Allow up to 1,000 members per page in `community.listMembers`, so large Spaces load in fewer requests
+- 4af5fc5: Mentioning or replying to someone in a thread keeps them added, and moving a thread keeps its bridge link and removes it for people who can't read the new channel
+- fa13a9d: Keep Space hosts signed in when the primary database changes
+- 0d2b504: Patches Drizzle to reduce the CPU time spent on building database queries
+- 0e1083f: Fix channels and threads staying unread after you mark them as read without opening them, or from a notification. Return the unread status of every channel in Spaces with more than 50 channels
+- 245004b: Reduce repeated database lookups while syncing Spaces
+- Updated dependencies [f8fda3c]
+- Updated dependencies [4af5fc5]
+- Updated dependencies [0e1083f]
+  - @colibri-social/lexicons@2.53.1
+  - @colibri-social/appview-db@0.29.13
+  - @colibri-social/notifications@1.13.25
+  - @colibri-social/projections@1.19.18
+  - @colibri-social/community@2.21.28
+
 ## 2.49.23
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @colibri-social/lexicons
 
+## 2.53.1
+
+### Patch Changes
+
+- f8fda3c: Allow up to 1,000 members per page in `community.listMembers`, so large Spaces load in fewer requests
+
 ## 2.53.0
 
 ### Minor Changes

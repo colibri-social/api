@@ -1,5 +1,15 @@
 # @colibri-social/projections
 
+## 1.19.18
+
+### Patch Changes
+
+- 0e1083f: Fix channels and threads staying unread after you mark them as read without opening them, or from a notification. Return the unread status of every channel in Spaces with more than 50 channels
+- Updated dependencies [f8fda3c]
+- Updated dependencies [4af5fc5]
+  - @colibri-social/lexicons@2.53.1
+  - @colibri-social/appview-db@0.29.13
+
 ## 1.19.17
 
 ### Patch Changes
