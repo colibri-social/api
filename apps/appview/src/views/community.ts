@@ -399,7 +399,7 @@ export class CommunityViews {
 		options: { role?: string; limit: number; cursor?: string } = { limit: 50 },
 	): Promise<{ members: MemberView[]; cursor: string | null }> {
 		const { limit, role } = options;
-		const batchSize = role ? ROLE_SCAN_BATCH : limit + 1;
+		const batchSize = role ? Math.max(ROLE_SCAN_BATCH, limit + 1) : limit + 1;
 
 		const matched: MemberRow[] = [];
 		let after = options.cursor;
