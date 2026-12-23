@@ -7,10 +7,14 @@ export type HeldHints = {
 	applyTo(sync: Pick<AppContext["sync"], "notifyWrite">): number;
 };
 
-const HELD = { ttlMs: 60_000, maxEntries: 10_000 };
+const HOLD_MS = 60_000;
+const MAX_ENTRIES = 10_000;
 
-export const createHeldHints = (now: () => number = Date.now): HeldHints => {
-	const held = new ExpiringMap<PendingWrite>({ ...HELD, now });
+export const createHeldHints = (
+	now: () => number = Date.now,
+	ttlMs: number = HOLD_MS,
+): HeldHints => {
+	const held = new ExpiringMap<PendingWrite>({ ttlMs, maxEntries: MAX_ENTRIES, now });
 
 	return {
 		hold: (space, author, hint) => {

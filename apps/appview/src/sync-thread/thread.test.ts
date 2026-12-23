@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EventMessage } from "../announce.js";
 import { type BusDelivery, type EventBus, postgresBus } from "../bus.js";
 import { type Config, loadConfig } from "../config.js";
-import { type SyncThread, startSyncThread } from "./thread.js";
+import { type SyncThread, type SyncThreadOptions, startSyncThread } from "./thread.js";
 
 const BUILT_WORKER = new URL("../../dist/sync-thread/worker.js", import.meta.url);
 const COMMUNITY = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -47,7 +47,11 @@ const configFor = (databaseUrl: string, network: string): Config => {
 	});
 };
 
-const start = (config: Config, entry: URL, stopTimeoutMs?: number): SyncThread => {
+const start = (
+	config: Config,
+	entry: URL,
+	timing: Pick<SyncThreadOptions, "stopTimeoutMs" | "pingIntervalMs"> = {},
+): SyncThread => {
 	thread = startSyncThread({
 		config,
 		nodeId: "hel-1",
@@ -55,7 +59,7 @@ const start = (config: Config, entry: URL, stopTimeoutMs?: number): SyncThread =
 		log,
 		onDied,
 		entry,
-		...(stopTimeoutMs === undefined ? {} : { stopTimeoutMs }),
+		...timing,
 	});
 
 	return thread;
@@ -91,8 +95,43 @@ describe("a sync thread that misbehaves", () => {
 		expect(onDied.mock.calls[0]?.[0]).toMatchObject({ message: "out of luck" });
 	});
 
+	it("is ended when it runs out of memory", async () => {
+		const hungry = "const kept=[];for(;;)kept.push(new Array(1000).fill(Math.random()))";
+
+		start({ ...config, SYNC_THREAD_HEAP_MB: 64 }, new URL(`data:text/javascript,${hungry}`));
+
+		await vi.waitFor(() => expect(onDied).toHaveBeenCalledTimes(1), 20_000);
+
+		expect(onDied.mock.calls[0]?.[0]).toMatchObject({ code: "ERR_WORKER_OUT_OF_MEMORY" });
+	}, 25_000);
+
+	it("is ended when it hangs", async () => {
+		start(config, new URL("data:text/javascript,for(;;){}"), { pingIntervalMs: 10 });
+
+		await vi.waitFor(() => expect(onDied).toHaveBeenCalledTimes(1), 5_000);
+
+		expect(onDied.mock.calls[0]?.[0]).toMatchObject({
+			message: "the sync thread didn't answer for 120 ms",
+		});
+	});
+
+	it("keeps running while it answers", async () => {
+		const answering = `import { parentPort } from "node:worker_threads";
+			parentPort.on("message", ({ id }) => parentPort.postMessage({ t: "answer", id }));`;
+
+		start(config, new URL(`data:text/javascript,${encodeURIComponent(answering)}`), {
+			pingIntervalMs: 40,
+		});
+
+		await new Promise((resolve) => setTimeout(resolve, 1_000));
+
+		expect(onDied).not.toHaveBeenCalled();
+	});
+
 	it("is ended when it doesn't answer a stop in time", async () => {
-		const hanging = start(config, new URL("data:text/javascript,setInterval(()=>{},1000)"), 50);
+		const hanging = start(config, new URL("data:text/javascript,setInterval(()=>{},1000)"), {
+			stopTimeoutMs: 50,
+		});
 
 		await hanging.stop();
 

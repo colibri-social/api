@@ -33,6 +33,11 @@ export type ThreadRunnerOptions = {
 	startThread?: typeof startSyncThread;
 };
 
+const RESTART_DELAY_MS = 1_000;
+const MAX_CRASHES = 3;
+const CRASH_WINDOW_MS = 10 * 60_000;
+const RECENT_WRITES_MS = 2 * 60_000;
+
 export const inProcessRunner = (ctx: Pick<BaseContext, "syncEngine" | "log">): SyncRunner => {
 	return {
 		start: () => {
@@ -53,7 +58,10 @@ export const threadRunner = ({
 	startThread = startSyncThread,
 }: ThreadRunnerOptions): SyncRunner => {
 	const held = createHeldHints();
+	let recent = createHeldHints(Date.now, RECENT_WRITES_MS);
 	let thread: SyncThread | null = null;
+	let restart: NodeJS.Timeout | undefined;
+	let crashes: number[] = [];
 
 	const withoutThread: SyncControl = {
 		...localSyncControl(ctx.syncEngine, ctx.log),
@@ -61,13 +69,70 @@ export const threadRunner = ({
 		notifyHostWrite: async (space, author, hint) => held.hold(space, author, hint),
 	};
 
+	const remembering = (control: SyncControl): SyncControl => {
+		return {
+			...control,
+			notifyWrite: (space, author, hint = {}) => {
+				recent.hold(space, author, hint);
+				control.notifyWrite(space, author, hint);
+			},
+			notifyHostWrite: (space, author, hint) => {
+				recent.hold(space, author, hint);
+
+				return control.notifyHostWrite(space, author, hint);
+			},
+		};
+	};
+
 	const detach = (): SyncThread | null => {
 		const current = thread;
 
 		thread = null;
+		clearTimeout(restart);
 		ctx.routeSync(withoutThread);
 
 		return current;
+	};
+
+	const launch = (): SyncControl => {
+		thread = startThread({
+			config,
+			nodeId: ctx.nodeId,
+			log: ctx.log,
+			calls: {
+				primaryConfirmed: () => ctx.primaryGate.confirmed(),
+				credentialsChanged: async (community) => {
+					ctx.credentials.dropSession(community);
+					await ctx.hosts.refresh(community);
+				},
+				spaceDeleted: (space) => ctx.notifyTokens.forget(space),
+			},
+			onDied: crashed,
+		});
+
+		const control = remembering(thread.control);
+
+		ctx.routeSync(control);
+		recent.applyTo(thread.control);
+		held.applyTo(control);
+
+		return control;
+	};
+
+	const crashed = (error: Error): void => {
+		const now = Date.now();
+
+		detach();
+		crashes = [...crashes.filter((at) => now - at < CRASH_WINDOW_MS), now];
+
+		if (crashes.length >= MAX_CRASHES) {
+			onDied(error);
+
+			return;
+		}
+
+		ctx.log.error({ err: error, crashes: crashes.length }, "syncThread.restarting");
+		restart = setTimeout(launch, RESTART_DELAY_MS);
 	};
 
 	ctx.credentialPeers.changed = (community) => thread?.credentialsChanged(community);
@@ -76,34 +141,21 @@ export const threadRunner = ({
 		start: () => {
 			ctx.syncEngine.pause();
 
-			thread = startThread({
-				config,
-				nodeId: ctx.nodeId,
-				log: ctx.log,
-				calls: {
-					primaryConfirmed: () => ctx.primaryGate.confirmed(),
-					credentialsChanged: async (community) => {
-						ctx.credentials.dropSession(community);
-						await ctx.hosts.refresh(community);
-					},
-					spaceDeleted: (space) => ctx.notifyTokens.forget(space),
-				},
-				onDied: (error) => {
-					detach();
-					onDied(error);
-				},
-			});
-
-			ctx.routeSync(thread.control);
+			const control = launch();
 
 			for (const { space, author, hint } of ctx.syncEngine.pendingWrites()) {
-				thread.control.notifyWrite(space, author, hint);
+				control.notifyWrite(space, author, hint);
 			}
-
-			held.applyTo(thread.control);
 		},
 		stop: async () => {
-			await detach()?.stop();
+			const current = detach();
+
+			if (current) {
+				await current.stop();
+				recent = createHeldHints(Date.now, RECENT_WRITES_MS);
+			}
+
+			recent.applyTo({ notifyWrite: ctx.announce.syncHint });
 			held.applyTo({ notifyWrite: ctx.announce.syncHint });
 		},
 		kill: () => {

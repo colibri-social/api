@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { BroadcastChannel } from "node:worker_threads";
 import { createServer as createXrpcServer } from "@atproto/xrpc-server";
 import { SecretBox } from "@colibri-social/community";
 import { COLLECTIONS } from "@colibri-social/lexicons";
@@ -27,7 +28,7 @@ import {
 	waitForPds,
 } from "./harness.js";
 
-const BUILT_WORKER = new URL("../../dist/sync-thread/worker.js", import.meta.url);
+const WORKER = new URL("./crashing-worker.mjs", import.meta.url);
 const DEADLINE = { timeout: 20_000, interval: 50 };
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs Postgres)", () => {
@@ -128,7 +129,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 			ctx,
 			config,
 			onDied: (error) => void deaths.push(error),
-			startThread: (options) => startSyncThread({ ...options, entry: BUILT_WORKER }),
+			startThread: (options) => startSyncThread({ ...options, entry: WORKER }),
 		});
 
 		runner.start();
@@ -176,6 +177,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 		await expect
 			.poll(() => stored("reported by the host"), { timeout: 5_000, interval: 50 })
 			.toHaveLength(1);
+	});
+
+	it("syncs a write that arrives around a crash", async () => {
+		const crash = new BroadcastChannel("crash-sync-worker");
+		const restarting = vi.spyOn(ctx.log, "error");
+
+		crash.postMessage("now");
+		await write("written during a crash");
+
+		await expect.poll(() => stored("written during a crash"), DEADLINE).toHaveLength(1);
+
+		expect(restarting).toHaveBeenCalledWith(
+			expect.objectContaining({ err: expect.objectContaining({ message: "crashed on request" }) }),
+			"syncThread.restarting",
+		);
+
+		expect(deaths).toEqual([]);
+		crash.close();
 	});
 
 	it("syncs again after it was stopped and started", async () => {

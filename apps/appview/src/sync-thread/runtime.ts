@@ -78,6 +78,7 @@ export const startSyncRuntime = async (
 			ctx.credentials.dropSession(community);
 			await ctx.hosts.refresh(community);
 		},
+		ping: () => {},
 		stop,
 	};
 

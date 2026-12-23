@@ -220,6 +220,7 @@ export const configSchema = z.object({
 	JETSTREAM_ENABLED: boolish(true),
 
 	SYNC_THREAD: boolish(false),
+	SYNC_THREAD_HEAP_MB: z.coerce.number().int().min(64).optional(),
 	SYNC_WORKERS: z.coerce.number().int().positive().default(16),
 	SYNC_MAX_CAR_BYTES: z.coerce
 		.number()

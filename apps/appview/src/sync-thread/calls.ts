@@ -5,6 +5,7 @@ import type { ThreadLink } from "./link.js";
 export type SyncThreadCalls = SyncControl & {
 	authzChanged: (change: AuthzChange) => void;
 	credentialsChanged: (community: string) => void;
+	ping: () => void;
 	stop: () => Promise<void>;
 };
 

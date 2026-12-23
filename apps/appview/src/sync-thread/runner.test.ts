@@ -23,7 +23,7 @@ const createContext = () => {
 		engine,
 		route,
 		nodeId: "hel-1",
-		log: { info: vi.fn(), warn: vi.fn() },
+		log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 		announce: { syncHint: vi.fn() },
 		syncEngine: engine,
 		routeSync: (target: SyncControl | null) => {
@@ -39,7 +39,10 @@ const createContext = () => {
 
 const createThread = () => {
 	return {
-		control: { notifyWrite: vi.fn() } as unknown as SyncControl,
+		control: {
+			notifyWrite: vi.fn(),
+			notifyRepoRemoved: vi.fn(),
+		} as unknown as SyncControl,
 		authzChanged: vi.fn(),
 		credentialsChanged: vi.fn(),
 		stop: vi.fn(async () => {}),
@@ -86,7 +89,7 @@ describe("running sync on its own thread", () => {
 		runner.start();
 
 		expect(ctx.engine.pause).toHaveBeenCalled();
-		expect(ctx.route.target).toBe(threads[0]?.control);
+		expect(ctx.route.target).not.toBeNull();
 	});
 
 	it("gives the thread the writes that arrived before it started", () => {
@@ -129,7 +132,10 @@ describe("running sync on its own thread", () => {
 		runner.start();
 
 		expect(threads).toHaveLength(2);
-		expect(ctx.route.target).toBe(threads[1]?.control);
+
+		ctx.route.target?.notifyRepoRemoved(SPACE, ALICE, {});
+
+		expect(threads[1]?.control.notifyRepoRemoved).toHaveBeenCalled();
 	});
 
 	it("ends the thread at once when the lock is lost", () => {
@@ -141,14 +147,84 @@ describe("running sync on its own thread", () => {
 		expect(ctx.route.target).not.toBe(threads[0]?.control);
 	});
 
-	it("reports a thread that died and stops using it", () => {
+	describe("after a crash", () => {
 		const error = new Error("out of memory");
 
-		runner.start();
-		options[0]?.onDied(error);
+		beforeEach(() => {
+			vi.useFakeTimers();
+			ctx.engine.pendingWrites.mockReturnValue([]);
+		});
 
-		expect(onDied).toHaveBeenCalledWith(error);
-		expect(ctx.route.target).not.toBe(threads[0]?.control);
+		it("starts a new thread and repeats the last writes once", async () => {
+			runner.start();
+			ctx.route.target?.notifyWrite(SPACE, ALICE, HINT);
+			options[0]?.onDied(error);
+
+			expect(threads).toHaveLength(1);
+
+			await vi.advanceTimersByTimeAsync(1_000);
+
+			expect(threads).toHaveLength(2);
+			expect(threads[1]?.control.notifyWrite).toHaveBeenCalledExactlyOnceWith(SPACE, ALICE, HINT);
+			expect(onDied).not.toHaveBeenCalled();
+
+			options[1]?.onDied(error);
+			await vi.advanceTimersByTimeAsync(1_000);
+
+			expect(threads[2]?.control.notifyWrite).not.toHaveBeenCalled();
+		});
+
+		it("gives up at the third crash in ten minutes", async () => {
+			runner.start();
+
+			for (const index of [0, 1, 2]) {
+				options[index]?.onDied(error);
+				await vi.advanceTimersByTimeAsync(1_000);
+			}
+
+			expect(threads).toHaveLength(3);
+			expect(onDied).toHaveBeenCalledExactlyOnceWith(error);
+		});
+
+		it("keeps going when crashes are further apart", async () => {
+			runner.start();
+
+			for (const index of [0, 1, 2, 3]) {
+				options[index]?.onDied(error);
+				await vi.advanceTimersByTimeAsync(6 * 60_000);
+			}
+
+			expect(threads).toHaveLength(5);
+			expect(onDied).not.toHaveBeenCalled();
+		});
+
+		it("hands the last writes over when the node stops before the restart", async () => {
+			runner.start();
+			ctx.route.target?.notifyWrite(SPACE, ALICE, HINT);
+			options[0]?.onDied(error);
+			await runner.stop();
+			await vi.advanceTimersByTimeAsync(1_000);
+
+			expect(ctx.announce.syncHint).toHaveBeenCalledExactlyOnceWith(SPACE, ALICE, HINT);
+			expect(threads).toHaveLength(1);
+		});
+
+		it("doesn't restart once the lock is lost", async () => {
+			runner.start();
+			options[0]?.onDied(error);
+			runner.kill();
+			await vi.advanceTimersByTimeAsync(1_000);
+
+			expect(threads).toHaveLength(1);
+		});
+	});
+
+	it("doesn't hand over writes that a stopped thread already had", async () => {
+		runner.start();
+		ctx.route.target?.notifyWrite(SPACE, ALICE, HINT);
+		await runner.stop();
+
+		expect(ctx.announce.syncHint).not.toHaveBeenCalled();
 	});
 
 	it("passes changed permissions and credentials on in both directions", async () => {
