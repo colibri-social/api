@@ -477,6 +477,13 @@
 			"when": 1797941432782,
 			"tag": "0067_host_record_app",
 			"breakpoints": true
+		},
+		{
+			"idx": 68,
+			"version": "7",
+			"when": 1798021039519,
+			"tag": "0068_third_celestials",
+			"breakpoints": true
 		}
 	]
 }

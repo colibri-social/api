@@ -800,6 +800,7 @@ export const messagePings = sqliteTable(
 			columns: [t.space, t.messageAuthor, t.messageRkey, t.recipient],
 		}),
 		index("message_pings_community_idx").on(t.community),
+		index("message_pings_recipient_idx").on(t.recipient, t.space),
 	],
 );
 

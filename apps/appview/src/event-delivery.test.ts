@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EventMessage, MessageView } from "./announce.js";
 import type { BusDelivery } from "./bus.js";
 import type { AppContext } from "./context.js";
 import { eventDelivery } from "./event-delivery.js";
+import { type ThreadRow, type ThreadView, ThreadViews } from "./views/thread.js";
 import type { ChannelFrame, EventServer, ServerFrame } from "./ws/events.js";
 
 const SPACE = "ats://did:plc:community/social.colibri.beta.channel.text/3lkchannel0000";
@@ -25,7 +26,10 @@ const harness = (waitForReplay = vi.fn(async () => true), main = true) => {
 		config: { PUBLIC_URL: "https://appview.test", SIGNING_KEY: "a".repeat(64) },
 		database: { waitForReplay },
 		nodeId: "node-a",
-		loader: { threadRow: vi.fn(async () => null) },
+		loader: {
+			threadRow: vi.fn(async () => null),
+			authz: vi.fn(async () => ({})),
+		},
 		log: { warn: vi.fn(), debug: vi.fn() },
 		sync: { notifyWrite: vi.fn() },
 	} as unknown as AppContext;
@@ -58,6 +62,8 @@ const message = {
 	author: { did: "did:plc:author", handle: "author.test" },
 	attachments: [],
 } as unknown as MessageView;
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("eventDelivery", () => {
 	it("renders a message recipe into a messageEvent for each viewer", async () => {
@@ -104,6 +110,42 @@ describe("eventDelivery", () => {
 		);
 
 		expect(waitForReplay).toHaveBeenCalledWith("0/16B3748", expect.any(Number));
+	});
+
+	it("removes a moved thread only for viewers who lost access to it", async () => {
+		const { deliver, events } = harness();
+		const row = { space: SPACE, channel: "new-channel" } as ThreadRow;
+		const view = { space: SPACE } as unknown as ThreadView;
+
+		vi.spyOn(ThreadViews.prototype, "row").mockResolvedValue(row);
+
+		vi.spyOn(ThreadViews.prototype, "view").mockImplementation(async (_row, _authz, did) =>
+			did === VIEWER ? view : null,
+		);
+
+		await deliver(
+			remote({
+				t: "thread",
+				recipe: {
+					community: COMMUNITY,
+					space: SPACE,
+					event: "update",
+					whenHidden: "gone",
+					bridges: false,
+				},
+			}),
+		);
+
+		const build = vi.mocked(events.publishToCommunityViewers).mock.calls[0]?.[1];
+
+		expect(await build?.(VIEWER)).toMatchObject({ event: "update", thread: view });
+
+		expect(await build?.("did:plc:outsider")).toEqual({
+			$type: "social.colibri.beta.sync.defs#threadEvent",
+			event: "delete",
+			community: COMMUNITY,
+			space: SPACE,
+		});
 	});
 
 	it("still delivers when the replica stays behind", async () => {

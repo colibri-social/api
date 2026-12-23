@@ -290,3 +290,43 @@ describe("ThreadViews unread state and moved messages", () => {
 		expect(view?.messageCount).toBe(1);
 	});
 });
+
+describe("ThreadViews following after a mention", () => {
+	const following = async () => {
+		const row = await threads.row(THREAD);
+		const view = await threads.view(row!, authz(), AUTHOR);
+
+		return view?.viewer.following;
+	};
+
+	const ping = async (recipient: string) => {
+		await database.db.insert(database.tables.messagePings).values({
+			space: THREAD,
+			messageAuthor: "did:plc:7fkdlwjqmzcuvvpjbztkbbbb",
+			messageRkey: nextTid(),
+			recipient,
+			community: COMMUNITY,
+			pingedAt: NOW,
+		});
+	};
+
+	it("counts a pinged viewer as following until they leave", async () => {
+		await putThread();
+		await ping(AUTHOR);
+
+		expect(await following()).toBe(true);
+
+		await database.db
+			.insert(database.tables.leftThreads)
+			.values({ did: AUTHOR, space: THREAD, leftAt: NOW });
+
+		expect(await following()).toBe(false);
+	});
+
+	it("does not count a mention of someone else", async () => {
+		await putThread();
+		await ping("did:plc:7fkdlwjqmzcuvvpjbztkcccc");
+
+		expect(await following()).toBe(false);
+	});
+});

@@ -9,4 +9,5 @@ export type NotificationDeps = {
 	usesOtherAppviews?: (dids: readonly string[]) => Promise<ReadonlySet<string>>;
 	labelSources?: (community: string) => Promise<string[]>;
 	movedCache?: MovedCache;
+	threadPinged?: (space: string, dids: readonly string[]) => Promise<void>;
 };

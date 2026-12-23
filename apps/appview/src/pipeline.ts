@@ -301,7 +301,20 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 
 	const push = pushDelivery(ctx);
 
-	const notifications = buildNotificationDeps(ctx);
+	const publishPingedThread = async (space: string, dids: readonly string[]): Promise<void> => {
+		await Promise.all(
+			dids.map((did) =>
+				publishThreadToUser(ctx, threads, space, did).catch((error: unknown) =>
+					ctx.log.warn({ error }, "thread.pingedPublishFailed"),
+				),
+			),
+		);
+	};
+
+	const notifications = {
+		...buildNotificationDeps(ctx),
+		threadPinged: publishPingedThread,
+	};
 
 	const notificationAuthors = actors.notificationAuthors();
 

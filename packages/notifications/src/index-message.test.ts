@@ -419,6 +419,33 @@ describe("indexMessage", () => {
 			expect(rows[0]?.kind).toBe("mention");
 		});
 
+		it("keeps notifying a member who was mentioned in it before", async () => {
+			await member(outsider);
+			await notificationLevel(outsider, "all");
+			await sendInThread("3lkthreadmsg6", [mentionFacet(outsider)]);
+			await sendInThread("3lkthreadmsg7");
+
+			const rows = await rowsFor(outsider);
+
+			expect(rows.map((row) => row.kind).sort()).toEqual(["mention", "message"]);
+		});
+
+		it("reports a mentioned member even while they are viewing it", async () => {
+			const pinged: { space: string; dids: readonly string[] }[] = [];
+
+			deps.threadPinged = async (space, dids) => {
+				pinged.push({ space, dids });
+			};
+
+			await member(outsider);
+			await viewing(outsider, THREAD);
+			await sendInThread("3lkthreadmsg8", [mentionFacet(outsider)]);
+			await sendInThread("3lkthreadmsg9");
+
+			expect(await rowsFor(outsider)).toHaveLength(0);
+			expect(pinged).toEqual([{ space: THREAD, dids: [outsider] }]);
+		});
+
 		describe("after a poster left it", () => {
 			const leaver = "did:plc:leaver00000000000000000";
 

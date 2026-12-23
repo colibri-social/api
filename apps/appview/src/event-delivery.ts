@@ -51,7 +51,7 @@ export const eventDelivery = ({
 	}: ThreadRecipe): Promise<void> => {
 		const row = await threads.row(space);
 
-		if (!row && whenHidden === "skip") {
+		if (!row && whenHidden !== "bare") {
 			return;
 		}
 
@@ -62,6 +62,10 @@ export const eventDelivery = ({
 
 			if (!view && whenHidden === "skip") {
 				return null;
+			}
+
+			if (!view && whenHidden === "gone") {
+				return threadEvent("delete", community, { space });
 			}
 
 			if (event === "activity") {

@@ -135,6 +135,10 @@ export const indexMessage = async (
 
 	await rejoinPingedThread(deps, message, [...pinged]);
 
+	if (pinged.size > 0 && isThreadMessage(message)) {
+		await deps.threadPinged?.(message.space, [...pinged]);
+	}
+
 	const watching = await viewersOf(
 		deps,
 		eligible.map((recipient) => recipient.did),
