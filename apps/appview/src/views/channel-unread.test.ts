@@ -1,4 +1,5 @@
 import { COLLECTIONS, channelSpace, LABEL_VALUES, SPACE_TYPES } from "@colibri-social/lexicons";
+import { mergeReadCursors } from "@colibri-social/projections";
 import { nextTid, tidPlus } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -32,6 +33,34 @@ describe("ChannelViews.unreadStatus", () => {
 			roles: [],
 			joinedAt: NOW,
 		});
+	});
+
+	it("reports a channel read after its newest message key is stored as the cursor", async () => {
+		const rkey = nextTid();
+		const placement = tidPlus(rkey, 150_000);
+
+		await putMessage(rkey, { placement });
+
+		await database.db.insert(database.tables.notifications).values({
+			id: nextTid(),
+			recipient: AUTHOR_B,
+			kind: "mention",
+			community: COMMUNITY,
+			space: SPACE,
+			author: AUTHOR_A,
+			messageAuthor: AUTHOR_A,
+			messageRkey: rkey,
+			messagePlacement: placement,
+			indexedAt: NOW,
+		});
+
+		await mergeReadCursors(database, AUTHOR_B, COMMUNITY, [
+			{ channel: CHANNEL_SKEY, cursor: rkey },
+		]);
+
+		const [status] = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
+
+		expect(status).toMatchObject({ hasUnread: false, unreadMentions: 0, cursor: placement });
 	});
 
 	it("computes hasUnread and unreadMentions relative to the read cursor", async () => {
@@ -184,6 +213,28 @@ describe("ChannelViews.unreadStatus", () => {
 		const status = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY });
 
 		expect(status[0]).toMatchObject({ hasUnread: true, unreadMentions: 2 });
+	});
+
+	it("reports every readable channel of a community with more than 50", async () => {
+		await database.db.insert(database.tables.channels).values(
+			Array.from({ length: 119 }, (_, index) => {
+				const skey = `3lkmany${index}`;
+
+				return {
+					space: channelSpace(COMMUNITY, SPACE_TYPES.channelText, skey),
+					community: COMMUNITY,
+					spaceType: SPACE_TYPES.channelText,
+					skey,
+					name: skey,
+				};
+			}),
+		);
+
+		const all = await views.unreadStatus(AUTHOR_B, { community: COMMUNITY, limit: 50 });
+		const acrossSpaces = await views.unreadStatus(AUTHOR_B, { limit: 50 });
+
+		expect(all).toHaveLength(120);
+		expect(acrossSpaces).toHaveLength(50);
 	});
 
 	it("does not count the caller's own message as unread", async () => {

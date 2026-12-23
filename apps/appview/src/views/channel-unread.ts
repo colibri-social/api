@@ -241,7 +241,7 @@ export const unreadStatus = async (
 		),
 	);
 
-	const listed = readable.slice(0, limit);
+	const listed = options.community ? readable : readable.slice(0, limit);
 	const allSources = [...new Set([...sourcesByCommunity.values()].flat())];
 	const candidates = await unreadCandidates(ctx, did, listed, allSources);
 

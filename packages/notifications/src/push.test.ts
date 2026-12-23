@@ -422,6 +422,7 @@ describe("delivery with place, badge and read action", () => {
 			community: string;
 			space: string;
 			messageRkey: string;
+			messagePlacement: string | null;
 			indexedAt: string;
 			seenAt: string | null;
 		}> = {},
@@ -435,6 +436,7 @@ describe("delivery with place, badge and read action", () => {
 			author: notification.author,
 			messageAuthor: notification.author,
 			messageRkey: overrides.messageRkey ?? "3lkmsg1",
+			messagePlacement: overrides.messagePlacement ?? null,
 			mentionRole: null,
 			indexedAt: overrides.indexedAt ?? NOW,
 			seenAt: overrides.seenAt ?? null,
@@ -532,6 +534,18 @@ describe("delivery with place, badge and read action", () => {
 				exp: Math.floor((NOW_MS + 7 * 24 * 60 * 60 * 1000) / 1000),
 			},
 		});
+	});
+
+	it("signs the read token with the message's placement", async () => {
+		const row = await insertNotification({ messagePlacement: "3lkmsg2" });
+
+		await deliverNotification(deps, senders(), row, { text: "hi" }, undefined, {
+			readAction: { url: "https://appview.example/xrpc/mark", secret: SECRET, now: () => NOW_MS },
+		});
+
+		const verified = verifyReadToken(SECRET, sent[0]?.payload.data?.readToken ?? "", NOW_MS);
+
+		expect(verified.ok && verified.claims.through).toBe("3lkmsg2");
 	});
 
 	it("resolves a thread to its parent channel and signs the token for the thread", async () => {

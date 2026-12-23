@@ -22,7 +22,12 @@ import {
 	unseenForChannelPage,
 	verifyReadToken,
 } from "@colibri-social/notifications";
-import { isChannelSpace, isThreadSpace, spaceContextFor } from "@colibri-social/projections";
+import {
+	isChannelSpace,
+	isThreadSpace,
+	placedCursor,
+	spaceContextFor,
+} from "@colibri-social/projections";
 import { seenEvent } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { mayReadStates, notificationDeps } from "../notification-deps.js";
@@ -299,7 +304,7 @@ export const handleMarkReadFromNotification = async (
 		);
 	}
 
-	const { did, channel, through } = verified.claims;
+	const { did, channel } = verified.claims;
 
 	const context = spaceContextFor(channel);
 
@@ -313,6 +318,11 @@ export const handleMarkReadFromNotification = async (
 	if (!target || (target.thread ?? target.channel) !== context.uri) {
 		throw invalidToken(`no channel matches ${channel}`);
 	}
+
+	const through = await placedCursor(ctx.database, {
+		space: context.uri,
+		cursor: verified.claims.through,
+	});
 
 	const seenAt = new Date(nowMs).toISOString();
 	const seen = await markSeenInSpaceThrough(deps, did, context.uri, through, seenAt);

@@ -215,6 +215,7 @@ export type PushNotification = {
 	space: string;
 	author: string;
 	messageRkey: string;
+	messagePlacement?: string | null;
 };
 
 export type ReadAction = { url: string; token: string };
@@ -366,7 +367,7 @@ const readActionFor = (
 	options: DeliveryOptions,
 	recipient: string,
 	routing: PushRouting,
-	messageRkey: string,
+	through: string,
 ): { readAction?: ReadAction } => {
 	const config = options.readAction;
 
@@ -374,7 +375,7 @@ const readActionFor = (
 
 	const token = issueReadToken(
 		config.secret,
-		{ did: recipient, channel: routing.thread ?? routing.channel, through: messageRkey },
+		{ did: recipient, channel: routing.thread ?? routing.channel, through },
 		(config.now ?? Date.now)(),
 	);
 
@@ -412,7 +413,12 @@ export const deliverNotification = async (
 		return buildPayload(notification, message, resolved, {
 			type: options.type ?? "message",
 			badge: await badgeCount(deps, notification.recipient),
-			...readActionFor(options, notification.recipient, resolved, notification.messageRkey),
+			...readActionFor(
+				options,
+				notification.recipient,
+				resolved,
+				notification.messagePlacement ?? notification.messageRkey,
+			),
 		});
 	});
 };

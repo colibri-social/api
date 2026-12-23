@@ -516,6 +516,22 @@ describe("markReadFromNotification", () => {
 		]);
 	});
 
+	it("reads through the placement of the message a token names by key", async () => {
+		await insertMessage(CHANNEL, "3lkmessagex1");
+		await insertNotification("n1", CHANNEL, "3lkmessagex1");
+
+		await database.db.update(database.tables.messages).set({ placement: "3lkmessagex2" });
+
+		await database.db
+			.update(database.tables.notifications)
+			.set({ messagePlacement: "3lkmessagex2" });
+
+		await handleMarkReadFromNotification(ctx, token(CHANNEL, "3lkmessagex1"), NOW_MS);
+
+		expect(await cursors()).toEqual([{ channel: "3lkchannel1", cursor: "3lkmessagex2" }]);
+		expect(await seenAtFor("n1")).toBe(NOW);
+	});
+
 	it("marks a thread read under the thread's own key", async () => {
 		await insertThread();
 		await insertNotification("n1", THREAD, "3lkmessagex1");
