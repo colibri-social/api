@@ -1,13 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { type Database, resolvePrimaryUrl } from "@colibri-social/appview-db";
+import type { Database } from "@colibri-social/appview-db";
 import { eq } from "drizzle-orm";
-import pg from "pg";
+import type pg from "pg";
 import { dispatch, type HandlerLimits, timingFor } from "./bus-dispatch.js";
+import { BUS_CHANNEL, busClient, type Envelope, postgresBusSender } from "./bus-sender.js";
 import { count, observe, record } from "./metrics.js";
-
-const BUS_CHANNEL = "colibri_events";
-
-const NOTIFY_LIMIT_BYTES = 7_900;
 
 const RECONNECT_MS = 2_000;
 
@@ -16,10 +12,6 @@ export const REPLAY_WAIT_MS = 2_000;
 const PROBE_MS = 15_000;
 
 const STALE_MS = 45_000;
-
-const QUERY_TIMEOUT_MS = 5_000;
-
-const KEEPALIVE_DELAY_MS = 10_000;
 
 export type BusDelivery<M> = {
 	message: M;
@@ -43,18 +35,7 @@ export type BusLog = {
 	error: (detail: Record<string, unknown>, event: string) => void;
 };
 
-type Envelope = {
-	o: string;
-	l: string | null;
-	m?: unknown;
-	r?: string;
-	s?: number;
-	p?: true;
-};
-
 type ListenerDrop = "error" | "end" | "stale" | "probeFailed" | "primaryChanged";
-
-type PublisherDrop = "error" | "failed" | "primaryChanged";
 
 const parseEnvelope = (raw: string): Envelope | null => {
 	try {
@@ -117,18 +98,17 @@ export const postgresBus = async <M>({
 	handlerTimeoutMs,
 	probeMs = PROBE_MS,
 	staleMs = STALE_MS,
-	queryTimeoutMs = QUERY_TIMEOUT_MS,
+	queryTimeoutMs,
 }: PostgresBusOptions<M>): Promise<EventBus<M>> => {
 	const handlers = new Set<BusHandler<M>>();
 	const timing = timingFor({ kindOf, slowHandlerMs, handlerTimeoutMs });
+	const connection = { url, nodeId, database, queryTimeoutMs };
+	const sender = postgresBusSender<M>({ ...connection, log, kindOf });
 	let closed = false;
 	let listener: pg.Client | null = null;
-	let publisher: pg.Client | null = null;
-	let queue: Promise<void> = Promise.resolve();
 	let inbound: Promise<void> = Promise.resolve();
 	let local: Promise<void> = Promise.resolve();
 	let inboundPending = 0;
-	let outboundPending = 0;
 	let heardAt = Date.now();
 	let progressAt = Date.now();
 	let probeInFlight = false;
@@ -183,22 +163,8 @@ export const postgresBus = async <M>({
 		}
 	};
 
-	const target = async (): Promise<string> => {
-		return (await database.primaryUrl()) ?? resolvePrimaryUrl(url);
-	};
-
-	const connectClient = async (role: "listener" | "publisher"): Promise<pg.Client> => {
-		return new pg.Client({
-			connectionString: await target(),
-			application_name: `colibri-bus-${role}-${nodeId}`,
-			keepAlive: true,
-			keepAliveInitialDelayMillis: KEEPALIVE_DELAY_MS,
-			query_timeout: queryTimeoutMs,
-		});
-	};
-
 	const listen = async (): Promise<void> => {
-		const client = await connectClient("listener");
+		const client = await busClient("listener", connection);
 
 		client.on("notification", (notification) => {
 			if (notification.channel !== BUS_CHANNEL || !notification.payload) {
@@ -305,75 +271,6 @@ export const postgresBus = async <M>({
 			});
 	};
 
-	const dropPublisher = (client: pg.Client, reason: PublisherDrop) => {
-		if (publisher !== client) {
-			return;
-		}
-
-		publisher = null;
-		count("busReconnects", { client: "publisher", reason });
-		void client.end().catch(() => {});
-	};
-
-	const publisherClient = async (): Promise<pg.Client> => {
-		if (publisher) {
-			return publisher;
-		}
-
-		const client = await connectClient("publisher");
-
-		client.on("error", (error) => {
-			log.warn({ err: error }, "bus.publisherFailed");
-			dropPublisher(client, "error");
-		});
-
-		await client.connect();
-		publisher = client;
-
-		return client;
-	};
-
-	const notify = async (message: M, ref: string | null): Promise<void> => {
-		const client = await publisherClient();
-
-		try {
-			const lsn = await client.query<{ lsn: string | null }>(
-				"select case when pg_is_in_recovery() then null else pg_current_wal_lsn()::text end as lsn",
-			);
-
-			const position = lsn.rows[0]?.lsn ?? null;
-			const sentAt = Date.now();
-
-			const envelope: Envelope = ref
-				? { o: nodeId, l: position, r: ref, s: sentAt }
-				: { o: nodeId, l: position, m: message, s: sentAt };
-
-			await client.query("select pg_notify($1, $2)", [BUS_CHANNEL, JSON.stringify(envelope)]);
-		} catch (error) {
-			dropPublisher(client, "failed");
-
-			throw error;
-		}
-	};
-
-	const send = async (message: M): Promise<void> => {
-		const inline = JSON.stringify(message);
-		let ref: string | null = null;
-
-		if (Buffer.byteLength(inline) > NOTIFY_LIMIT_BYTES) {
-			ref = randomUUID();
-
-			await database.db.insert(database.tables.eventPayloads).values({
-				id: ref,
-				payload: message as Record<string, unknown>,
-				createdAt: new Date().toISOString(),
-			});
-		}
-
-		await notify(message, ref);
-		count("busFrames", { direction: "sent", kind: kindOf(message) });
-	};
-
 	await listen();
 
 	const probing = setInterval(() => void probe(), probeMs);
@@ -382,7 +279,7 @@ export const postgresBus = async <M>({
 
 	const stopQueueGauge = observe("busQueue", () => [
 		{ value: inboundPending, attributes: { queue: "inbound" } },
-		{ value: outboundPending, attributes: { queue: "outbound" } },
+		{ value: sender.pending(), attributes: { queue: "outbound" } },
 	]);
 
 	const stopAgeGauge = observe("busListenerAge", () => [
@@ -394,10 +291,6 @@ export const postgresBus = async <M>({
 			{ host: new URL(primary.replace(/^postgres(ql)?:/, "http:")).hostname },
 			"bus.primaryChanged",
 		);
-
-		const stalePublisher = publisher;
-
-		if (stalePublisher) dropPublisher(stalePublisher, "primaryChanged");
 
 		const staleListener = listener;
 
@@ -416,16 +309,7 @@ export const postgresBus = async <M>({
 				),
 			);
 
-			outboundPending += 1;
-
-			queue = queue
-				.then(() => send(message))
-				.catch((error: unknown) => {
-					log.error({ err: error }, "bus.publishFailed");
-				})
-				.finally(() => {
-					outboundPending -= 1;
-				});
+			sender.publish(message);
 		},
 		subscribe: (handler) => {
 			handlers.add(handler);
@@ -442,14 +326,12 @@ export const postgresBus = async <M>({
 			stopAgeGauge();
 			stopFollowing();
 			handlers.clear();
-			await queue;
+			await sender.close();
 
-			const clients = [listener, publisher];
+			const client = listener;
 
 			listener = null;
-			publisher = null;
-
-			await Promise.all(clients.map((client) => client?.end().catch(() => {})));
+			await client?.end().catch(() => {});
 		},
 	};
 };
