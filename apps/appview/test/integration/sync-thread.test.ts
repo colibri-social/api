@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { BroadcastChannel } from "node:worker_threads";
 import { createServer as createXrpcServer } from "@atproto/xrpc-server";
 import { SecretBox } from "@colibri-social/community";
-import { COLLECTIONS } from "@colibri-social/lexicons";
+import { COLLECTIONS, communitySpaces } from "@colibri-social/lexicons";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EventMessage } from "../../src/announce.js";
@@ -36,6 +36,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 	let harness: Harness;
 	let founder: UserFixture;
 	let channel: string;
+	let quiet: string;
 	let ctx: BaseContext;
 	let bus: EventBus<EventMessage>;
 	let runner: SyncRunner;
@@ -87,6 +88,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 		});
 
 		channel = provisioned.channels.text;
+		quiet = communitySpaces(provisioned.did).moderation;
 
 		const { port } = http.address() as AddressInfo;
 		const key = SecretBox.generateKeyBase64();
@@ -219,17 +221,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 	});
 
 	it("renews a quiet Space whose notice arrives around a crash", async () => {
-		const { notifyRegistrations } = harness.database.tables;
+		const { notifyRegistrations, spaces } = harness.database.tables;
 		const crash = new BroadcastChannel("crash-sync-worker");
 		const log = vi.spyOn(ctx.log, "info");
 		const lapsed = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
 
 		await runner.stop();
 
-		await harness.database.db
-			.update(notifyRegistrations)
-			.set({ expiresAt: lapsed })
-			.where(eq(notifyRegistrations.space, channel));
+		await harness.database.db.update(notifyRegistrations).set({ expiresAt: lapsed });
+
+		const listedLast = await harness.database.db
+			.delete(spaces)
+			.where(eq(spaces.uri, quiet))
+			.returning();
+
+		await harness.database.db.insert(spaces).values(listedLast);
 
 		log.mockClear();
 		runner.start();
@@ -242,7 +248,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 			const [row] = await harness.database.db
 				.select()
 				.from(notifyRegistrations)
-				.where(eq(notifyRegistrations.space, channel));
+				.where(eq(notifyRegistrations.space, quiet));
 
 			return Date.parse(String(row?.expiresAt));
 		};
@@ -250,7 +256,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 		expect(await expiry()).toBeLessThan(Date.now());
 
 		crash.postMessage("now");
-		ctx.sync.renewLapsedRegistration(channel, "3zzzzzzzzzzzz");
+		ctx.sync.renewLapsedRegistration(quiet, "3zzzzzzzzzzzz");
 
 		await expect.poll(expiry, { timeout: 12_000, interval: 50 }).toBeGreaterThan(Date.now());
 		crash.close();

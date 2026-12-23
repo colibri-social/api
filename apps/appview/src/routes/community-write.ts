@@ -16,7 +16,6 @@ import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
 import type { CommunityView } from "../views/community.js";
 import { CommunityViews } from "../views/community.js";
-import { countMembers } from "./community.js";
 import {
 	type CommunityImageKind,
 	handleDeleteCommunityImage,
@@ -140,7 +139,7 @@ export const handleUpdateCommunity = async (
 		labelers: nextLabelers,
 	};
 
-	const total = await countMembers(ctx, input.community);
+	const total = await ctx.loader.memberCount(input.community);
 
 	return { community: await communities.community(mergedRow, authz, total) };
 };

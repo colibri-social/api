@@ -8,7 +8,6 @@ import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
 import type { CommunityView } from "../views/community.js";
 import { CommunityViews } from "../views/community.js";
-import { countMembers } from "./community.js";
 import { forbidden, requireCommunity } from "./community-write-shared.js";
 import { credentialsUnavailable } from "./failures.js";
 
@@ -86,7 +85,7 @@ const communityImageView = async (
 	const actors = new ActorViews(ctx);
 	const communities = new CommunityViews(ctx, actors);
 	const authz = await ctx.loader.authz(community, callerDid);
-	const total = await countMembers(ctx, community);
+	const total = await ctx.loader.memberCount(community);
 
 	return {
 		community: await communities.community({ ...row, ...next }, authz, total),

@@ -1,7 +1,7 @@
 import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { SPACE_TYPES } from "@colibri-social/lexicons";
 import { tryParseSpaceRef } from "@colibri-social/space";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
 import {
 	type ActorAuthz,
 	BASELINE_PERMISSIONS,
@@ -233,6 +233,17 @@ export class CommunityLoader {
 		if (!thread) return { channel: null, thread: null };
 
 		return { channel: await this.channel(thread.channel), thread };
+	}
+
+	memberCount(community: string): Promise<number> {
+		return this.cached(community, "memberCount", async () => {
+			const [row] = await this.deps.db
+				.select({ value: count() })
+				.from(this.deps.tables.members)
+				.where(eq(this.deps.tables.members.community, community));
+
+			return row?.value ?? 0;
+		});
 	}
 
 	roles(community: string): Promise<RoleState[]> {

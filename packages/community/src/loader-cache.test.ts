@@ -155,6 +155,23 @@ describe("CommunityLoader cache", () => {
 		expect((await loader.authz(COMMUNITY, OTHER)).member).not.toBeNull();
 	});
 
+	it("keeps the member count in memory until the community changes", async () => {
+		const loader = cachedLoader();
+
+		await seedMember(database, MEMBER, []);
+
+		expect(await loader.memberCount(COMMUNITY)).toBe(1);
+
+		await seedMember(database, OTHER, []);
+
+		expect(await loader.memberCount(COMMUNITY)).toBe(1);
+		expect(await loader.memberCount("did:plc:elsewhere")).toBe(0);
+
+		loader.invalidate(COMMUNITY);
+
+		expect(await loader.memberCount(COMMUNITY)).toBe(2);
+	});
+
 	it("reads the database every time without a cache", async () => {
 		const loader = new CommunityLoader({ db: database.db, tables: database.tables });
 
