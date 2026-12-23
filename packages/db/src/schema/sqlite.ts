@@ -163,7 +163,11 @@ export const spaces = sqliteTable(
 		host: text("host").notNull(),
 		createdAt: timestamp("created_at").notNull(),
 	},
-	(t) => [index("spaces_community_idx").on(t.community), index("spaces_type_idx").on(t.spaceType)],
+	(t) => [
+		index("spaces_community_idx").on(t.community),
+		index("spaces_type_idx").on(t.spaceType),
+		index("spaces_authority_type_idx").on(t.authority, t.spaceType),
+	],
 );
 
 export const spaceRepos = sqliteTable(
