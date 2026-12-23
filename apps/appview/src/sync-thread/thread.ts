@@ -31,6 +31,7 @@ const WORKER_ENTRY = import.meta.url.endsWith(".ts")
 	? new URL("./worker.ts", import.meta.url)
 	: new URL("./worker.js", import.meta.url);
 
+const YOUNG_GENERATION_MB = 16;
 const STOP_TIMEOUT_MS = 10_000;
 const PING_INTERVAL_MS = 5_000;
 const MAX_UNANSWERED_PINGS = 12;
@@ -56,6 +57,7 @@ export const startSyncThread = ({
 		workerData,
 		resourceLimits: {
 			maxOldGenerationSizeMb: config.SYNC_THREAD_HEAP_MB ?? defaultHeapMb(),
+			maxYoungGenerationSizeMb: YOUNG_GENERATION_MB,
 		},
 	});
 
