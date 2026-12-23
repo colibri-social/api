@@ -92,7 +92,9 @@ const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<Main
 		log: ctx.log,
 	});
 
-	void ctx.sync.start().catch((error: unknown) => ctx.log.warn({ err: error }, "sync.startFailed"));
+	void ctx.syncEngine
+		.start()
+		.catch((error: unknown) => ctx.log.warn({ err: error }, "sync.startFailed"));
 
 	await jetstream.start();
 	activities.start();
@@ -174,7 +176,7 @@ const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<Main
 			notificationPruner.stop();
 			polyfillBlobSweeper.stop();
 			telemetry.stop();
-			ctx.sync.pause();
+			ctx.syncEngine.pause();
 			await jetstream.stop();
 			await activities.stop();
 			await handOvers.stop();

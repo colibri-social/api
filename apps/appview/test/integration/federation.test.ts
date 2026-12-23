@@ -216,9 +216,9 @@ describe.skipIf(!routed)(
 		let invitation: string;
 
 		const sweep = async (spaces: readonly string[]) => {
-			for (const space of spaces) await managing.ctx.sync.sweepSpace(space);
+			for (const space of spaces) await managing.ctx.syncEngine.sweepSpace(space);
 
-			await managing.ctx.sync.drain();
+			await managing.ctx.syncEngine.drain();
 		};
 
 		const managedMessage = async (author: string, rkey: string) => {

@@ -58,7 +58,8 @@ const createCluster = () => {
 			nodeId: id,
 			config: { PUBLIC_URL: "https://appview.test", SIGNING_KEY: "a".repeat(64) },
 			log,
-			sync: { notifyWrite, pendingWrites: () => pending },
+			sync: { notifyWrite },
+			syncEngine: { pendingWrites: () => pending },
 			announce: busAnnouncer({ publish }),
 		} as unknown as AppContext;
 

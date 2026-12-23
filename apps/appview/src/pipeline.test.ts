@@ -345,15 +345,15 @@ beforeEach(async () => {
 				throw new Error("no identity in tests");
 			},
 		},
-		sync: {
+		syncEngine: {
 			on: (event: string, listener: (arg: never) => void) => {
 				if (event === "changed") emit = listener as (change: RepoChange) => void;
 				if (event === "spaceDeleted") emitSpaceDeleted = listener as (uri: string) => void;
 
 				return () => {};
 			},
-			notifySpaceDeleted: (uri: string) => forgotten.push(uri),
 		},
+		sync: { notifySpaceDeleted: (uri: string) => forgotten.push(uri) },
 		authzChanges: {
 			publish: (change: { community: string }) => authzChanges.push(change.community),
 		},

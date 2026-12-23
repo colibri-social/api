@@ -38,6 +38,7 @@ import { createLogger } from "./logger.js";
 import { count } from "./metrics.js";
 import { RateLimitReporter } from "./rate-limit-report.js";
 import { drizzleIdentityStore, drizzleStoredPreviews, drizzleSyncStore } from "./stores.js";
+import { localSyncControl } from "./sync-control.js";
 import type { VoiceRoster } from "./ws/voice.js";
 
 export type BaseContext = Awaited<ReturnType<typeof createBaseContext>>;
@@ -174,7 +175,7 @@ export const createBaseContext = async (config: Config, secrets: SecretBox) => {
 		hasRateLimitKey: (community) => rateLimitKeys.isActive(community),
 	});
 
-	const sync = new SpaceSyncEngine({
+	const syncEngine = new SpaceSyncEngine({
 		client: spaceClient,
 		credentials: spaceCredentials,
 		store: drizzleSyncStore(database, projections, {
@@ -214,14 +215,14 @@ export const createBaseContext = async (config: Config, secrets: SecretBox) => {
 		log: (event, detail, level = "warn") => log[level](detail, event),
 	});
 
-	sync.on("spaceDeleted", (uri) => notifyTokens.forget(uri));
+	syncEngine.on("spaceDeleted", (uri) => notifyTokens.forget(uri));
+
+	const sync = localSyncControl(syncEngine, log);
 
 	const spaces = spaceRegistry({
 		database,
 		onRegistered: (uri) => {
-			void sync
-				.sweepSpace(uri, { urgent: true })
-				.catch((error) => log.warn({ space: uri, error }, "sweep.failed"));
+			sync.sweepNewSpace(uri);
 		},
 		onForgotten: (uri) => {
 			sync.notifySpaceDeleted(uri);
@@ -284,6 +285,7 @@ export const createBaseContext = async (config: Config, secrets: SecretBox) => {
 		provisioner,
 		projections,
 		sync,
+		syncEngine,
 		gifs,
 		previews,
 		linkEmbeds,

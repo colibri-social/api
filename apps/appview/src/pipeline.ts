@@ -242,7 +242,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		ctx.authzChanges.publish({ community, collection: COLLECTIONS.member });
 	};
 
-	const unsubscribeDeleted = ctx.sync.on("spaceDeleted", (uri) => {
+	const unsubscribeDeleted = ctx.syncEngine.on("spaceDeleted", (uri) => {
 		const space = spaceContextFor(uri);
 
 		if (!space?.community) return;
@@ -273,10 +273,10 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		});
 	});
 
-	const unsubscribeFailed = ctx.sync.on("failed", () => count("syncFailures"));
+	const unsubscribeFailed = ctx.syncEngine.on("failed", () => count("syncFailures"));
 
 	const stopQueue = observe("syncQueue", () => {
-		const stats = ctx.sync.queueStats;
+		const stats = ctx.syncEngine.queueStats;
 
 		return [
 			{ value: stats.pending, attributes: { state: "pending" } },
@@ -284,7 +284,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		];
 	});
 
-	const unsubscribe = ctx.sync.on("changed", (change) => {
+	const unsubscribe = ctx.syncEngine.on("changed", (change) => {
 		const { timing } = change;
 
 		if (timing?.notifiedAt) {

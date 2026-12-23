@@ -38,7 +38,7 @@ export type AppContext = Awaited<ReturnType<typeof createContext>>;
 export const createContext = async (config: Config) => {
 	const secrets = await SecretBox.fromBase64(config.CREDENTIAL_ENCRYPTION_KEY);
 	const base = await createBaseContext(config, secrets);
-	const { log, database, identity, keypair, nodeId, spaceClient, sync } = base;
+	const { log, database, identity, keypair, nodeId, spaceClient, syncEngine } = base;
 
 	const ownBucket = polyfillBucket(config.polyfillBucket);
 	const blobNodes = createRegistry(database);
@@ -156,7 +156,7 @@ export const createContext = async (config: Config) => {
 		voice,
 		didDocuments,
 		close: async () => {
-			await sync.stop();
+			await syncEngine.stop();
 			await voice?.close();
 			await database.close();
 		},
