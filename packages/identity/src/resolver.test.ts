@@ -36,10 +36,14 @@ const cached = (overrides: Partial<CachedIdentity> = {}): CachedIdentity => {
 	};
 };
 
-const resolver = (identityStore: IdentityStore) => {
+const notFound: typeof fetch = async () => {
+	return new Response(null, { status: 404 });
+};
+
+const resolver = (identityStore: IdentityStore, fetch = globalThis.fetch) => {
 	return new IdentityResolver({
 		plcUrl: "http://plc.invalid",
-		fetch: globalThis.fetch,
+		fetch,
 		staleSeconds: 3600,
 		maxSeconds: 86_400,
 		store: identityStore,
@@ -71,7 +75,7 @@ describe("resolveVerifiedHandles", () => {
 		const stale = new Date(Date.now() - 600 * 1000);
 		const { store: impl, saved } = store([cached({ handleVerified: false, fetchedAt: stale })]);
 
-		const resolved = await resolver(impl).resolveVerifiedHandles([DID]);
+		const resolved = await resolver(impl, notFound).resolveVerifiedHandles([DID]);
 
 		expect(resolved.get(DID)).toBeNull();
 		await vi.waitFor(() => expect(saved).toHaveLength(1));
@@ -90,7 +94,7 @@ describe("resolveVerifiedHandles", () => {
 	it("serves a stale handle at once and writes the re-resolved entry back", async () => {
 		const stale = new Date(Date.now() - 7200 * 1000);
 		const { store: impl, saved } = store([cached({ fetchedAt: stale })]);
-		const identities = resolver(impl);
+		const identities = resolver(impl, notFound);
 
 		const first = await identities.resolveVerifiedHandles([DID]);
 		const second = await identities.resolveVerifiedHandles([DID]);
@@ -105,7 +109,7 @@ describe("resolveVerifiedHandles", () => {
 	it("treats an entry that was never verified as a miss", async () => {
 		const { store: impl, saved } = store([cached({ handleVerified: null })]);
 
-		await resolver(impl).resolveVerifiedHandles([DID]);
+		await resolver(impl, notFound).resolveVerifiedHandles([DID]);
 
 		await vi.waitFor(() => expect(saved).toHaveLength(1));
 	});

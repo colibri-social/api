@@ -5,7 +5,7 @@ import { emptySetHash, setHashToBase64 } from "@colibri-social/space";
 import type { RepoChange, RepoCursor, SyncStore } from "@colibri-social/space-sync";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { drizzleNotifyTokens, drizzleSyncStore } from "./stores.js";
+import { drizzleIdentityStore, drizzleNotifyTokens, drizzleSyncStore } from "./stores.js";
 
 const COMMUNITY = "did:plc:communityaaaaaaaaaaaaaaaaaa";
 const AUTHOR = "did:plc:authoraaaaaaaaaaaaaaaaaaaaaa";
@@ -525,5 +525,43 @@ describe("notify registrations", () => {
 
 		expect(await store.listRegistrations?.()).toEqual([{ space: SPACE, expiresAt: new Date(NOW) }]);
 		expect(await tokens.tokenFor(SPACE)).toBe(token);
+	});
+});
+
+describe("saved identities", () => {
+	const identity = (index: number, handle: string | null) => {
+		return {
+			did: `did:plc:user${index}`,
+			handle,
+			handleVerified: handle !== null,
+			pds: "https://pds.test",
+			signingKey: null,
+			fetchedAt: new Date(NOW),
+		};
+	};
+
+	it("saves more identities than one statement holds and updates the known ones", async () => {
+		const identities = drizzleIdentityStore(database);
+		const many = Array.from({ length: 1_201 }, (_, index) => identity(index, `u${index}.test`));
+
+		await identities.save([identity(700, "old.test"), identity(5_000, "kept.test")]);
+		await identities.save(many);
+
+		const loaded = await identities.load([...many.map(({ did }) => did), "did:plc:user5000"]);
+
+		expect(loaded.size).toBe(1_202);
+		expect(loaded.get("did:plc:user700")).toEqual(identity(700, "u700.test"));
+		expect(loaded.get("did:plc:user5000")?.handle).toBe("kept.test");
+	});
+
+	it("clears a handle that is no longer valid", async () => {
+		const identities = drizzleIdentityStore(database);
+
+		await identities.save([identity(1, "u1.test")]);
+		await identities.save([identity(1, null)]);
+
+		expect((await identities.load(["did:plc:user1"])).get("did:plc:user1")).toEqual(
+			identity(1, null),
+		);
 	});
 });
