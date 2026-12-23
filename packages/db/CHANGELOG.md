@@ -1,5 +1,11 @@
 # @colibri-social/appview-db
 
+## 0.29.13
+
+### Patch Changes
+
+- 4af5fc5: Mentioning or replying to someone in a thread keeps them added, and moving a thread keeps its bridge link and removes it for people who can't read the new channel
+
 ## 0.29.12
 
 ### Patch Changes
