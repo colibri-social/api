@@ -2063,7 +2063,14 @@ describe("voice channel pushes", () => {
 
 describe("connectPipeline placement records", () => {
 	const reconnect = (hosted: boolean) => {
-		const writes: { community: string; space: string; collection: string; rkey?: string }[] = [];
+		const writes: {
+			community: string;
+			space: string;
+			collection: string;
+			rkey?: string;
+			mirror?: boolean;
+		}[] = [];
+
 		const checked: string[] = [];
 
 		disconnect();
@@ -2082,8 +2089,9 @@ describe("connectPipeline placement records", () => {
 					put: async (
 						community: string,
 						write: { space: string; collection: string; rkey?: string },
+						options: { mirror?: boolean },
 					) => {
-						writes.push({ community, ...write });
+						writes.push({ community, ...write, ...options });
 
 						return { uri: "", rkey: write.rkey ?? "" };
 					},
@@ -2113,6 +2121,7 @@ describe("connectPipeline placement records", () => {
 						$type: COLLECTIONS.messagePlacement,
 						subject: { did: AUTHOR, rkey },
 					},
+					mirror: false,
 				}),
 			]),
 		);

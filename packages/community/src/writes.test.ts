@@ -1,3 +1,5 @@
+import { openTestDatabase } from "@colibri-social/appview-db";
+import { COLLECTIONS } from "@colibri-social/lexicons";
 import { XrpcError } from "@colibri-social/space";
 import { describe, expect, it, vi } from "vitest";
 import type { CommunityCredentials } from "./credentials.js";
@@ -60,6 +62,56 @@ describe("CommunityWriter rate limits", () => {
 		await expect(writer.uploadBlob(OTHER, new Uint8Array([1]), "image/png")).rejects.toThrow();
 
 		expect(pds.uploadBlob).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe("CommunityWriter.put", () => {
+	it("stores the record right away, unless the caller leaves that to sync", async () => {
+		const database = await openTestDatabase();
+		const { db, tables } = database;
+
+		const pds = {
+			putRecord: vi.fn(async (_session: unknown, write: { rkey: string }) => {
+				return { uri: `at://${COMMUNITY}/x/${write.rkey}`, cid: `bafy${write.rkey}` };
+			}),
+		};
+
+		const credentials = {
+			connect: async () => ({ pds, session: {} }),
+		} as unknown as CommunityCredentials;
+
+		const projections = { db, tables, now: () => "2026-08-23T00:00:00.000Z" };
+
+		const writer = new CommunityWriter({
+			credentials,
+			mirror: { db, tables, projections },
+		});
+
+		const placement = (rkey: string) => {
+			return {
+				space: `at:space/${COMMUNITY}/social.colibri.beta.channel.text/3lkchannel1`,
+				collection: COLLECTIONS.messagePlacement,
+				rkey,
+				record: {
+					$type: COLLECTIONS.messagePlacement,
+					subject: { did: OTHER, rkey },
+				},
+			};
+		};
+
+		try {
+			await writer.put(COMMUNITY, placement("3mry5ybrlyk22"));
+			await writer.put(COMMUNITY, placement("3mry5ybrlyk23"), { mirror: false });
+
+			const records = await db.select({ rkey: tables.records.rkey }).from(tables.records);
+			const placements = await db.select().from(tables.messagePlacements);
+
+			expect(pds.putRecord).toHaveBeenCalledTimes(2);
+			expect(records).toEqual([{ rkey: "3mry5ybrlyk22" }]);
+			expect(placements.map((row) => row.placement)).toEqual(["3mry5ybrlyk22"]);
+		} finally {
+			await database.destroy();
+		}
 	});
 });
 

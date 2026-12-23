@@ -174,14 +174,20 @@ export class CommunityWriter {
 		return new Map(rows.map((row) => [row.space, row.value]));
 	}
 
-	async put(community: string, write: RecordWrite): Promise<{ uri: string; rkey: string }> {
+	async put(
+		community: string,
+		write: RecordWrite,
+		options: { mirror?: boolean } = {},
+	): Promise<{ uri: string; rkey: string }> {
 		const rkey = write.rkey ?? nextTid();
 
 		const result = await this.upstream(community, "putRecord", ({ pds, session }) => {
 			return pds.putRecord(session, { ...write, rkey });
 		});
 
-		await this.mirrorPut(community, { ...write, rkey }, result.cid);
+		if (options.mirror !== false) {
+			await this.mirrorPut(community, { ...write, rkey }, result.cid);
+		}
 
 		return { uri: result.uri, rkey };
 	}
