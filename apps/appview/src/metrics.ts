@@ -23,7 +23,8 @@ export type CounterName =
 	| "eventFrames"
 	| "recordsRateLimited"
 	| "blobSources"
-	| "loaderCacheLookups";
+	| "loaderCacheLookups"
+	| "blockedHostRejections";
 
 export type HistogramName = "xrpcDuration" | "syncLag" | "voiceJoinDuration" | "busDeliveryLag";
 
@@ -57,6 +58,10 @@ const GAUGES: Record<GaugeName, { name: string; description: string }> = {
 			"Age of the last Jetstream event the node processed, 0 when this node doesn't consume Jetstream",
 	},
 	syncQueue: { name: "colibri_sync_queue", description: "Space repos waiting to sync, by state" },
+	blockedHosts: {
+		name: "colibri_blocked_hosts",
+		description: "PDS hosts this node blocks through labels",
+	},
 	drainState: {
 		name: "colibri_drain_state",
 		description: "0 when serving, 1 while draining, 2 when parked",
@@ -200,6 +205,10 @@ const COUNTERS: Record<CounterName, { name: string; description: string }> = {
 	loaderCacheLookups: {
 		name: "colibri_loader_cache_lookups",
 		description: "Loader cache lookups by cache, key kind and whether they hit",
+	},
+	blockedHostRejections: {
+		name: "colibri_blocked_host_rejections",
+		description: "Checks that found an account on a blocked PDS, by path",
 	},
 	eventFrames: {
 		name: "colibri_events_frames_sent",

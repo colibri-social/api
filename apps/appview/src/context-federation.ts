@@ -2,6 +2,7 @@ import type { Secp256k1Keypair } from "@atproto/crypto";
 import { createPeerStore, type Database } from "@colibri-social/appview-db";
 import type { CommunityCredentials } from "@colibri-social/community";
 import { type IdentityResolver, mintServiceAuth } from "@colibri-social/identity";
+import type { Blocklist } from "./blocklist/blocklist.js";
 import type { Config } from "./config.js";
 import { createDeclaredStore } from "./federation/declared.js";
 import { createDeliveries } from "./federation/deliveries.js";
@@ -17,6 +18,7 @@ export type FederationDeps = {
 	identity: IdentityResolver;
 	credentials: CommunityCredentials;
 	keypair: Secp256k1Keypair;
+	blocklist: Blocklist;
 };
 
 export const createFederation = ({
@@ -26,18 +28,25 @@ export const createFederation = ({
 	identity,
 	credentials,
 	keypair,
+	blocklist,
 }: FederationDeps) => {
 	const peers = createPeerStore(database);
+
+	const isBlocked = (did: string) => {
+		return blocklist.isActorBlocked(did, "federation");
+	};
 
 	const declaredAppviews = createDeclaredStore({
 		database,
 		identity,
+		isBlocked,
 		clientFor: (endpoint) => credentials.clientFor(endpoint),
 	});
 
 	const spaceHosts = createSpaceHosts({
 		database,
 		identity,
+		isBlocked,
 		clientFor: (endpoint) => credentials.clientFor(endpoint),
 		self: config.appviewDids,
 	});

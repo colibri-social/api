@@ -132,6 +132,7 @@ export const createDeclaredAppviews = (deps: DeclaredAppviewsDeps): DeclaredAppv
 export type DeclaredStoreDeps = {
 	database: Database;
 	identity: Pick<IdentityResolver, "resolveDid">;
+	isBlocked?: (did: string) => Promise<boolean>;
 	clientFor: (endpoint: string) => Pick<PdsClient, "getPublicRecord">;
 };
 
@@ -164,6 +165,8 @@ export const createDeclaredStore = (deps: DeclaredStoreDeps): DeclaredAppviews =
 				.catch(() => undefined);
 		},
 		fetch: async (did) => {
+			if (await deps.isBlocked?.(did)) return [];
+
 			const { pds } = await deps.identity.resolveDid(did);
 
 			if (!pds) return [];

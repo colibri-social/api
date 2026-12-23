@@ -484,6 +484,13 @@
 			"when": 1798021039519,
 			"tag": "0068_third_celestials",
 			"breakpoints": true
+		},
+		{
+			"idx": 69,
+			"version": "7",
+			"when": 1798058964447,
+			"tag": "0069_nervous_roughhouse",
+			"breakpoints": true
 		}
 	]
 }

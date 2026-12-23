@@ -238,25 +238,21 @@ export class IdentityResolver {
 	};
 
 	kemKeyFor = async (did: string, forceRefresh = false): Promise<string> => {
-		const document = await this.resolver.did.resolve(did, forceRefresh).catch((cause) => {
-			throw new IdentityResolutionError(did, `could not resolve ${did}`, { cause });
-		});
-
-		const method = document?.verificationMethod?.find(
-			(entry) => entry.id === "#atproto_kem" || entry.id === `${did}#atproto_kem`,
-		);
-
-		const key = method?.publicKeyMultibase
-			? getDidKeyFromMultibase({
-					type: method.type,
-					publicKeyMultibase: method.publicKeyMultibase,
-				})
-			: undefined;
+		const key = await this.publishedKey(did, "atproto_kem", forceRefresh);
 
 		if (key) return key;
 		if (!forceRefresh) return this.kemKeyFor(did, true);
 
 		throw new MissingKemKeyError(did);
+	};
+
+	labelKeyFor = async (did: string, forceRefresh = false): Promise<string> => {
+		const key = await this.publishedKey(did, "atproto_label", forceRefresh);
+
+		if (key) return key;
+		if (!forceRefresh) return this.labelKeyFor(did, true);
+
+		throw new IdentityResolutionError(did, `${did} publishes no #atproto_label key`);
 	};
 
 	serviceEndpointFor = async (
@@ -274,6 +270,27 @@ export class IdentityResolver {
 
 		return typeof service?.serviceEndpoint === "string" ? service.serviceEndpoint : undefined;
 	};
+
+	private async publishedKey(
+		did: string,
+		fragment: string,
+		forceRefresh: boolean,
+	): Promise<string | undefined> {
+		const document = await this.resolver.did.resolve(did, forceRefresh).catch((cause) => {
+			throw new IdentityResolutionError(did, `could not resolve ${did}`, { cause });
+		});
+
+		const method = document?.verificationMethod?.find(
+			(entry) => entry.id === `#${fragment}` || entry.id === `${did}#${fragment}`,
+		);
+
+		if (!method?.publicKeyMultibase) return undefined;
+
+		return getDidKeyFromMultibase({
+			type: method.type,
+			publicKeyMultibase: method.publicKeyMultibase,
+		});
+	}
 
 	private async atprotoDocument(did: string, forceRefresh: boolean) {
 		const document = await this.resolver.did.resolve(did, forceRefresh).catch(async (cause) => {

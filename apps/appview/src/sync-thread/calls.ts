@@ -5,6 +5,7 @@ import type { MetricsReport } from "./metrics.js";
 
 export type SyncThreadCalls = SyncControl & {
 	authzChanged: (change: AuthzChange) => void;
+	blocklistChanged: () => void;
 	credentialsChanged: (community: string) => void;
 	ping: () => void;
 	stop: () => Promise<void>;

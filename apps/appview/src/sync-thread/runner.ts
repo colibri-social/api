@@ -13,6 +13,7 @@ export type SyncRunner = {
 	stop(): Promise<void>;
 	kill(): void;
 	authzChanged(change: AuthzChange): void;
+	blocklistChanged(): void;
 };
 
 type RunnerContext = Pick<
@@ -80,6 +81,7 @@ export const inProcessRunner = (
 		},
 		kill: () => {},
 		authzChanged: () => {},
+		blocklistChanged: () => {},
 	};
 };
 
@@ -199,5 +201,6 @@ export const threadRunner = ({
 			void detach()?.kill();
 		},
 		authzChanged: (change) => thread?.authzChanged(change),
+		blocklistChanged: () => thread?.blocklistChanged(),
 	};
 };

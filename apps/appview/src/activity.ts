@@ -9,6 +9,7 @@ import {
 	activityProviderFor,
 } from "./activity-providers.js";
 import { announceToCommunities, presenceEvent } from "./announce.js";
+import { actorBlocked } from "./blocklist/blocklist.js";
 import type { AppContext } from "./context.js";
 import { presenceOf } from "./presence.js";
 import { activityIsCurrent, loadActorActivities } from "./views/activity.js";
@@ -236,7 +237,7 @@ const currentRecord = async (
 const refill = async (ctx: AppContext, did: string, skipSource?: string): Promise<boolean> => {
 	const pds = (await ctx.identity.resolveDid(did).catch(() => null))?.pds;
 
-	if (!pds) return false;
+	if (!pds || (await actorBlocked(ctx, did, "activity"))) return false;
 
 	const client = new PdsClient({ service: pds });
 	const now = Date.now();
@@ -301,6 +302,7 @@ export const applyActivityRecord = (
 
 		if (!provider) return;
 		if (!(await sharesActivity(ctx, did))) return;
+		if (await actorBlocked(ctx, did, "activity")) return;
 
 		const draft = provider.read(record, Date.now());
 

@@ -924,3 +924,13 @@ describe("clearing", () => {
 		expect((await storedRows()).map((row) => row.source)).toEqual(["teal.fm"]);
 	});
 });
+
+describe("accounts on a blocked PDS", () => {
+	it("stores no activity for them", async () => {
+		ctx.blocklist = { isActorBlocked: async () => true } as never;
+		await applyTeal(status(PLAY));
+
+		expect(await database.db.select().from(database.tables.actorActivity)).toEqual([]);
+		expect(announced).toEqual([]);
+	});
+});

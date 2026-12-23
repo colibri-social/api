@@ -6,6 +6,7 @@ import { WebSocket } from "ws";
 import { applyActivityRecord, clearActivityFrom } from "./activity.js";
 import { ACTIVITY_COLLECTIONS, activityProviderFor } from "./activity-providers.js";
 import { memberEvent } from "./announce.js";
+import { actorBlocked } from "./blocklist/blocklist.js";
 import { type Coalescer, createCoalescer } from "./coalesce.js";
 import type { AppContext } from "./context.js";
 import { isEmojiTracked } from "./emoji/backfill.js";
@@ -131,7 +132,7 @@ const payloadKind = (payload: Payload): string | null => {
 };
 
 export type JetstreamOptions = {
-	onIdentity?: (did: string) => void;
+	onIdentity?: (did: string, previousPds: string | null) => void;
 	onAccountGone?: (did: string) => void;
 	heartbeatMs?: number;
 	idleTimeoutMs?: number;
@@ -444,8 +445,9 @@ export class Jetstream {
 		if (typeof payload.did !== "string") return;
 
 		if (kind === "identity") {
-			await this.forgetIdentity(payload.did);
-			this.options.onIdentity?.(payload.did);
+			const previousPds = await this.forgetIdentity(payload.did);
+
+			this.options.onIdentity?.(payload.did, previousPds);
 
 			return;
 		}
@@ -558,6 +560,7 @@ export class Jetstream {
 
 	private async refreshDeclaredAppviews(payload: Payload): Promise<void> {
 		if (payload.collection !== COLLECTIONS.appview || payload.rkey !== SELF) return;
+		if (await actorBlocked(this.ctx, payload.did as string, "federation")) return;
 
 		const deleted = payload.operation === "delete" || !payload.record;
 
@@ -588,13 +591,16 @@ export class Jetstream {
 		}
 	}
 
-	private async forgetIdentity(did: string): Promise<void> {
-		await this.ctx.database.db
+	private async forgetIdentity(did: string): Promise<string | null> {
+		const [known] = await this.ctx.database.db
 			.delete(this.ctx.database.tables.identityCache)
-			.where(eq(this.ctx.database.tables.identityCache.did, did));
+			.where(eq(this.ctx.database.tables.identityCache.did, did))
+			.returning({ pds: this.ctx.database.tables.identityCache.pds });
 
 		await this.ctx.database.db
 			.delete(this.ctx.database.tables.profileCache)
 			.where(eq(this.ctx.database.tables.profileCache.did, did));
+
+		return known?.pds ?? null;
 	}
 }

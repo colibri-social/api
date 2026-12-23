@@ -2,6 +2,7 @@ import type { ChannelState, ThreadState } from "@colibri-social/community";
 import { decideSpaceAccess } from "@colibri-social/community";
 import type { NotificationDeps } from "@colibri-social/notifications";
 import { isChannelSpace, isThreadSpace, spaceContextFor } from "@colibri-social/projections";
+import { actorBlocked } from "./blocklist/blocklist.js";
 import type { BaseContext } from "./context-base.js";
 import { labelSources } from "./views/channel-policy.js";
 
@@ -47,7 +48,11 @@ export const notificationDeps = (ctx: BaseContext): NotificationDeps => {
 		db: ctx.database.db,
 		tables: ctx.database.tables,
 		now: () => new Date().toISOString(),
-		mayRead: (space, did) => mayReadSpace(ctx, space, did),
+		mayRead: async (space, did) => {
+			if (await actorBlocked(ctx, did, "notification")) return false;
+
+			return mayReadSpace(ctx, space, did);
+		},
 		usesOtherAppviews: (dids) => ctx.deliveries.elsewhere(dids),
 		labelSources: (community) => labelSources(ctx, community),
 		movedCache: ctx.movedCache,

@@ -5,7 +5,8 @@ export type ServiceAuthFailure =
 	| "wrongAudience"
 	| "wrongMethod"
 	| "badSignature"
-	| "unresolvableIssuer";
+	| "unresolvableIssuer"
+	| "blockedHost";
 
 export class ServiceAuthError extends Error {
 	constructor(

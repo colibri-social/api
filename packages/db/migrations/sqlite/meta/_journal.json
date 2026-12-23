@@ -484,6 +484,13 @@
 			"when": 1798021039093,
 			"tag": "0068_equal_paibok",
 			"breakpoints": true
+		},
+		{
+			"idx": 69,
+			"version": "6",
+			"when": 1798058964089,
+			"tag": "0069_tired_lake",
+			"breakpoints": true
 		}
 	]
 }

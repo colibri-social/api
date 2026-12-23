@@ -22,6 +22,7 @@ export type DeliveryDeps = {
 	ctx: AppContext;
 	events: EventServer;
 	authz: (change: AuthzChange) => void;
+	blocklist?: () => Promise<void>;
 	isMain?: () => boolean;
 	heldHints?: Pick<HeldHints, "hold">;
 	heldRenewals?: Pick<OpenRenewals, "hold">;
@@ -30,13 +31,14 @@ export type DeliveryDeps = {
 };
 
 const readsDatabase = (message: EventMessage): boolean => {
-	return message.t === "thread" || message.t === "communityPermission";
+	return message.t === "thread" || message.t === "communityPermission" || message.t === "blocklist";
 };
 
 export const eventDelivery = ({
 	ctx,
 	events,
 	authz,
+	blocklist,
 	isMain = () => true,
 	heldHints,
 	heldRenewals,
@@ -154,6 +156,10 @@ export const eventDelivery = ({
 				return;
 			case "authz":
 				authz(message.change);
+
+				return;
+			case "blocklist":
+				await blocklist?.();
 
 				return;
 			case "voiceCommand":

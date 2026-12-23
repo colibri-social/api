@@ -3,6 +3,7 @@ export * from "./errors.js";
 export * from "./host.js";
 export * from "./host-headers.js";
 export * from "./http.js";
+export * from "./label-signature.js";
 export * from "./pds.js";
 export * from "./repo.js";
 export * from "./session.js";

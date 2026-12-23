@@ -3,6 +3,7 @@ import type { social } from "@colibri-social/lexicons";
 import { PdsClient, XrpcError } from "@colibri-social/space";
 import { HostBackoff, rateLimitDelayMs } from "@colibri-social/space-sync";
 import { eq } from "drizzle-orm";
+import { actorBlocked } from "../blocklist/blocklist.js";
 import type { BaseContext } from "../context-base.js";
 import { upstreamRateLimited } from "../xrpc-errors.js";
 import { emojiUri, loadEmojis, parseEmojiUri } from "./catalog.js";
@@ -77,6 +78,8 @@ export const pdsClientFor = async (ctx: BaseContext, did: string): Promise<PdsCl
 	const service = (await ctx.identity.resolveDid(did)).pds;
 
 	if (!service) throw new Error(`${did} has no PDS in its DID document`);
+
+	if (await actorBlocked(ctx, did, "emoji")) throw new Error(`the PDS of ${did} is blocked here`);
 
 	return new PdsClient({ service });
 };

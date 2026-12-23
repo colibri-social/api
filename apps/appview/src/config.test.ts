@@ -34,6 +34,23 @@ describe("APPVIEW_DID", () => {
 	});
 });
 
+describe("LABELER_DID", () => {
+	const withLabeler = (labeler: string | undefined) => {
+		return loadConfig({
+			...REQUIRED,
+			APPVIEW_DID: "did:web:api.example.com",
+			LABELER_DID: labeler,
+		}).LABELER_DID;
+	};
+
+	it("defaults to Colibri's labeler and turns off when it is empty", () => {
+		expect(withLabeler(undefined)).toBe("did:plc:hgxdb52zedcotcvqstj6eob4");
+		expect(withLabeler("did:web:labels.example")).toBe("did:web:labels.example");
+		expect(withLabeler("")).toBeUndefined();
+		expect(() => withLabeler("labels.example")).toThrow(ConfigError);
+	});
+});
+
 describe("APPVIEW_DID_ALIASES", () => {
 	const withAliases = (aliases: string | undefined) => {
 		return loadConfig({

@@ -255,6 +255,15 @@ export const parkedRepoHosts = sqliteTable("parked_repo_hosts", {
 	parkedAt: timestamp("parked_at").notNull(),
 });
 
+export const blockedHosts = sqliteTable("blocked_hosts", {
+	host: text("host").primaryKey(),
+	source: text("source").notNull(),
+	labeledAt: timestamp("labeled_at").notNull(),
+	expiresAt: timestamp("expires_at"),
+	unblockedAt: timestamp("unblocked_at"),
+	purgedAt: timestamp("purged_at"),
+});
+
 export const polyfillBlobs = sqliteTable(
 	"polyfill_blobs",
 	{
@@ -1290,6 +1299,7 @@ export const schema = {
 	polyfillRepos,
 	polyfillPdsSupport,
 	parkedRepoHosts,
+	blockedHosts,
 	polyfillBlobs,
 	spaceCredentials,
 	notifyRegistrations,

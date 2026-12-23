@@ -50,6 +50,7 @@ const createThread = () => {
 			renewLapsedRegistration: vi.fn(async () => {}),
 		} as unknown as SyncControl,
 		authzChanged: vi.fn(),
+		blocklistChanged: vi.fn(),
 		credentialsChanged: vi.fn(),
 		stop: vi.fn(async () => {}),
 		kill: vi.fn(async () => {}),
@@ -88,6 +89,14 @@ afterEach(() => {
 });
 
 describe("running sync on its own thread", () => {
+	it("tells the thread that the blocked hosts changed", () => {
+		runner.blocklistChanged();
+		runner.start();
+		runner.blocklistChanged();
+
+		expect(threads[0]?.blocklistChanged).toHaveBeenCalledOnce();
+	});
+
 	it("leaves the engine of the main thread alone until the node is main", () => {
 		expect(ctx.engine.pause).not.toHaveBeenCalled();
 		expect(ctx.route.target).toBeNull();

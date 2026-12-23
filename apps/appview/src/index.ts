@@ -5,6 +5,9 @@ import type { VoiceSfuStats } from "@colibri-social/voice";
 import { lt } from "drizzle-orm";
 import { ActivitySweeper } from "./activity.js";
 import { busAnnouncer, type EventMessage } from "./announce.js";
+import { BlocklistEnforcer } from "./blocklist/enforcer.js";
+import { LabelerStream } from "./blocklist/labeler-stream.js";
+import { createBlockedHostStore } from "./blocklist/store.js";
 import { type BridgeCount, type BridgeStats, createBridgeStats } from "./bridge-stats.js";
 import { type EventBus, memoryBus, postgresBus } from "./bus.js";
 import { healCategoryOrders } from "./category-order.js";
@@ -82,8 +85,32 @@ const startMainJobs = async (
 	events: EventServer,
 	sync: SyncRunner,
 ): Promise<MainJobs> => {
+	const enforcer = new BlocklistEnforcer(ctx);
+
+	const labelerStream = ctx.config.LABELER_DID
+		? new LabelerStream({
+				labeler: ctx.config.LABELER_DID,
+				identity: ctx.identity,
+				store: createBlockedHostStore(ctx.database),
+				isProtected: (host) => ctx.blocklist?.isProtected(host) ?? false,
+				log: ctx.log,
+				onChanged: () => {
+					ctx.announce.blocklistChanged();
+					enforcer.schedule();
+				},
+			})
+		: null;
+
 	const jetstream = new Jetstream(ctx, {
-		onIdentity: (did) => {
+		onIdentity: (did, previousPds) => {
+			if (previousPds) {
+				void enforcer
+					.identityChanged(did, previousPds)
+					.catch((error: unknown) =>
+						ctx.log.warn({ did, err: error }, "blocklist.identityCheckFailed"),
+					);
+			}
+
 			void hostIdentityChanged(ctx, did).catch((error: unknown) =>
 				ctx.log.warn({ did, err: error }, "community.hostCheckFailed"),
 			);
@@ -107,6 +134,8 @@ const startMainJobs = async (
 	handOvers.start();
 	notificationPruner.start();
 	polyfillBlobSweeper.start();
+	labelerStream?.start();
+	enforcer.start();
 
 	const telemetry = startTelemetry({
 		database: ctx.database,
@@ -186,6 +215,8 @@ const startMainJobs = async (
 			const syncStopped = sync.stop();
 
 			await jetstream.stop();
+			await labelerStream?.stop();
+			await enforcer.stop();
 			await activities.stop();
 			await handOvers.stop();
 			await syncStopped;
@@ -530,6 +561,14 @@ const main = async (): Promise<void> => {
 			})
 		: inProcessRunner(ctx);
 
+	ctx.blocklist?.subscribe(() => {
+		for (const server of [events, voice]) {
+			void server
+				.disconnectBlocked()
+				.catch((error: unknown) => ctx.log.warn({ err: error }, "blocklist.disconnectFailed"));
+		}
+	});
+
 	const canBecomeMain = roles.has("main") || roles.has("failover");
 	const heldHints = canBecomeMain ? createHeldHints() : undefined;
 	const heldRenewals = canBecomeMain ? createOpenRenewals() : undefined;
@@ -541,6 +580,10 @@ const main = async (): Promise<void> => {
 			authz: (change) => {
 				ctx.authzChanges.deliver(change);
 				sync.authzChanged(change);
+			},
+			blocklist: async () => {
+				sync.blocklistChanged();
+				await ctx.blocklist?.reload();
 			},
 			isMain: () => holdsMain,
 			heldHints,

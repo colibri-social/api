@@ -261,6 +261,15 @@ export const parkedRepoHosts = pgTable("parked_repo_hosts", {
 	parkedAt: timestamp("parked_at").notNull(),
 });
 
+export const blockedHosts = pgTable("blocked_hosts", {
+	host: text("host").primaryKey(),
+	source: text("source").notNull(),
+	labeledAt: timestamp("labeled_at").notNull(),
+	expiresAt: timestamp("expires_at"),
+	unblockedAt: timestamp("unblocked_at"),
+	purgedAt: timestamp("purged_at"),
+});
+
 export const polyfillBlobs = pgTable(
 	"polyfill_blobs",
 	{
@@ -1296,6 +1305,7 @@ export const schema = {
 	polyfillRepos,
 	polyfillPdsSupport,
 	parkedRepoHosts,
+	blockedHosts,
 	polyfillBlobs,
 	spaceCredentials,
 	notifyRegistrations,

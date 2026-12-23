@@ -1,4 +1,4 @@
-import { InvalidRequestError } from "@atproto/xrpc-server";
+import { ForbiddenError, InvalidRequestError } from "@atproto/xrpc-server";
 import {
 	DEFAULT_ROLE_NAME,
 	DEFAULT_ROLE_PERMISSIONS,
@@ -12,9 +12,16 @@ import { PERMISSIONS } from "@colibri-social/lexicons";
 import { XrpcError } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { communityCreatedEvent, communityProgressEvent } from "../announce.js";
+import { actorBlocked } from "../blocklist/blocklist.js";
 import type { AppContext } from "../context.js";
 import { backfillDefaultRole } from "../heal.js";
 import type { CommunityView, CommunityViews } from "../views/community.js";
+
+const refuseBlockedHost = async (ctx: AppContext, did: string): Promise<void> => {
+	if (await actorBlocked(ctx, did, "community")) {
+		throw new ForbiddenError(`the PDS of ${did} is blocked here`, "PdsBlocked");
+	}
+};
 
 type ProvisionedInput = {
 	name: string;
@@ -217,6 +224,8 @@ export const handleAdoptCommunity = async (
 		throw new InvalidRequestError(`${input.did} is already a community here`, "AlreadyExists");
 	}
 
+	await refuseBlockedHost(ctx, input.did);
+
 	let pdsEndpoint: string;
 
 	try {
@@ -280,6 +289,8 @@ export const handleRegisterCredentials = async (
 			);
 		}
 	}
+
+	await refuseBlockedHost(ctx, input.community);
 
 	let pdsEndpoint: string;
 

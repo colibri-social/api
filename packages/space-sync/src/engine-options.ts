@@ -42,6 +42,7 @@ export type SyncEngineOptions = {
 	pageLimit?: number;
 	maxRepoBytes?: number;
 	registrationRenewMarginMs?: number;
+	isBlocked?: (did: string) => Promise<boolean>;
 	canRenew?: (space: string) => Promise<boolean>;
 	idle?: IdlePolicy;
 	maxChaseAttempts?: number;
