@@ -1,7 +1,13 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import { CommunityLoader } from "@colibri-social/community";
 import { createTtlCache, type LinkEmbed } from "@colibri-social/embeds";
-import { COLLECTIONS, channelSpace, SPACE_TYPES, threadSpace } from "@colibri-social/lexicons";
+import {
+	COLLECTIONS,
+	channelSpace,
+	LABEL_VALUES,
+	SPACE_TYPES,
+	threadSpace,
+} from "@colibri-social/lexicons";
 import { firstTidAt, nextTid } from "@colibri-social/space";
 import type { RepoChange } from "@colibri-social/space-sync";
 import { eq } from "drizzle-orm";
@@ -622,6 +628,70 @@ describe("connectPipeline", () => {
 
 		expect(framesOfType("labelEvent")[0]?.frame).toMatchObject({ event: "negate" });
 		expect(framesOfType("messageEvent")[0]?.frame.message).toMatchObject({ rkey });
+	});
+
+	describe("labels on a moved message", () => {
+		const putMovedMessage = async () => {
+			const rkey = nextTid();
+
+			await putMessageRow(rkey);
+
+			await database.db.insert(database.tables.labels).values({
+				space: SPACE,
+				src: COMMUNITY,
+				rkey: nextTid(),
+				subjectDid: AUTHOR,
+				subjectCollection: COLLECTIONS.message,
+				subjectRkey: rkey,
+				val: LABEL_VALUES.moved,
+				negated: false,
+				destination: OTHER_SPACE,
+				batch: nextTid(),
+				createdAt: NOW,
+			});
+
+			return rkey;
+		};
+
+		it("publishes a hidden label where the message is shown", async () => {
+			const rkey = await putMovedMessage();
+
+			emit(labelChange(rkey, "hidden", false));
+			await vi.waitFor(() => expect(framesOfType("labelEvent")).toHaveLength(2));
+
+			expect(framesOfType("labelEvent").map(({ space, frame }) => [space, frame.space])).toEqual([
+				[SPACE, SPACE],
+				[OTHER_SPACE, OTHER_SPACE],
+			]);
+		});
+
+		it("brings an unhidden message back only where it is shown", async () => {
+			const rkey = await putMovedMessage();
+
+			emit(labelChange(rkey, "hidden", true));
+			await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(1));
+			await disconnect();
+
+			expect(framesOfType("messageEvent")).toEqual([
+				{
+					space: OTHER_SPACE,
+					frame: expect.objectContaining({
+						channel: OTHER_SPACE,
+						message: expect.objectContaining({ rkey, channel: SPACE }),
+					}),
+				},
+			]);
+		});
+
+		it("publishes the move itself only in the original channel", async () => {
+			const rkey = await putMovedMessage();
+
+			emit(labelChange(rkey, LABEL_VALUES.moved, false));
+			await vi.waitFor(() => expect(framesOfType("labelEvent")).toHaveLength(1));
+			await disconnect();
+
+			expect(framesOfType("labelEvent").map((entry) => entry.space)).toEqual([SPACE]);
+		});
 	});
 
 	it("signs an attachment's media link for each subscriber", async () => {

@@ -14,6 +14,7 @@ import { loadConfig } from "../../src/config.js";
 import type { AppContext } from "../../src/context.js";
 import { type BaseContext, createBaseContext } from "../../src/context-base.js";
 import { registerProtocolRoutes } from "../../src/routes/protocol.js";
+import { threadConfigs } from "../../src/sync-thread/config.js";
 import { type SyncRunner, threadRunner } from "../../src/sync-thread/runner.js";
 import { startSyncThread } from "../../src/sync-thread/thread.js";
 import {
@@ -90,23 +91,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 		const { port } = http.address() as AddressInfo;
 		const key = SecretBox.generateKeyBase64();
 
-		const config = loadConfig({
-			NODE_ENV: "test",
-			LOG_LEVEL: "fatal",
-			DATABASE_URL: (harness.database as unknown as { url: string }).url,
-			DATABASE_MAX_CONNECTIONS: "10",
-			SIGNING_KEY: randomBytes(32).toString("hex"),
-			CREDENTIAL_ENCRYPTION_KEY: key,
-			APPVIEW_DID: "did:web:appview.test",
-			PUBLIC_URL: `http://host.docker.internal:${port}`,
-			PDS_URL: pdsUrl,
-			PDS_ADMIN_PASSWORD: adminPassword,
-			PLC_URL: plcUrl,
-			COMMUNITY_HANDLE_DOMAIN: handleDomain,
-			SYNC_THREAD: "true",
-		});
+		const configs = threadConfigs(
+			loadConfig({
+				NODE_ENV: "test",
+				LOG_LEVEL: "fatal",
+				DATABASE_URL: (harness.database as unknown as { url: string }).url,
+				DATABASE_MAX_CONNECTIONS: "10",
+				SIGNING_KEY: randomBytes(32).toString("hex"),
+				CREDENTIAL_ENCRYPTION_KEY: key,
+				APPVIEW_DID: "did:web:appview.test",
+				PUBLIC_URL: `http://host.docker.internal:${port}`,
+				PDS_URL: pdsUrl,
+				PDS_ADMIN_PASSWORD: adminPassword,
+				PLC_URL: plcUrl,
+				COMMUNITY_HANDLE_DOMAIN: handleDomain,
+				SYNC_THREAD: "true",
+				SYNC_WORKER_THREADS: "4",
+			}),
+		);
 
-		ctx = await createBaseContext(config, await SecretBox.fromBase64(key));
+		ctx = await createBaseContext(configs.main, await SecretBox.fromBase64(key));
 
 		serveNotices();
 
@@ -117,7 +121,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 		await ctx.credentials.store(credentials);
 
 		bus = await postgresBus<EventMessage>({
-			url: config.DATABASE_URL,
+			url: configs.main.DATABASE_URL,
 			nodeId: ctx.nodeId,
 			database: ctx.database,
 			log: ctx.log,
@@ -127,7 +131,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 
 		runner = threadRunner({
 			ctx,
-			config,
+			config: configs.sync,
 			onDied: (error) => void deaths.push(error),
 			startThread: (options) => startSyncThread({ ...options, entry: WORKER }),
 		});

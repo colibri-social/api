@@ -53,7 +53,7 @@ const threadAudienceDids = async (
 	space: string,
 	community: string,
 ): Promise<string[]> => {
-	const [followRows, posterRows, leftRows, movedRows] = await Promise.all([
+	const [followRows, posterRows, leftRows, movedRows, pingedRows] = await Promise.all([
 		deps.db
 			.select({ did: deps.tables.threadFollows.did })
 			.from(deps.tables.threadFollows)
@@ -67,12 +67,17 @@ const threadAudienceDids = async (
 			.from(deps.tables.leftThreads)
 			.where(eq(deps.tables.leftThreads.space, space)),
 		movedInAuthors(deps, space, community),
+		deps.db
+			.selectDistinct({ did: deps.tables.messagePings.recipient })
+			.from(deps.tables.messagePings)
+			.where(eq(deps.tables.messagePings.space, space)),
 	]);
 
 	const left = new Set(leftRows.map((row) => row.did));
-	const stayingPosters = [...posterRows, ...movedRows].filter((row) => !left.has(row.did));
 
-	return [...new Set([...followRows, ...stayingPosters].map((row) => row.did))];
+	const staying = [...posterRows, ...movedRows, ...pingedRows].filter((row) => !left.has(row.did));
+
+	return [...new Set([...followRows, ...staying].map((row) => row.did))];
 };
 
 export const plainMessageAudience = (deps: NotificationDeps, message: IndexMessageInput) => {

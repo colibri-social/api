@@ -77,6 +77,18 @@ const insertMember = async (
 	});
 };
 
+const insertMembers = async (count: number, rolesOf: (index: number) => string[] = () => []) => {
+	await database.db.insert(database.tables.members).values(
+		Array.from({ length: count }, (_, index) => ({
+			community: COMMUNITY,
+			did: memberDid(index),
+			roles: rolesOf(index),
+			joinedAt: NOW,
+			nickname: null,
+		})),
+	);
+};
+
 const memberDid = (index: number) => {
 	return `did:plc:member${String(index).padStart(20, "0")}`;
 };
@@ -520,6 +532,46 @@ describe("listMembers", () => {
 
 		expect(ranOut).toBe(false);
 		expect(seen).toEqual([memberDid(0), memberDid(3), memberDid(6)]);
+	});
+
+	it("accepts a limit of 1,000 and rejects a larger one", () => {
+		const { parameters } = l.getMain(social.colibri.beta.community.listMembers);
+
+		expect(parameters.safeValidate({ community: COMMUNITY, limit: 1_000 }).success).toBe(true);
+		expect(parameters.safeValidate({ community: COMMUNITY, limit: 1_001 }).success).toBe(false);
+	});
+
+	it("returns a full page of 1,000 members and the rest on the next one", async () => {
+		await insertMembers(1_005);
+
+		const first = await communities.members(COMMUNITY, { limit: 1_000 });
+
+		const second = await communities.members(COMMUNITY, {
+			limit: 1_000,
+			cursor: first.cursor as string,
+		});
+
+		expect(first.members).toHaveLength(1_000);
+		expect(first.cursor).toBe(memberDid(999));
+		expect(second.members).toHaveLength(5);
+		expect(second.cursor).toBeNull();
+	});
+
+	it("fills a role-filtered page larger than the scan batch", async () => {
+		await insertMembers(1_400, (index) => (index % 2 === 0 ? ["mods"] : []));
+
+		const first = await communities.members(COMMUNITY, { limit: 600, role: "mods" });
+
+		const second = await communities.members(COMMUNITY, {
+			limit: 600,
+			role: "mods",
+			cursor: first.cursor as string,
+		});
+
+		expect(first.members).toHaveLength(600);
+		expect(first.cursor).toBe(memberDid(1_198));
+		expect(second.members).toHaveLength(100);
+		expect(second.cursor).toBeNull();
 	});
 
 	it("reports an empty page with no cursor when nobody holds the role", async () => {

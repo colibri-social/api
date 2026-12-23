@@ -1,0 +1,1 @@
+CREATE INDEX `message_pings_recipient_idx` ON `message_pings` (`recipient`,`space`);

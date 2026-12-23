@@ -18,19 +18,16 @@ import {
 	asUri,
 	CHANNEL_SPACE_TYPES,
 	COMMUNITY_SPACE_TYPES,
+	isThreadSpaceType,
+	LABEL_VALUES,
 	type Permission,
 	social,
 } from "@colibri-social/lexicons";
 import { parseSpaceRef } from "@colibri-social/space";
 import { and, asc, desc, eq, gt, isNull, lt } from "drizzle-orm";
-import {
-	announceApplication,
-	labelEvent,
-	memberEvent,
-	memberGoneEvent,
-	moderationEvent,
-} from "../announce.js";
+import { announceApplication, memberEvent, memberGoneEvent, moderationEvent } from "../announce.js";
 import type { AppContext } from "../context.js";
+import { announceLabels } from "../message-place.js";
 import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
 import {
@@ -82,6 +79,14 @@ const requireKnownSpace = async (
 		const channel = await ctx.loader.channel(parsed.uri);
 
 		if (!channel) throw spaceNotFound();
+
+		return;
+	}
+
+	if (isThreadSpaceType(parsed.spaceType)) {
+		const thread = await ctx.loader.thread(parsed.uri);
+
+		if (!thread) throw spaceNotFound();
 
 		return;
 	}
@@ -151,9 +156,16 @@ const hideInBackground = (
 	window: HideMessagesWindow,
 ): void => {
 	const announce = ({ space, subjects }: HiddenMessages) => {
-		for (const label of subjects) {
-			ctx.announce.toChannel(space, labelEvent("create", space, community, label, "hidden"));
-		}
+		void announceLabels(
+			ctx,
+			{ event: "create", space, src: community, val: LABEL_VALUES.hidden },
+			subjects,
+		).catch((error: unknown) => {
+			ctx.log.warn(
+				{ community, reason: error instanceof Error ? error.message : error },
+				"moderation.announce.failed",
+			);
+		});
 	};
 
 	void moderation.hideMessagesOf(community, subject, window, announce).then(
@@ -470,9 +482,10 @@ export const handleApplyLabel = async (
 		throw error;
 	}
 
-	ctx.announce.toChannel(
-		input.space,
-		labelEvent("create", input.space, community, input.subject, input.val),
+	await announceLabels(
+		ctx,
+		{ event: "create", space: input.space, src: community, val: input.val },
+		[input.subject],
 	);
 
 	return {
@@ -506,9 +519,10 @@ export const handleNegateLabel = async (
 	try {
 		await moderation.negateLabel(community, input.space, input.subject, input.val, input.reason);
 
-		ctx.announce.toChannel(
-			input.space,
-			labelEvent("negate", input.space, community, input.subject, input.val),
+		await announceLabels(
+			ctx,
+			{ event: "negate", space: input.space, src: community, val: input.val },
+			[input.subject],
 		);
 	} catch (error) {
 		if (error instanceof ModerationError) throw moderationErrorToXrpc(error);

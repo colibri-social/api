@@ -49,6 +49,7 @@ import type { BaseContext } from "./context-base.js";
 import { republishWhenPreviewsSettle } from "./embed-republish.js";
 import { ensureEmojiTracked } from "./emoji/backfill.js";
 import { announceLibrary } from "./emoji/library.js";
+import { announceLabels, messagePlace } from "./message-place.js";
 import { recordPlacement } from "./message-placement.js";
 import { count, observe, record } from "./metrics.js";
 import { notificationDeps as buildNotificationDeps } from "./notification-deps.js";
@@ -184,22 +185,6 @@ const bridgedReactorOf = (change: RepoChange, value: Record<string, unknown>) =>
 	};
 };
 
-const labelFrame = (
-	event: "create" | "negate",
-	space: string,
-	src: string,
-	value: LabelValue,
-): ServerFrame => {
-	return {
-		$type: "social.colibri.beta.sync.defs#labelEvent",
-		event,
-		space,
-		subject: value.subject,
-		val: value.val,
-		src,
-	};
-};
-
 const DELIVER_NOTIFICATION = "social.colibri.beta.federation.deliverNotification";
 
 const DELIVER_READ = "social.colibri.beta.federation.deliverRead";
@@ -307,7 +292,20 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 
 	const push = pushDelivery(ctx);
 
-	const notifications = buildNotificationDeps(ctx);
+	const publishPingedThread = async (space: string, dids: readonly string[]): Promise<void> => {
+		await Promise.all(
+			dids.map((did) =>
+				publishThreadToUser(ctx, threads, space, did).catch((error: unknown) =>
+					ctx.log.warn({ error }, "thread.pingedPublishFailed"),
+				),
+			),
+		);
+	};
+
+	const notifications = {
+		...buildNotificationDeps(ctx),
+		threadPinged: publishPingedThread,
+	};
 
 	const notificationAuthors = actors.notificationAuthors();
 
@@ -686,12 +684,17 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 		space: string,
 		author: string,
 		rkey: string,
-		options: { imported?: boolean; announced?: boolean } = {},
+		options: {
+			imported?: boolean;
+			announced?: boolean;
+			readingSpace?: string;
+		} = {},
 	): Promise<MessageView | undefined> => {
 		const key = { author, rkey };
+		const place = options.readingSpace ?? space;
 		let late: { target: LatePreviewTarget; unresolved: string[] } | undefined;
 
-		const message = await channels.message(space, null, key, space, {
+		const message = await channels.message(space, null, key, place, {
 			embedWaitMs: 0,
 			onLatePreviews: (target, unresolved) => {
 				late = { target, unresolved };
@@ -701,7 +704,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 		if (!message) return undefined;
 
 		if (!options.announced) {
-			ctx.announce.message(space, message.updatedAt ? "update" : "create", message, {
+			ctx.announce.message(place, message.updatedAt ? "update" : "create", message, {
 				imported: options.imported ?? false,
 			});
 		}
@@ -913,32 +916,43 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 			if (put.collection === COLLECTIONS.label) {
 				const value = put.value as LabelValue;
 
-				ctx.announce.toChannel(
-					change.space,
-					labelFrame(value.neg ? "negate" : "create", change.space, change.author, value),
-				);
+				const { did, collection, rkey } = value.subject ?? {};
+
+				if (did && collection && rkey && value.val) {
+					await announceLabels(
+						ctx,
+						{
+							event: value.neg ? "negate" : "create",
+							space: change.space,
+							src: change.author,
+							val: value.val,
+						},
+						[{ did, collection, rkey }],
+					);
+				}
 
 				if (
 					!value.neg &&
 					value.val === LABEL_VALUES.hidden &&
-					value.subject?.collection === COLLECTIONS.message &&
-					value.subject.did &&
-					value.subject.rkey
+					collection === COLLECTIONS.message &&
+					did &&
+					rkey
 				) {
-					void retractHiddenMessage(change.space, {
-						did: value.subject.did,
-						rkey: value.subject.rkey,
-					}).catch((error: unknown) => ctx.log.warn({ error }, "federation.retractFailed"));
+					void retractHiddenMessage(change.space, { did, rkey }).catch((error: unknown) =>
+						ctx.log.warn({ error }, "federation.retractFailed"),
+					);
 				}
 
 				if (
 					value.neg &&
 					value.val === LABEL_VALUES.hidden &&
-					value.subject?.collection === COLLECTIONS.message &&
-					value.subject.did &&
-					value.subject.rkey
+					collection === COLLECTIONS.message &&
+					did &&
+					rkey
 				) {
-					await publishMessage(change.space, value.subject.did, value.subject.rkey);
+					await publishMessage(change.space, did, rkey, {
+						readingSpace: await messagePlace(ctx, change.space, { did, rkey }),
+					});
 				}
 			}
 

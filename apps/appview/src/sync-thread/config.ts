@@ -18,6 +18,7 @@ const splitConnections = (config: Config): ThreadConfigs => {
 	return {
 		main: {
 			...config,
+			SYNC_WORKER_THREADS: 0,
 			DATABASE_WRITE_MAX_CONNECTIONS: mainWrites,
 			DATABASE_READ_MAX_CONNECTIONS: mainReads,
 		},

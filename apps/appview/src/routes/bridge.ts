@@ -33,8 +33,9 @@ import {
 	toLexForm,
 } from "@colibri-social/lexicons";
 import { eq } from "drizzle-orm";
-import { announceBridgeUpdate, labelEvent, messageGone } from "../announce.js";
+import { announceBridgeUpdate, messageGone } from "../announce.js";
 import type { AppContext } from "../context.js";
+import { announceLabels } from "../message-place.js";
 import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
 import { ChannelViews } from "../views/channel.js";
@@ -1070,9 +1071,15 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 				),
 			);
 
-			ctx.announce.toChannel(
-				body.channel,
-				labelEvent("create", body.channel, body.community, subject, LABEL_VALUES.hidden),
+			await announceLabels(
+				ctx,
+				{
+					event: "create",
+					space: body.channel,
+					src: body.community,
+					val: LABEL_VALUES.hidden,
+				},
+				[subject],
 			);
 
 			return { encoding: "application/json" as const, body: {} };

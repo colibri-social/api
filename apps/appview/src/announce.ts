@@ -19,7 +19,7 @@ export type ThreadRecipe = {
 	space: string;
 	event: "create" | "update" | "activity";
 	lastActivityAt?: string;
-	whenHidden: "skip" | "bare";
+	whenHidden: "skip" | "bare" | "gone";
 	bridges: boolean;
 };
 

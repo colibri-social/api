@@ -1,5 +1,16 @@
 # @colibri-social/community
 
+## 2.21.28
+
+### Patch Changes
+
+- Updated dependencies [f8fda3c]
+- Updated dependencies [4af5fc5]
+- Updated dependencies [0e1083f]
+  - @colibri-social/lexicons@2.53.1
+  - @colibri-social/appview-db@0.29.13
+  - @colibri-social/projections@1.19.18
+
 ## 2.21.27
 
 ### Patch Changes

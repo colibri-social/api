@@ -1,3 +1,4 @@
+import { isThreadSpaceType, spaceTypeOf } from "@colibri-social/lexicons";
 import { movedAuthorDestinations } from "@colibri-social/projections";
 import { and, eq, inArray } from "drizzle-orm";
 import { threadEvent } from "../announce.js";
@@ -20,6 +21,26 @@ const recordedFollows = async (
 		.where(and(...filters));
 
 	return rows.map((row) => row.space);
+};
+
+const pingedThreads = async (
+	ctx: BaseContext,
+	did: string,
+	spaces?: readonly string[],
+): Promise<string[]> => {
+	const table = ctx.database.tables.messagePings;
+	const filters = [eq(table.recipient, did)];
+
+	if (spaces) filters.push(inArray(table.space, [...spaces]));
+
+	const rows = await ctx.database.db
+		.selectDistinct({ space: table.space })
+		.from(table)
+		.where(and(...filters));
+
+	return rows
+		.map((row) => row.space)
+		.filter((space) => isThreadSpaceType(spaceTypeOf(space) ?? ""));
 };
 
 const leftSpaces = async (
@@ -47,15 +68,17 @@ export const followedThreads = async (
 ): Promise<Set<string>> => {
 	if (spaces?.length === 0) return new Set();
 
-	const [recorded, moved] = await Promise.all([
+	const [recorded, moved, pinged] = await Promise.all([
 		recordedFollows(ctx, did, spaces),
 		movedAuthorDestinations(ctx.database, did, sources, spaces),
+		pingedThreads(ctx, did, spaces),
 	]);
 
-	const left = await leftSpaces(ctx, did, [...moved]);
+	const implied = new Set([...moved, ...pinged]);
+	const left = await leftSpaces(ctx, did, [...implied]);
 	const followed = new Set(recorded);
 
-	for (const space of moved) {
+	for (const space of implied) {
 		if (!left.has(space)) followed.add(space);
 	}
 

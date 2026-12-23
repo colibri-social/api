@@ -11,8 +11,10 @@ import {
 	COLLECTIONS,
 	channelSpace,
 	communitySpaces,
+	LABEL_VALUES,
 	PERMISSIONS,
 	SPACE_TYPES,
+	threadSpace,
 } from "@colibri-social/lexicons";
 import { and, eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -490,6 +492,115 @@ describe("announcing moderation", () => {
 
 		expect(unscoped.map((entry) => entry.frame.$type)).toContain(
 			"social.colibri.beta.sync.defs#memberEvent",
+		);
+	});
+});
+
+describe("hiding messages in threads and moved messages", () => {
+	const channel = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel1");
+	const thread = threadSpace(COMMUNITY, "3lkthread1");
+
+	const subject = {
+		did: MEMBER,
+		collection: COLLECTIONS.message,
+		rkey: "3lkmsg1",
+	};
+
+	const addThread = () => {
+		return database.db.insert(database.tables.threads).values({
+			space: thread,
+			community: COMMUNITY,
+			channel,
+			skey: "3lkthread1",
+			name: "side conversation",
+			createdBy: MEMBER,
+			createdAt: NOW.toISOString(),
+			visibleToRoles: [],
+			visibleToMembers: [],
+			lastActivityAt: NOW.toISOString(),
+			indexedAt: NOW.toISOString(),
+		});
+	};
+
+	const addLabel = (space: string, val: string, destination?: string) => {
+		return database.db.insert(database.tables.labels).values({
+			space,
+			src: COMMUNITY,
+			rkey: `3lk${val}`,
+			subjectDid: subject.did,
+			subjectCollection: subject.collection,
+			subjectRkey: subject.rkey,
+			val,
+			negated: false,
+			createdAt: NOW.toISOString(),
+			...(destination ? { destination, batch: "3lkbatch" } : {}),
+		});
+	};
+
+	const labelFrames = () => {
+		return announced
+			.filter((entry) => entry.frame.$type === "social.colibri.beta.sync.defs#labelEvent")
+			.map(({ target, frame }) => ({
+				target,
+				space: frame.space,
+				event: frame.event,
+			}));
+	};
+
+	it("hides and unhides a message written in a thread", async () => {
+		await addThread();
+		await handleApplyLabel(ctx, moderation, MOD, { space: thread, subject, val: "hidden" });
+		await addLabel(thread, LABEL_VALUES.hidden);
+		await handleNegateLabel(ctx, moderation, MOD, { space: thread, subject, val: "hidden" });
+
+		expect(writes.map((entry) => entry.write.space)).toEqual([thread, thread]);
+
+		expect(labelFrames()).toEqual([
+			{ target: thread, space: thread, event: "create" },
+			{ target: thread, space: thread, event: "negate" },
+		]);
+	});
+
+	it("refuses a thread it doesn't know", async () => {
+		await expect(
+			handleApplyLabel(ctx, moderation, MOD, { space: thread, subject, val: "hidden" }),
+		).rejects.toMatchObject({ customErrorName: "SpaceNotFound" });
+	});
+
+	it("tells the place a message moved to when it is hidden and unhidden", async () => {
+		await addThread();
+		await addLabel(thread, LABEL_VALUES.moved, channel);
+		await handleApplyLabel(ctx, moderation, MOD, { space: thread, subject, val: "hidden" });
+		await addLabel(thread, LABEL_VALUES.hidden);
+		await handleNegateLabel(ctx, moderation, MOD, { space: thread, subject, val: "hidden" });
+
+		expect(labelFrames()).toEqual([
+			{ target: thread, space: thread, event: "create" },
+			{ target: channel, space: channel, event: "create" },
+			{ target: thread, space: thread, event: "negate" },
+			{ target: channel, space: channel, event: "negate" },
+		]);
+	});
+
+	it("tells the place a message moved to when a ban hides it", async () => {
+		await addThread();
+		await addLabel(channel, LABEL_VALUES.moved, thread);
+
+		await database.db.insert(database.tables.messages).values({
+			space: channel,
+			author: MEMBER,
+			rkey: subject.rkey,
+			placement: subject.rkey,
+			community: COMMUNITY,
+			text: "spam",
+			createdAt: NOW.toISOString(),
+			indexedAt: NOW.toISOString(),
+		});
+
+		await handleBan(ctx, moderation, OWNER, COMMUNITY, MEMBER, "spam", "all");
+
+		await vi.waitFor(() =>
+			expect(labelFrames().map((entry) => entry.target)).toEqual([channel, thread]),
 		);
 	});
 });

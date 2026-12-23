@@ -276,6 +276,19 @@ describe("splitting the database connections", () => {
 		expect(sync.DATABASE_WRITE_MAX_CONNECTIONS).toBe(20);
 	});
 
+	it("starts the verification threads only for the sync thread", () => {
+		const { main, sync } = threadConfigs({
+			SYNC_THREAD: true,
+			ROLES: ["main"],
+			SYNC_WORKER_THREADS: 24,
+			DATABASE_MAX_CONNECTIONS: 40,
+			DATABASE_READ_MAX_CONNECTIONS: 60,
+		} as Config);
+
+		expect(main.SYNC_WORKER_THREADS).toBe(0);
+		expect(sync.SYNC_WORKER_THREADS).toBe(24);
+	});
+
 	it("changes nothing on a node that never runs the thread", () => {
 		const sub = { SYNC_THREAD: true, ROLES: ["api"], DATABASE_MAX_CONNECTIONS: 40 } as Config;
 		const off = { SYNC_THREAD: false, ROLES: ["main"], DATABASE_MAX_CONNECTIONS: 40 } as Config;

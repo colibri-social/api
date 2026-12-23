@@ -26,7 +26,7 @@ import {
 } from "@colibri-social/lexicons";
 import { nextTid, parseSpaceRef } from "@colibri-social/space";
 import { and, asc, eq } from "drizzle-orm";
-import { labelEvent, messageGone, threadEvent } from "../announce.js";
+import { labelEvent, messageGone, type ThreadRecipe, threadEvent } from "../announce.js";
 import type { BaseContext } from "../context-base.js";
 import { toXrpcError } from "../errors.js";
 import { route } from "../route.js";
@@ -407,64 +407,10 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			try {
-				const actor = caller.credentials.did;
-				const existing = await loadThread(input.body.thread);
-				const authz = await ctx.loader.authz(existing.community, actor);
-				const anchor = input.body.anchor;
-				const manages = canManageThread(authz, await ctx.loader.channel(existing.channel));
-
-				if (!manages && !(anchor && existing.anchorAuthor === actor && anchor.did === actor)) {
-					throw forbidden("you lack the thread.manage permission");
-				}
-
-				if (input.body.channel === existing.channel && !anchor) {
-					throw invalidRequest("the thread is already in that channel");
-				}
-
-				if (parseSpaceRef(input.body.channel).authority !== existing.community) {
-					throw invalidRequest("that channel belongs to another community");
-				}
-
-				if (!isTextChannel(input.body.channel)) {
-					throw invalidRequest("a thread can only sit beside a text channel");
-				}
-
-				const target = await requireChannel(input.body.channel);
-
-				if (!manages && !canPost(authz, target)) {
-					throw forbidden("you may not post in that channel");
-				}
-
-				if (anchor && anchor.space !== input.body.channel) {
-					throw invalidRequest("the anchor message is not in that channel");
-				}
-
-				await ctx.writer.put(existing.community, {
-					space: existing.space,
-					collection: COLLECTIONS.thread,
-					rkey: SELF,
-					record: threadRecord({
-						name: existing.name,
-						channel: input.body.channel,
-						createdBy: existing.createdBy,
-						createdAt: existing.createdAt,
-						anchor: anchor
-							? { space: anchor.space, did: anchor.did, rkey: anchor.rkey, cid: anchor.cid ?? null }
-							: anchorOf(existing),
-						visibleToRoles: existing.visibleToRoles,
-						visibleToMembers: existing.visibleToMembers,
-						closedAt: existing.closedAt,
-						locked: existing.locked,
-					}),
-				});
-
-				const row = await loadThread(existing.space);
-				const thread = await viewOf(row, actor);
-
-				await announceThread(ctx, row, "update");
-				ctx.authzChanges.publish({ community: existing.community, collection: COLLECTIONS.thread });
-
-				return { encoding: "application/json" as const, body: { thread } };
+				return {
+					encoding: "application/json" as const,
+					body: await repointThread({ ctx, threads }, caller.credentials.did, input.body),
+				};
 			} catch (error) {
 				throw toXrpcError(error);
 			}
@@ -511,6 +457,86 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 			}
 		},
 	});
+};
+
+export type RepointThreadDeps = {
+	ctx: BaseContext;
+	threads: ThreadViews;
+};
+
+export const repointThread = async (
+	{ ctx, threads }: RepointThreadDeps,
+	actor: string,
+	input: social.colibri.beta.thread.repoint.$InputBody,
+): Promise<social.colibri.beta.thread.repoint.$OutputBody> => {
+	const existing = await threads.row(input.thread);
+
+	if (!existing) throw threadNotFound(input.thread);
+
+	const authz = await ctx.loader.authz(existing.community, actor);
+	const anchor = input.anchor;
+	const manages = canManageThread(authz, await ctx.loader.channel(existing.channel));
+
+	if (!manages && !(anchor && existing.anchorAuthor === actor && anchor.did === actor)) {
+		throw forbidden("you lack the thread.manage permission");
+	}
+
+	if (input.channel === existing.channel && !anchor) {
+		throw invalidRequest("the thread is already in that channel");
+	}
+
+	if (parseSpaceRef(input.channel).authority !== existing.community) {
+		throw invalidRequest("that channel belongs to another community");
+	}
+
+	if (!isTextChannel(input.channel)) {
+		throw invalidRequest("a thread can only sit beside a text channel");
+	}
+
+	const target = await ctx.loader.channel(input.channel);
+
+	if (!target) throw channelNotFound(input.channel);
+
+	if (!manages && !canPost(authz, target)) {
+		throw forbidden("you may not post in that channel");
+	}
+
+	if (anchor && anchor.space !== input.channel) {
+		throw invalidRequest("the anchor message is not in that channel");
+	}
+
+	await ctx.writer.put(existing.community, {
+		space: existing.space,
+		collection: COLLECTIONS.thread,
+		rkey: SELF,
+		record: threadRecord({
+			name: existing.name,
+			channel: input.channel,
+			createdBy: existing.createdBy,
+			createdAt: existing.createdAt,
+			anchor: anchor
+				? { space: anchor.space, did: anchor.did, rkey: anchor.rkey, cid: anchor.cid ?? null }
+				: anchorOf(existing),
+			visibleToRoles: existing.visibleToRoles,
+			visibleToMembers: existing.visibleToMembers,
+			closedAt: existing.closedAt,
+			locked: existing.locked,
+			bridged: await storedBridged(ctx, existing),
+		}),
+	});
+
+	const row = await threads.row(existing.space);
+
+	if (!row) throw threadNotFound(existing.space);
+
+	await announceThread(ctx, row, "update", "gone");
+	ctx.authzChanges.publish({ community: existing.community, collection: COLLECTIONS.thread });
+
+	const thread = await threads.view(row, await ctx.loader.authz(row.community, actor), actor);
+
+	if (!thread) throw forbidden("the requester may not read this thread");
+
+	return { thread };
 };
 
 export type MoveMessagesDeps = {
@@ -672,6 +698,7 @@ const carryThread = async (
 			visibleToMembers: row.visibleToMembers,
 			closedAt: row.closedAt,
 			locked: row.locked,
+			bridged: await storedBridged(ctx, row),
 		}),
 	});
 
@@ -679,7 +706,7 @@ const carryThread = async (
 
 	if (!moved) return;
 
-	await announceThread(ctx, moved, "update");
+	await announceThread(ctx, moved, "update", "gone");
 	ctx.authzChanges.publish({ community: row.community, collection: COLLECTIONS.thread });
 };
 
@@ -687,12 +714,13 @@ export const announceThread = async (
 	ctx: BaseContext,
 	row: ThreadRow,
 	event: "create" | "update",
+	whenHidden: ThreadRecipe["whenHidden"] = "skip",
 ): Promise<void> => {
 	ctx.announce.thread({
 		community: row.community,
 		space: row.space,
 		event,
-		whenHidden: "skip",
+		whenHidden,
 		bridges: true,
 	});
 };

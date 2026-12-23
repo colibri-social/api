@@ -16,13 +16,13 @@ import {
 } from "@colibri-social/lexicons";
 import { nextTid } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Announcer, messageEvent, silentAnnouncer } from "../announce.js";
+import { type Announcer, messageEvent, silentAnnouncer, type ThreadRecipe } from "../announce.js";
 import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
 import { ChannelViews } from "../views/channel.js";
 import { ThreadViews } from "../views/thread.js";
 import type { ServerFrame } from "../ws/events.js";
-import { moveMessages } from "./thread-write.js";
+import { moveMessages, repointThread } from "./thread-write.js";
 
 const COMMUNITY = "did:plc:2hnjxkqm6bpuvvpjbztkxxxx";
 const MOVER = "did:plc:7fkdlwjqmzcuvvpjbztkmmmm";
@@ -40,6 +40,7 @@ let ctx: AppContext;
 let published: Published[];
 let delivered: Delivered[];
 let writes: RecordWrite[];
+let recipes: ThreadRecipe[];
 
 const recordingAnnouncer = (): Announcer => {
 	return {
@@ -49,6 +50,9 @@ const recordingAnnouncer = (): Announcer => {
 		},
 		message: (space, event, message) => {
 			published.push({ space, frame: messageEvent(event, space, message) });
+		},
+		thread: (recipe) => {
+			recipes.push(recipe);
 		},
 		toUser: (did, frame) => {
 			delivered.push({ did, frame });
@@ -128,6 +132,7 @@ beforeEach(async () => {
 	published = [];
 	delivered = [];
 	writes = [];
+	recipes = [];
 
 	ctx = {
 		announce: recordingAnnouncer(),
@@ -151,6 +156,7 @@ beforeEach(async () => {
 				throw new Error("no identity in tests");
 			},
 		},
+		authzChanges: { publish: () => {} },
 		log: { warn: () => {}, info: () => {} },
 	} as unknown as AppContext;
 
@@ -295,5 +301,112 @@ describe("moving messages into a thread", () => {
 				}),
 			},
 		]);
+	});
+});
+
+describe("moving a bridged thread to another channel", () => {
+	const BRIDGED = { connector: "discord", id: "123" };
+
+	const putThread = async (anchorRkey: string) => {
+		await database.db.insert(database.tables.threads).values({
+			space: THREAD,
+			community: COMMUNITY,
+			channel: SOURCE,
+			skey: "3lkthreaddst000",
+			name: "side conversation",
+			anchorSpace: SOURCE,
+			anchorAuthor: AUTHOR,
+			anchorRkey,
+			createdBy: AUTHOR,
+			createdAt: NOW,
+			visibleToRoles: [],
+			visibleToMembers: [],
+			lastActivityAt: NOW,
+			indexedAt: NOW,
+		});
+
+		await database.db.insert(database.tables.records).values({
+			space: THREAD,
+			author: COMMUNITY,
+			collection: COLLECTIONS.thread,
+			rkey: "self",
+			cid: "bafythread",
+			value: { bridged: BRIDGED },
+			indexedAt: NOW,
+		});
+	};
+
+	const threadWrite = () => {
+		return writes.find((write) => write.collection === COLLECTIONS.thread);
+	};
+
+	const follow = async (did: string) => {
+		await database.db
+			.insert(database.tables.threadFollows)
+			.values({ space: THREAD, did, createdAt: NOW });
+	};
+
+	const expectCompleteMove = () => {
+		expect(threadWrite()?.record).toMatchObject({
+			channel: DESTINATION,
+			bridged: BRIDGED,
+		});
+
+		expect(recipes).toContainEqual(
+			expect.objectContaining({
+				space: THREAD,
+				event: "update",
+				whenHidden: "gone",
+			}),
+		);
+	};
+
+	beforeEach(async () => {
+		await database.db
+			.update(database.tables.roles)
+			.set({ permissions: ["thread.move", "thread.manage"] });
+
+		ctx.writer = {
+			put: async (_community: string, write: RecordWrite) => {
+				writes.push(write);
+
+				if (write.collection !== COLLECTIONS.thread) return;
+
+				await database.db
+					.update(database.tables.threads)
+					.set({ channel: String(write.record.channel) });
+			},
+		} as unknown as CommunityWriter;
+	});
+
+	it("keeps the bridge data and the followers when the thread is moved", async () => {
+		await putThread(nextTid());
+		await follow(MOVER);
+
+		const channels = new ChannelViews(ctx, new ActorViews(ctx));
+		const threads = new ThreadViews(ctx, channels);
+
+		const { thread } = await repointThread({ ctx, threads }, MOVER, {
+			thread: THREAD,
+			channel: DESTINATION,
+		} as Parameters<typeof repointThread>[2]);
+
+		expect(thread.channel).toBe(DESTINATION);
+		expect(thread.viewer.following).toBe(true);
+
+		const row = await threads.row(THREAD);
+
+		expect(row && (await threads.members(row))).toEqual([MOVER]);
+		expectCompleteMove();
+	});
+
+	it("keeps the bridge data when the thread follows its moved message", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putThread(rkey);
+		await move([rkey]);
+
+		expectCompleteMove();
 	});
 });
