@@ -63,3 +63,29 @@ export const localSyncControl = (
 		publish: (change) => engine.publish(change),
 	};
 };
+
+export type RoutedSyncControl = {
+	control: SyncControl;
+	route: (target: SyncControl | null) => void;
+};
+
+export const routedSyncControl = (local: SyncControl): RoutedSyncControl => {
+	let target = local;
+
+	return {
+		control: {
+			notifyWrite: (...args) => target.notifyWrite(...args),
+			notifyHostWrite: (...args) => target.notifyHostWrite(...args),
+			notifyRepoRemoved: (...args) => target.notifyRepoRemoved(...args),
+			notifySpaceDeleted: (...args) => target.notifySpaceDeleted(...args),
+			confirmSpaceDeleted: (...args) => target.confirmSpaceDeleted(...args),
+			renewLapsedRegistration: (...args) => target.renewLapsedRegistration(...args),
+			sweepNewSpace: (...args) => target.sweepNewSpace(...args),
+			wake: (...args) => target.wake(...args),
+			publish: (...args) => target.publish(...args),
+		},
+		route: (next) => {
+			target = next ?? local;
+		},
+	};
+};

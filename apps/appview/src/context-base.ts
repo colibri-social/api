@@ -38,7 +38,7 @@ import { createLogger, type Logger } from "./logger.js";
 import { count } from "./metrics.js";
 import { RateLimitReporter } from "./rate-limit-report.js";
 import { drizzleIdentityStore, drizzleStoredPreviews, drizzleSyncStore } from "./stores.js";
-import { localSyncControl } from "./sync-control.js";
+import { localSyncControl, routedSyncControl } from "./sync-control.js";
 import type { VoiceRoster } from "./ws/voice.js";
 
 export type BaseContext = Awaited<ReturnType<typeof createBaseContext>>;
@@ -219,7 +219,7 @@ export const createBaseContext = async (
 
 	syncEngine.on("spaceDeleted", (uri) => notifyTokens.forget(uri));
 
-	const sync = localSyncControl(syncEngine, log);
+	const { control: sync, route: routeSync } = routedSyncControl(localSyncControl(syncEngine, log));
 
 	const spaces = spaceRegistry({
 		database,
@@ -287,6 +287,7 @@ export const createBaseContext = async (
 		provisioner,
 		projections,
 		sync,
+		routeSync,
 		syncEngine,
 		gifs,
 		previews,

@@ -41,6 +41,8 @@ import { resolveVersion } from "./routes/server.js";
 import { installFatalHandlers, startErrorReporting, stopErrorReporting } from "./sentry.js";
 import { createAppServer } from "./server.js";
 import { handOverPendingWrites } from "./sync-handover.js";
+import { threadConfigs } from "./sync-thread/config.js";
+import { inProcessRunner, type SyncRunner, threadRunner } from "./sync-thread/runner.js";
 import { startTelemetry } from "./telemetry.js";
 import { createUserCount, type UserWindow } from "./user-count.js";
 import type { ParticipantRow } from "./voice-calls.js";
@@ -73,7 +75,11 @@ const sweepVoiceParticipants = async (ctx: AppContext): Promise<void> => {
 	announceVoiceLeaves(ctx, await ctx.voiceCalls.sweep());
 };
 
-const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<MainJobs> => {
+const startMainJobs = async (
+	ctx: AppContext,
+	events: EventServer,
+	sync: SyncRunner,
+): Promise<MainJobs> => {
 	const jetstream = new Jetstream(ctx, {
 		onIdentity: (did) => {
 			void hostIdentityChanged(ctx, did).catch((error: unknown) =>
@@ -92,9 +98,7 @@ const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<Main
 		log: ctx.log,
 	});
 
-	void ctx.syncEngine
-		.start()
-		.catch((error: unknown) => ctx.log.warn({ err: error }, "sync.startFailed"));
+	sync.start();
 
 	await jetstream.start();
 	activities.start();
@@ -176,10 +180,13 @@ const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<Main
 			notificationPruner.stop();
 			polyfillBlobSweeper.stop();
 			telemetry.stop();
-			ctx.syncEngine.pause();
+
+			const syncStopped = sync.stop();
+
 			await jetstream.stop();
 			await activities.stop();
 			await handOvers.stop();
+			await syncStopped;
 		},
 	};
 };
@@ -418,11 +425,13 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 };
 
 const main = async (): Promise<void> => {
-	const config = loadConfig(
+	const loaded = loadConfig(
 		await resolveClusterEnv(process.env, {
 			log: (message) => process.stderr.write(`cluster: ${message}\n`),
 		}),
 	);
+
+	const { main: config, sync: syncConfig } = threadConfigs(loaded);
 
 	installFatalHandlers(createLogger(config));
 
@@ -520,6 +529,17 @@ const main = async (): Promise<void> => {
 		ctx.log.warn({ node: ctx.nodeId, networkParked }, "node.parked");
 	}
 
+	const sync = config.SYNC_THREAD
+		? threadRunner({
+				ctx,
+				config: syncConfig,
+				onDied: (error) => {
+					ctx.log.error({ err: error }, "syncThread.died");
+					void shutdown("sync-thread-died", 1);
+				},
+			})
+		: inProcessRunner(ctx);
+
 	const canBecomeMain = roles.has("main") || roles.has("failover");
 	const heldHints = canBecomeMain ? createHeldHints() : undefined;
 
@@ -527,7 +547,10 @@ const main = async (): Promise<void> => {
 		eventDelivery({
 			ctx,
 			events,
-			authz: (change) => ctx.authzChanges.deliver(change),
+			authz: (change) => {
+				ctx.authzChanges.deliver(change);
+				sync.authzChanged(change);
+			},
 			isMain: () => holdsMain,
 			heldHints,
 			voice: (command) => voice.apply(command),
@@ -566,7 +589,7 @@ const main = async (): Promise<void> => {
 		voice.attach(http);
 	}
 
-	const mainJobs = mainJobsSlot(() => startMainJobs(ctx, events));
+	const mainJobs = mainJobsSlot(() => startMainJobs(ctx, events, sync));
 	let shuttingDown = false;
 	let skipDrain: () => void = () => {};
 
@@ -800,6 +823,7 @@ const main = async (): Promise<void> => {
 		},
 		onLost: (error) => {
 			holdsMain = false;
+			sync.kill();
 			ctx.log.error({ err: error }, "main.lost");
 			void shutdown("main-lock-lost", 1);
 		},

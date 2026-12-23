@@ -23,7 +23,10 @@ export type SyncThreadOptions = SyncRuntimeOptions & {
 	stopTimeoutMs?: number;
 };
 
-const WORKER_ENTRY = new URL("./worker.js", import.meta.url);
+const WORKER_ENTRY = import.meta.url.endsWith(".ts")
+	? new URL("./worker.ts", import.meta.url)
+	: new URL("./worker.js", import.meta.url);
+
 const STOP_TIMEOUT_MS = 10_000;
 
 export const startSyncThread = ({
