@@ -9,6 +9,7 @@ import {
 import { type BusDelivery, REPLAY_WAIT_MS } from "./bus.js";
 import type { ClusterOrder } from "./cluster/orders.js";
 import type { AppContext } from "./context.js";
+import type { HeldHints } from "./held-hints.js";
 import { count } from "./metrics.js";
 import { ActorViews } from "./views/actor.js";
 import { ChannelViews } from "./views/channel.js";
@@ -21,6 +22,7 @@ export type DeliveryDeps = {
 	events: EventServer;
 	authz: (change: AuthzChange) => void;
 	isMain?: () => boolean;
+	heldHints?: Pick<HeldHints, "hold">;
 	voice?: (command: VoiceCommand) => Promise<void>;
 	cluster?: (order: ClusterOrder) => Promise<void>;
 };
@@ -34,6 +36,7 @@ export const eventDelivery = ({
 	events,
 	authz,
 	isMain = () => true,
+	heldHints,
 	voice,
 	cluster,
 }: DeliveryDeps) => {
@@ -159,7 +162,11 @@ export const eventDelivery = ({
 			case "clusterOrderResult":
 				return;
 			case "syncHint":
-				if (!isMain()) return;
+				if (!isMain()) {
+					heldHints?.hold(message.space, message.author, message.hint);
+
+					return;
+				}
 
 				ctx.sync.notifyWrite(message.space, message.author, message.hint);
 

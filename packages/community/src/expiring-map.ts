@@ -42,6 +42,19 @@ export class ExpiringMap<V> {
 		this.entries.delete(key);
 	}
 
+	takeAll(): V[] {
+		const now = this.now();
+		const values: V[] = [];
+
+		for (const { value, expiresAt } of this.entries.values()) {
+			if (expiresAt > now) values.push(value);
+		}
+
+		this.entries.clear();
+
+		return values;
+	}
+
 	private prune(): void {
 		const now = this.now();
 

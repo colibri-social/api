@@ -183,7 +183,7 @@ describe("eventDelivery", () => {
 		expect(ctx.sync.notifyWrite).toHaveBeenCalledWith(SPACE, VIEWER, hint);
 	});
 
-	it("ignores a forwarded sync hint on a node that is not main", async () => {
+	it("ignores a forwarded sync hint on a node that can't become main", async () => {
 		const { deliver, ctx } = harness(undefined, false);
 
 		await deliver(

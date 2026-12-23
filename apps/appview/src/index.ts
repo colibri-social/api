@@ -22,6 +22,7 @@ import { eventDelivery } from "./event-delivery.js";
 import { backfillHostRecords } from "./federation/host-records.js";
 import { HandOverSweeper, hostIdentityChanged } from "./hand-overs.js";
 import { healOwnerRolePermissions } from "./heal.js";
+import { createHeldHints } from "./held-hints.js";
 import { Jetstream } from "./jetstream.js";
 import { startLoadShedding } from "./load-shedding.js";
 import { createLoadWatch } from "./load-watch.js";
@@ -517,12 +518,16 @@ const main = async (): Promise<void> => {
 		ctx.log.warn({ node: ctx.nodeId, networkParked }, "node.parked");
 	}
 
+	const canBecomeMain = roles.has("main") || roles.has("failover");
+	const heldHints = canBecomeMain ? createHeldHints() : undefined;
+
 	const stopDelivery = bus.subscribe(
 		eventDelivery({
 			ctx,
 			events,
 			authz: (change) => ctx.authzChanges.deliver(change),
 			isMain: () => holdsMain,
+			heldHints,
 			voice: (command) => voice.apply(command),
 			cluster: async (order) => cluster?.order(order),
 		}),
@@ -779,6 +784,10 @@ const main = async (): Promise<void> => {
 				return;
 			}
 
+			const taken = heldHints?.applyTo(ctx.sync) ?? 0;
+
+			if (taken > 0) ctx.log.info({ writes: taken }, "sync.pendingTakenOver");
+
 			cluster?.checkForUpdate();
 		},
 		onReleasing: async () => {
@@ -797,7 +806,7 @@ const main = async (): Promise<void> => {
 
 	yieldMainTo = (target) => mainRole.yieldTo(target);
 
-	if (roles.has("main") || roles.has("failover")) {
+	if (canBecomeMain) {
 		mainRole.contend();
 	}
 

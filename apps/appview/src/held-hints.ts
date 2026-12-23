@@ -1,0 +1,29 @@
+import { ExpiringMap } from "@colibri-social/community";
+import type { NotifyWriteHint, PendingWrite } from "@colibri-social/space-sync";
+import type { AppContext } from "./context.js";
+
+export type HeldHints = {
+	hold(space: string, author: string, hint: NotifyWriteHint): void;
+	applyTo(sync: Pick<AppContext["sync"], "notifyWrite">): number;
+};
+
+const HELD = { ttlMs: 60_000, maxEntries: 10_000 };
+
+export const createHeldHints = (now: () => number = Date.now): HeldHints => {
+	const held = new ExpiringMap<PendingWrite>({ ...HELD, now });
+
+	return {
+		hold: (space, author, hint) => {
+			const key = `${space} ${author}`;
+
+			held.set(key, { space, author, hint: { ...held.get(key)?.hint, ...hint } });
+		},
+		applyTo: (sync) => {
+			const writes = held.takeAll();
+
+			for (const { space, author, hint } of writes) sync.notifyWrite(space, author, hint);
+
+			return writes.length;
+		},
+	};
+};
