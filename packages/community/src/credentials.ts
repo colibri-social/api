@@ -4,6 +4,7 @@ import { PdsClient, sessionWithHostHeaders, XrpcError } from "@colibri-social/sp
 import { eq } from "drizzle-orm";
 import { CommunityCredentialError, HostAuthorizationLost } from "./credential-errors.js";
 import { generatePassword, type SecretBox } from "./crypto.js";
+import { ExpiringMap } from "./expiring-map.js";
 import {
 	type ExpiredHandOvers,
 	type HandOverResult,
@@ -61,6 +62,7 @@ export type CredentialRecord = {
 	createdAt: string;
 };
 
+const CONFIRMED_IN_MEMORY = { ttlMs: 60_000, maxEntries: 50_000 };
 const RECOVERY_COOLDOWN_MS = 30_000;
 const UNRECOVERABLE_BACKOFF_MS = 10 * 60 * 1000;
 
@@ -80,11 +82,17 @@ export class CommunityCredentials {
 	private readonly hosts = new Map<string, Promise<CommunityHost>>();
 	private readonly clients = new Map<string, PdsClient>();
 	private readonly nextAttemptAt = new Map<string, number>();
+	private readonly confirmed: ExpiringMap<true>;
 	private readonly now: () => Date;
 	private readonly handOvers: HandOvers;
 
 	constructor(private readonly deps: CredentialStoreDeps) {
 		this.now = deps.now ?? (() => new Date());
+
+		this.confirmed = new ExpiringMap({
+			...CONFIRMED_IN_MEMORY,
+			now: () => this.now().getTime(),
+		});
 
 		this.handOvers = new HandOvers({
 			db: deps.db,
@@ -193,7 +201,12 @@ export class CommunityCredentials {
 	}
 
 	async has(community: string): Promise<boolean> {
-		return (await this.describe(community)) !== null;
+		if (this.hosts.has(community) && this.confirmed.get(community)) return true;
+		if ((await this.describe(community)) === null) return false;
+
+		this.confirmed.set(community, true);
+
+		return true;
 	}
 
 	async load(community: string): Promise<StoredCredentials | null> {
@@ -238,6 +251,9 @@ export class CommunityCredentials {
 		await this.deps.db
 			.delete(this.deps.tables.communityCredentials)
 			.where(eq(this.deps.tables.communityCredentials.community, community));
+
+		this.hosts.delete(community);
+		this.confirmed.delete(community);
 	}
 
 	evict(community: string): void {

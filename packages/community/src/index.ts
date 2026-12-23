@@ -6,6 +6,7 @@ export * from "./credential-errors.js";
 export * from "./credentials.js";
 export * from "./crypto.js";
 export * from "./emoji-policy.js";
+export { ExpiringMap } from "./expiring-map.js";
 export * from "./hand-over.js";
 export * from "./handle-chip.js";
 export * from "./heal.js";

@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { anyOf, type Database, type Queryable } from "@colibri-social/appview-db";
+import { ExpiringMap } from "@colibri-social/community";
 import type { LinkEmbed } from "@colibri-social/embeds";
 import {
 	type CachedIdentity,
@@ -24,6 +25,7 @@ import { checkFallback } from "./polyfill/migration.js";
 export type NotifyTokens = {
 	tokenFor(space: string): Promise<string>;
 	matches(space: string, token: string): Promise<boolean>;
+	forget(space: string): void;
 };
 
 const IDENTITY_WRITE_CONCURRENCY = 8;
@@ -625,8 +627,18 @@ export const drizzleSyncStore = (
 };
 
 const NOTIFY_TOKEN_BYTES = 32;
+const NOTIFY_TOKENS_IN_MEMORY = { ttlMs: 10 * 60 * 1000, maxEntries: 50_000 };
+
+const isSameToken = (given: string, expected: string): boolean => {
+	const givenBytes = Buffer.from(given);
+	const expectedBytes = Buffer.from(expected);
+
+	return givenBytes.length === expectedBytes.length && timingSafeEqual(givenBytes, expectedBytes);
+};
 
 export const drizzleNotifyTokens = ({ db, tables }: Database): NotifyTokens => {
+	const inMemory = new ExpiringMap<string>(NOTIFY_TOKENS_IN_MEMORY);
+
 	const stored = async (space: string): Promise<string | null> => {
 		const [row] = await db
 			.select({ token: tables.notifyRegistrations.token })
@@ -656,14 +668,19 @@ export const drizzleNotifyTokens = ({ db, tables }: Database): NotifyTokens => {
 		},
 
 		matches: async (space, token) => {
+			const remembered = inMemory.get(space);
+
+			if (remembered && isSameToken(token, remembered)) return true;
+
 			const expected = await stored(space);
 
-			if (!expected) return false;
+			if (!expected || !isSameToken(token, expected)) return false;
 
-			const given = Buffer.from(token);
-			const wanted = Buffer.from(expected);
+			inMemory.set(space, expected);
 
-			return given.length === wanted.length && timingSafeEqual(given, wanted);
+			return true;
 		},
+
+		forget: (space) => inMemory.delete(space),
 	};
 };

@@ -486,6 +486,35 @@ describe("notify registrations", () => {
 		).toBe(false);
 	});
 
+	it("checks a known token without asking the database again", async () => {
+		const tokens = drizzleNotifyTokens(database);
+		const token = await tokens.tokenFor(SPACE);
+
+		expect(await tokens.matches(SPACE, token)).toBe(true);
+
+		await database.db.delete(database.tables.notifyRegistrations);
+
+		expect(await tokens.matches(SPACE, token)).toBe(true);
+		expect(await tokens.matches(SPACE, `${token}x`)).toBe(false);
+
+		tokens.forget(SPACE);
+
+		expect(await tokens.matches(SPACE, token)).toBe(false);
+	});
+
+	it("accepts a replaced token and registers with it right away", async () => {
+		const tokens = drizzleNotifyTokens(database);
+		const old = await tokens.tokenFor(SPACE);
+
+		expect(await tokens.matches(SPACE, old)).toBe(true);
+
+		await database.db.update(database.tables.notifyRegistrations).set({ token: "replaced" });
+
+		expect(await tokens.tokenFor(SPACE)).toBe("replaced");
+		expect(await tokens.matches(SPACE, "replaced")).toBe(true);
+		expect(await tokens.matches(SPACE, old)).toBe(false);
+	});
+
 	it("lists a registration once an authorization has renewed it", async () => {
 		const tokens = drizzleNotifyTokens(database);
 		const token = await tokens.tokenFor(SPACE);

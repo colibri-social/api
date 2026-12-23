@@ -82,6 +82,7 @@ import { count } from "./metrics.js";
 import { keepAliveFetch, originRouteFetch } from "./outbound-fetch.js";
 import { polyfillBlobIndex, polyfillBlobSource, polyfillBucket } from "./polyfill/blobs.js";
 import { RateLimitReporter } from "./rate-limit-report.js";
+import { rememberedCredentials } from "./remembered-credentials.js";
 import {
 	drizzleCredentialStorage,
 	drizzleIdentityStore,
@@ -254,7 +255,7 @@ export const createContext = async (config: Config) => {
 
 	const spaceCredentials = new SpaceCredentials({
 		hosts,
-		storage: drizzleCredentialStorage(database),
+		storage: rememberedCredentials(drizzleCredentialStorage(database)),
 		delegation: async (space) => delegationFor(space),
 		notify: async (space) => ({
 			endpoint: config.PUBLIC_URL,
@@ -376,6 +377,8 @@ export const createContext = async (config: Config) => {
 			: {}),
 		log: (event, detail, level = "warn") => log[level](detail, event),
 	});
+
+	sync.on("spaceDeleted", (uri) => notifyTokens.forget(uri));
 
 	const spaces = spaceRegistry({
 		database,

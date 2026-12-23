@@ -35,13 +35,14 @@ const fakeAdmin = (): PdsAdmin => {
 	} as unknown as PdsAdmin;
 };
 
-const build = async (): Promise<CommunityCredentials> => {
+const build = async (now?: () => Date): Promise<CommunityCredentials> => {
 	return new CommunityCredentials({
 		db: database.db,
 		tables: database.tables,
 		secrets: await SecretBox.fromBase64(SecretBox.generateKeyBase64()),
 		pds: fakeClient(OURS),
 		admin: fakeAdmin(),
+		now,
 		clientFor: (endpoint) => {
 			clients.push(endpoint);
 
@@ -146,5 +147,64 @@ describe("community credentials", () => {
 		});
 
 		await expect(credentials.connect(FOREIGN)).rejects.toBeInstanceOf(CommunityCredentialError);
+	});
+
+	describe("the check for held credentials", () => {
+		const provisioned = {
+			community: LOCAL,
+			pdsEndpoint: OURS,
+			identifier: LOCAL,
+			password: "secret",
+			source: "provisioned" as const,
+		};
+
+		const removeElsewhere = async () => {
+			await database.db.delete(database.tables.communityCredentials);
+		};
+
+		it("asks the database again while no host session is open", async () => {
+			const credentials = await build();
+
+			await credentials.store(provisioned);
+
+			expect(await credentials.has(LOCAL)).toBe(true);
+
+			await removeElsewhere();
+
+			expect(await credentials.has(LOCAL)).toBe(false);
+		});
+
+		it("skips the database for a minute while a host session is open", async () => {
+			let now = 0;
+			const credentials = await build(() => new Date(now));
+
+			await credentials.store(provisioned);
+			await credentials.connect(LOCAL);
+
+			expect(await credentials.has(LOCAL)).toBe(true);
+
+			await removeElsewhere();
+			now = 59_000;
+
+			expect(await credentials.has(LOCAL)).toBe(true);
+
+			now = 60_000;
+
+			expect(await credentials.has(LOCAL)).toBe(false);
+			expect(resets).toEqual([]);
+		});
+
+		it("notices right away when the credentials are forgotten here", async () => {
+			const credentials = await build();
+
+			await credentials.store(provisioned);
+			await credentials.connect(LOCAL);
+
+			expect(await credentials.has(LOCAL)).toBe(true);
+
+			await credentials.forget(LOCAL);
+
+			expect(await credentials.has(LOCAL)).toBe(false);
+		});
 	});
 });
