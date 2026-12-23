@@ -2,6 +2,7 @@ import type { AuthzChange } from "@colibri-social/projections";
 import type { Config } from "../config.js";
 import type { BaseContext } from "../context-base.js";
 import { createHeldHints } from "../held-hints.js";
+import { reportFailure } from "../sentry.js";
 import { localSyncControl, type SyncControl } from "../sync-control.js";
 import { type SyncThread, startSyncThread } from "./thread.js";
 
@@ -123,6 +124,7 @@ export const threadRunner = ({
 		const now = Date.now();
 
 		detach();
+		reportFailure(error, { stage: "syncThread" });
 		crashes = [...crashes.filter((at) => now - at < CRASH_WINDOW_MS), now];
 
 		if (crashes.length >= MAX_CRASHES) {

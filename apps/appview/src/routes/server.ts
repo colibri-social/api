@@ -1,29 +1,13 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { asDid, asNsid, asUri, SPACE_TYPES, social } from "@colibri-social/lexicons";
 import type { AppContext } from "../context.js";
 import { rateLimitsView } from "../rate-limit-report.js";
 import { publicRoute } from "../route.js";
+import { resolveVersion } from "../version.js";
 import type { RouteDeps } from "./types.js";
 
 type ServerDescription = social.colibri.beta.server.describeServer.$OutputBody;
 
 const SOFTWARE = "colibri-appview";
-
-const readPackageVersion = (): string => {
-	try {
-		const path = fileURLToPath(new URL("../../package.json", import.meta.url));
-		const parsed = JSON.parse(readFileSync(path, "utf8")) as { version?: string };
-
-		return parsed.version ?? "0.0.0";
-	} catch {
-		return "0.0.0";
-	}
-};
-
-export const resolveVersion = (): string => {
-	return process.env.VERSION || readPackageVersion();
-};
 
 export const describeServer = (ctx: AppContext): ServerDescription => {
 	const features: string[] = [];

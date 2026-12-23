@@ -2543,8 +2543,8 @@
                       "group": "prometheus",
                       "kind": "DataQuery",
                       "spec": {
-                        "expr": "max by (node, kind) (colibri_process_memory_bytes{node=~\"$node\", kind=~\"rss|heap_used\"})",
-                        "legendFormat": "{{node}} {{kind}}"
+                        "expr": "max by (node, kind, thread) (colibri_process_memory_bytes{node=~\"$node\", kind=~\"rss|heap_used\"})",
+                        "legendFormat": "{{node}} {{kind}} {{thread}}"
                       },
                       "version": "v0"
                     },
@@ -2556,7 +2556,7 @@
               "transformations": []
             }
           },
-          "description": "Resident memory and V8 heap per node. The process crashes when heap_used reaches the V8 heap limit (about 4.5 GB).",
+          "description": "Resident memory and V8 heap per node. The sync thread has a heap of its own, with its own limit.",
           "id": 26,
           "links": [],
           "title": "AppView memory",
@@ -3337,6 +3337,119 @@
             "version": "13.2.5"
           }
         }
+      },
+      "panel-33": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "colibri-prometheus"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "max by (node, thread) (colibri_event_loop_lag_seconds{node=~\"$node\"})",
+                        "legendFormat": "{{node}} {{thread}}"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "How long work waits for the event loop. A node with SYNC_THREAD on reports the sync thread separately.",
+          "id": 33,
+          "links": [],
+          "title": "Event loop lag (p99)",
+          "vizConfig": {
+            "group": "timeseries",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "line",
+                    "fillOpacity": 0,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 1,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "auto",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  },
+                  "unit": "s"
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "multi",
+                  "sort": "none"
+                }
+              }
+            },
+            "version": "13.2.5"
+          }
+        }
       }
     },
     "layout": {
@@ -3757,6 +3870,19 @@
               "width": 12,
               "x": 12,
               "y": 101
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-33"
+              },
+              "height": 8,
+              "width": 12,
+              "x": 0,
+              "y": 109
             }
           }
         ]

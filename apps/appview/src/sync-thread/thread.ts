@@ -1,11 +1,13 @@
 import { getHeapStatistics } from "node:v8";
 import { Worker } from "node:worker_threads";
 import type { AuthzChange } from "@colibri-social/projections";
+import { setThreadGauges } from "../gauges.js";
 import type { Logger } from "../logger.js";
 import type { SyncControl } from "../sync-control.js";
 import type { MainThreadCalls, SyncThreadCalls } from "./calls.js";
 import { syncControlOver } from "./control.js";
 import { createThreadLink } from "./link.js";
+import { applyMetricsReport } from "./metrics.js";
 import type { SyncRuntimeOptions } from "./runtime.js";
 
 export type SyncThread = {
@@ -17,7 +19,7 @@ export type SyncThread = {
 };
 
 export type SyncThreadOptions = SyncRuntimeOptions & {
-	calls: Omit<MainThreadCalls, "ready">;
+	calls: Omit<MainThreadCalls, "ready" | "metrics">;
 	log: Pick<Logger, "info" | "warn">;
 	onDied: (error: Error) => void;
 	entry?: URL;
@@ -63,6 +65,7 @@ export const startSyncThread = ({
 	const handlers: MainThreadCalls = {
 		...calls,
 		ready: () => log.info({ tookMs: Date.now() - startedAt }, "syncThread.ready"),
+		metrics: applyMetricsReport,
 	};
 
 	const link = createThreadLink<SyncThreadCalls>(worker, handlers, log);
@@ -98,6 +101,7 @@ export const startSyncThread = ({
 	worker.on("exit", (code) => {
 		clearInterval(pings);
 		link.close();
+		setThreadGauges({});
 
 		if (!ending) onDied(failure ?? new Error(`the sync thread exited with code ${code}`));
 	});

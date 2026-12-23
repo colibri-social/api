@@ -42,7 +42,11 @@ export const keepsTransaction = (
 	return failed || duration >= SLOW_TRANSACTION_SECONDS || random() < sampleRate;
 };
 
-export const startErrorReporting = (config: Config, release: string): boolean => {
+export const startErrorReporting = (
+	config: Config,
+	release: string,
+	tags: Record<string, string> = {},
+): boolean => {
 	if (!config.SENTRY_DSN) return false;
 
 	Sentry.init({
@@ -61,6 +65,7 @@ export const startErrorReporting = (config: Config, release: string): boolean =>
 		},
 	});
 
+	Sentry.setTags(tags);
 	Sentry.setTag("appview.flavor", config.APPVIEW_FLAVOR);
 	Sentry.setTag("appview.did", config.APPVIEW_DID);
 

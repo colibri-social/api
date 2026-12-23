@@ -37,7 +37,7 @@ import { connectPipeline } from "./pipeline.js";
 import { PolyfillBlobSweeper } from "./polyfill/blobs.js";
 import { createPolyfillUsage } from "./polyfill/usage.js";
 import { resyncBrokenCids } from "./resync-broken-cids.js";
-import { resolveVersion } from "./routes/server.js";
+import { heapSamples, observeDatabasePools } from "./runtime-gauges.js";
 import { installFatalHandlers, startErrorReporting, stopErrorReporting } from "./sentry.js";
 import { createAppServer } from "./server.js";
 import { handOverPendingWrites } from "./sync-handover.js";
@@ -45,6 +45,7 @@ import { threadConfigs } from "./sync-thread/config.js";
 import { inProcessRunner, type SyncRunner, threadRunner } from "./sync-thread/runner.js";
 import { startTelemetry } from "./telemetry.js";
 import { createUserCount, type UserWindow } from "./user-count.js";
+import { resolveVersion } from "./version.js";
 import type { ParticipantRow } from "./voice-calls.js";
 import { EventServer } from "./ws/events.js";
 import { VoiceServer } from "./ws/voice.js";
@@ -214,13 +215,7 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 
 	observe("buildInfo", () => [{ value: 1, attributes: { version } }]);
 
-	observe("dbPoolClients", () => {
-		return ctx.database.poolStats().flatMap(({ pool, total, idle, waiting }) => [
-			{ value: total, attributes: { pool, state: "total" } },
-			{ value: idle, attributes: { pool, state: "idle" } },
-			{ value: waiting, attributes: { pool, state: "waiting" } },
-		]);
-	});
+	observeDatabasePools(ctx.database);
 
 	observe("connections", () => [
 		{ value: events.connectionCount, attributes: { kind: "events" } },
@@ -231,16 +226,10 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 	observe("writeMode", () => [{ value: WRITE_MODES[ctx.writeProxy?.mode ?? "normal"] }]);
 	observe("writeQueue", () => [{ value: ctx.writeProxy?.waiting ?? 0 }]);
 
-	observe("processMemory", () => {
-		const usage = process.memoryUsage();
-
-		return [
-			{ value: usage.rss, attributes: { kind: "rss" } },
-			{ value: usage.heapUsed, attributes: { kind: "heap_used" } },
-			{ value: usage.heapTotal, attributes: { kind: "heap_total" } },
-			{ value: usage.external, attributes: { kind: "external" } },
-		];
-	});
+	observe("processMemory", () => [
+		{ value: process.memoryUsage.rss(), attributes: { kind: "rss" } },
+		...heapSamples(),
+	]);
 
 	const polyfillUsage = createPolyfillUsage(ctx.database);
 

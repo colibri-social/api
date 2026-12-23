@@ -1,7 +1,7 @@
 import { hostname } from "node:os";
 import { openDatabase } from "@colibri-social/appview-db";
 import { SecretBox } from "@colibri-social/community";
-import { resolveVersion } from "../routes/server.js";
+import { resolveVersion } from "../version.js";
 import { createConfigStore } from "./config-store.js";
 import { joinCluster, type NodeCredentials } from "./node-secret.js";
 import {

@@ -8,44 +8,9 @@ import {
 } from "@opentelemetry/api";
 import { PrometheusExporter } from "@opentelemetry/exporter-prometheus";
 import { MeterProvider } from "@opentelemetry/sdk-metrics";
+import { type GaugeName, samplesOf } from "./gauges.js";
 
-export type Sample = {
-	value: number;
-	attributes?: Attributes;
-};
-
-export type GaugeName =
-	| "buildInfo"
-	| "connections"
-	| "jetstreamLag"
-	| "syncQueue"
-	| "drainState"
-	| "writeMode"
-	| "writeQueue"
-	| "processMemory"
-	| "voiceCalls"
-	| "voiceParticipants"
-	| "sfuWorkerCpu"
-	| "sfuBitrate"
-	| "sfuPacketLoss"
-	| "sfuTransports"
-	| "sfuVideoProducers"
-	| "sfuVideoIngress"
-	| "sfuVideoScore"
-	| "sfuVideoConsumers"
-	| "polyfillUsers"
-	| "polyfillBlobs"
-	| "polyfillBytes"
-	| "users"
-	| "pdsAccounts"
-	| "busQueue"
-	| "busListenerAge"
-	| "eventLoopLag"
-	| "dbPoolClients"
-	| "bridgeRegistrations"
-	| "bridgeRegistrationsWithoutRooms"
-	| "bridgeBackfills"
-	| "bridgeBackfillsStalled";
+export { observe } from "./gauges.js";
 
 export type CounterName =
 	| "pushDeliveries"
@@ -72,7 +37,7 @@ type PushOutcome = Exclude<DeliveryOutcome, "not-configured">;
 
 type PushType = Parameters<PushSender["send"]>[1]["type"];
 
-type Instruments = {
+export type Instruments = {
 	counters: Record<CounterName, Counter>;
 	histograms: Record<HistogramName, Histogram>;
 };
@@ -287,7 +252,6 @@ const PUSH_TYPES = {
 	read: true,
 } satisfies Record<PushType, true>;
 
-const sources = new Map<GaugeName, () => Sample[] | Promise<Sample[]>>();
 let constants: Attributes = {};
 
 const createInstruments = (meter: Meter): Instruments => {
@@ -312,13 +276,7 @@ const createInstruments = (meter: Meter): Instruments => {
 		meter
 			.createObservableGauge(spec.name, { description: spec.description })
 			.addCallback(async (result) => {
-				const source = sources.get(key);
-
-				if (!source) {
-					return;
-				}
-
-				for (const sample of await Promise.resolve(source()).catch(() => [])) {
+				for (const sample of await samplesOf(key)) {
 					result.observe(sample.value, { ...constants, ...sample.attributes });
 				}
 			});
@@ -329,15 +287,8 @@ const createInstruments = (meter: Meter): Instruments => {
 
 let current: Instruments = createInstruments(otelMetrics.getMeterProvider().getMeter("noop"));
 
-export const observe = (
-	name: GaugeName,
-	source: () => Sample[] | Promise<Sample[]>,
-): (() => void) => {
-	sources.set(name, source);
-
-	return () => {
-		if (sources.get(name) === source) sources.delete(name);
-	};
+export const useInstruments = (instruments: Instruments): void => {
+	current = instruments;
 };
 
 export const count = (name: CounterName, attributes: Attributes = {}, by = 1): void => {

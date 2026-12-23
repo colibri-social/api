@@ -1,6 +1,7 @@
 import type { AuthzChange } from "@colibri-social/projections";
 import type { SyncControl } from "../sync-control.js";
 import type { ThreadLink } from "./link.js";
+import type { MetricsReport } from "./metrics.js";
 
 export type SyncThreadCalls = SyncControl & {
 	authzChanged: (change: AuthzChange) => void;
@@ -11,6 +12,7 @@ export type SyncThreadCalls = SyncControl & {
 
 export type MainThreadCalls = {
 	ready: () => void;
+	metrics: (report: MetricsReport) => void;
 	primaryConfirmed: () => Promise<boolean>;
 	credentialsChanged: (community: string) => void;
 	spaceDeleted: (space: string) => void;

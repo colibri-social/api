@@ -6,10 +6,14 @@ import { createBaseContext } from "../context-base.js";
 import { claimClockId } from "../locks.js";
 import { createLogger } from "../logger.js";
 import { connectPipeline } from "../pipeline.js";
+import { observeDatabasePools } from "../runtime-gauges.js";
+import { installFatalHandlers, startErrorReporting, stopErrorReporting } from "../sentry.js";
 import { handOverPendingWrites } from "../sync-handover.js";
+import { resolveVersion } from "../version.js";
 import { type MainThreadCalls, primaryConfirmedOver, type SyncThreadCalls } from "./calls.js";
 import { syncControlHandlers } from "./control.js";
 import { createThreadLink, type LinkPort } from "./link.js";
+import { reportMetrics } from "./metrics.js";
 
 export type SyncRuntimeOptions = {
 	config: Config;
@@ -34,6 +38,10 @@ export const startSyncRuntime = async (
 	port: LinkPort,
 ): Promise<void> => {
 	const log = createLogger(config).child({ thread: "sync" });
+
+	installFatalHandlers(log);
+	startErrorReporting(config, `appview@${resolveVersion()}`, { thread: "sync" });
+
 	const secrets = await SecretBox.fromBase64(config.CREDENTIAL_ENCRYPTION_KEY);
 	const ctx = await createBaseContext(config, secrets, log);
 
@@ -69,6 +77,8 @@ export const startSyncRuntime = async (
 		await clockLock?.release();
 		await ctx.syncEngine.stop();
 		await ctx.database.close();
+		await metrics.stop();
+		await stopErrorReporting();
 	};
 
 	const calls: SyncThreadCalls = {
@@ -88,6 +98,11 @@ export const startSyncRuntime = async (
 	ctx.credentialPeers.changed = (community) => link.send("credentialsChanged", community);
 	ctx.syncEngine.on("spaceDeleted", (space) => link.send("spaceDeleted", space));
 
+	const metrics = reportMetrics((report) => link.send("metrics", report));
+
+	observeDatabasePools(ctx.database);
+
 	await ctx.syncEngine.start();
+	await metrics.flush();
 	link.send("ready");
 };

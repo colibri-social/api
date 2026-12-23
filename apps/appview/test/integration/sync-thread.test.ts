@@ -189,7 +189,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 		await expect.poll(() => stored("written during a crash"), DEADLINE).toHaveLength(1);
 
 		expect(restarting).toHaveBeenCalledWith(
-			expect.objectContaining({ err: expect.objectContaining({ message: "crashed on request" }) }),
+			expect.objectContaining({
+				err: expect.objectContaining({ message: "the sync thread exited with code 1" }),
+			}),
 			"syncThread.restarting",
 		);
 
