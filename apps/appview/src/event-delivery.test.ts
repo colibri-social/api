@@ -31,21 +31,23 @@ const harness = (waitForReplay = vi.fn(async () => true), main = true) => {
 			authz: vi.fn(async () => ({})),
 		},
 		log: { warn: vi.fn(), debug: vi.fn() },
-		sync: { notifyWrite: vi.fn() },
+		sync: { notifyWrite: vi.fn(), renewLapsedRegistration: vi.fn() },
 	} as unknown as AppContext;
 
 	const authz = vi.fn();
 	const voice = vi.fn(async () => {});
+	const heldRenewals = { hold: vi.fn() };
 
 	const deliver = eventDelivery({
 		ctx,
 		events,
 		authz,
 		isMain: () => main,
+		heldRenewals,
 		voice,
 	});
 
-	return { deliver, sent, events, ctx, authz, voice, waitForReplay };
+	return { deliver, sent, events, ctx, authz, voice, heldRenewals, waitForReplay };
 };
 
 const remote = (
@@ -241,6 +243,23 @@ describe("eventDelivery", () => {
 		);
 
 		expect(ctx.sync.notifyWrite).not.toHaveBeenCalled();
+	});
+
+	it("renews a registration the last main node had not finished", async () => {
+		const { deliver, ctx } = harness();
+
+		await deliver(remote({ t: "renewalHint", space: SPACE, spaceRev: "3rev1" }, null));
+
+		expect(ctx.sync.renewLapsedRegistration).toHaveBeenCalledWith(SPACE, "3rev1");
+	});
+
+	it("keeps a renewal for later while another node may still be main", async () => {
+		const { deliver, ctx, heldRenewals } = harness(undefined, false);
+
+		await deliver(remote({ t: "renewalHint", space: SPACE, spaceRev: "3rev1" }, null));
+
+		expect(ctx.sync.renewLapsedRegistration).not.toHaveBeenCalled();
+		expect(heldRenewals.hold).toHaveBeenCalledWith(SPACE, "3rev1");
 	});
 
 	it("skips a sync hint this node published itself", async () => {

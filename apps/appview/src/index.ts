@@ -31,6 +31,7 @@ import { createLogger } from "./logger.js";
 import { observe, startMetrics } from "./metrics.js";
 import { migrationJobs } from "./migrations.js";
 import { NotificationPruner } from "./notification-prune.js";
+import { createOpenRenewals } from "./open-renewals.js";
 import { createPdsSoftware } from "./pds-software.js";
 import { createPdsStats } from "./pds-stats.js";
 import { connectPipeline } from "./pipeline.js";
@@ -531,6 +532,7 @@ const main = async (): Promise<void> => {
 
 	const canBecomeMain = roles.has("main") || roles.has("failover");
 	const heldHints = canBecomeMain ? createHeldHints() : undefined;
+	const heldRenewals = canBecomeMain ? createOpenRenewals() : undefined;
 
 	const stopDelivery = bus.subscribe(
 		eventDelivery({
@@ -542,6 +544,7 @@ const main = async (): Promise<void> => {
 			},
 			isMain: () => holdsMain,
 			heldHints,
+			heldRenewals,
 			voice: (command) => voice.apply(command),
 			cluster: async (order) => cluster?.order(order),
 		}),
@@ -801,6 +804,10 @@ const main = async (): Promise<void> => {
 			const taken = heldHints?.applyTo(ctx.sync) ?? 0;
 
 			if (taken > 0) ctx.log.info({ writes: taken }, "sync.pendingTakenOver");
+
+			const renewals = heldRenewals?.applyTo(ctx.sync.renewLapsedRegistration) ?? 0;
+
+			if (renewals > 0) ctx.log.info({ renewals }, "sync.renewalsTakenOver");
 
 			cluster?.checkForUpdate();
 		},

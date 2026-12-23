@@ -12,7 +12,7 @@ export type SyncControl = {
 	notifyRepoRemoved(space: string, author: string, hint: SpaceRevHint): void;
 	notifySpaceDeleted(space: string): void;
 	confirmSpaceDeleted(space: string): void;
-	renewLapsedRegistration(space: string, spaceRev: string): void;
+	renewLapsedRegistration(space: string, spaceRev: string): Promise<void>;
 	sweepNewSpace(space: string): void;
 	wake(space: string): void;
 	publish(change: RepoChange): void;
@@ -50,7 +50,7 @@ export const localSyncControl = (
 				.catch((error: unknown) => log.warn({ space, err: error }, "space.deleteCheckFailed"));
 		},
 		renewLapsedRegistration: (space, spaceRev) => {
-			void engine
+			return engine
 				.renewLapsedRegistration(space, spaceRev)
 				.catch((error: unknown) => log.warn({ space, err: error }, "registration.renewFailed"));
 		},

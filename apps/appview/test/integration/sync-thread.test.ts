@@ -217,4 +217,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("sync on its own thread (needs P
 
 		expect(deaths).toEqual([]);
 	});
+
+	it("renews a quiet Space whose notice arrives around a crash", async () => {
+		const { notifyRegistrations } = harness.database.tables;
+		const crash = new BroadcastChannel("crash-sync-worker");
+		const log = vi.spyOn(ctx.log, "info");
+		const lapsed = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
+
+		await runner.stop();
+
+		await harness.database.db
+			.update(notifyRegistrations)
+			.set({ expiresAt: lapsed })
+			.where(eq(notifyRegistrations.space, channel));
+
+		log.mockClear();
+		runner.start();
+
+		await vi.waitFor(() => {
+			expect(log).toHaveBeenCalledWith(expect.anything(), "syncThread.ready");
+		}, DEADLINE);
+
+		const expiry = async () => {
+			const [row] = await harness.database.db
+				.select()
+				.from(notifyRegistrations)
+				.where(eq(notifyRegistrations.space, channel));
+
+			return Date.parse(String(row?.expiresAt));
+		};
+
+		expect(await expiry()).toBeLessThan(Date.now());
+
+		crash.postMessage("now");
+		ctx.sync.renewLapsedRegistration(channel, "3zzzzzzzzzzzz");
+
+		await expect.poll(expiry, { timeout: 12_000, interval: 50 }).toBeGreaterThan(Date.now());
+		crash.close();
+	});
 });

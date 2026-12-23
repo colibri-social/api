@@ -122,7 +122,7 @@ export const registerProtocolRoutes = ({ server, ctx, auth }: RouteDeps): void =
 				update.$type === notices.registrationExpired.$type &&
 				notices.registrationExpired.isTypeOf(update)
 			) {
-				ctx.sync.renewLapsedRegistration(space.uri, update.spaceRev);
+				void ctx.sync.renewLapsedRegistration(space.uri, update.spaceRev);
 			}
 		},
 	});

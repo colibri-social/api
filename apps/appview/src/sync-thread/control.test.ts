@@ -30,7 +30,7 @@ const recorder = (): SyncControl => {
 		notifyRepoRemoved: record("notifyRepoRemoved"),
 		notifySpaceDeleted: record("notifySpaceDeleted"),
 		confirmSpaceDeleted: record("confirmSpaceDeleted"),
-		renewLapsedRegistration: record("renewLapsedRegistration"),
+		renewLapsedRegistration: async (...args) => record("renewLapsedRegistration")(...args),
 		sweepNewSpace: record("sweepNewSpace"),
 		wake: record("wake"),
 		publish: record("publish"),
@@ -60,7 +60,7 @@ describe("sync control across threads", () => {
 		control.notifyRepoRemoved(SPACE, ALICE, { spaceRev: "3rev2" });
 		control.notifySpaceDeleted(SPACE);
 		control.confirmSpaceDeleted(SPACE);
-		control.renewLapsedRegistration(SPACE, "3rev3");
+		void control.renewLapsedRegistration(SPACE, "3rev3");
 		control.sweepNewSpace(SPACE);
 		control.wake(SPACE);
 		await control.notifyHostWrite(SPACE, ALICE, hint);

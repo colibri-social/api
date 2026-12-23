@@ -3,6 +3,7 @@ import type { Config } from "../config.js";
 import type { BaseContext } from "../context-base.js";
 import { createHeldHints } from "../held-hints.js";
 import { catchUpIdleSpaces } from "../idle-catch-up.js";
+import { createOpenRenewals, type OpenRenewals } from "../open-renewals.js";
 import { reportFailure } from "../sentry.js";
 import { localSyncControl, type SyncControl } from "../sync-control.js";
 import { type SyncThread, startSyncThread } from "./thread.js";
@@ -40,10 +41,22 @@ const MAX_CRASHES = 3;
 const CRASH_WINDOW_MS = 10 * 60_000;
 const RECENT_WRITES_MS = 2 * 60_000;
 
+const trackingRenewals = (control: SyncControl, renewals: OpenRenewals): SyncControl => {
+	return {
+		...control,
+		renewLapsedRegistration: (space, spaceRev) => {
+			const work = control.renewLapsedRegistration(space, spaceRev);
+
+			return renewals.track(space, spaceRev, work);
+		},
+	};
+};
+
 export const inProcessRunner = (
-	ctx: Pick<BaseContext, "syncEngine" | "syncStore" | "log">,
+	ctx: Pick<BaseContext, "syncEngine" | "syncStore" | "log" | "announce" | "routeSync">,
 ): SyncRunner => {
 	const { syncEngine: engine, syncStore: store, log } = ctx;
+	const renewals = createOpenRenewals();
 	let running = new AbortController();
 
 	const run = async (signal: AbortSignal): Promise<void> => {
@@ -54,6 +67,7 @@ export const inProcessRunner = (
 	return {
 		start: () => {
 			running = new AbortController();
+			ctx.routeSync(trackingRenewals(localSyncControl(engine, log), renewals));
 
 			void run(running.signal).catch((error: unknown) =>
 				log.warn({ err: error }, "sync.startFailed"),
@@ -62,6 +76,7 @@ export const inProcessRunner = (
 		stop: async () => {
 			running.abort();
 			engine.pause();
+			renewals.applyTo(ctx.announce.renewalHint);
 		},
 		kill: () => {},
 		authzChanged: () => {},
@@ -75,6 +90,7 @@ export const threadRunner = ({
 	startThread = startSyncThread,
 }: ThreadRunnerOptions): SyncRunner => {
 	const held = createHeldHints();
+	const renewals = createOpenRenewals();
 	let recent = createHeldHints(Date.now, RECENT_WRITES_MS);
 	let thread: SyncThread | null = null;
 	let restart: NodeJS.Timeout | undefined;
@@ -84,11 +100,12 @@ export const threadRunner = ({
 		...localSyncControl(ctx.syncEngine, ctx.log),
 		notifyWrite: (space, author, hint = {}) => held.hold(space, author, hint),
 		notifyHostWrite: async (space, author, hint) => held.hold(space, author, hint),
+		renewLapsedRegistration: async (space, spaceRev) => renewals.hold(space, spaceRev),
 	};
 
 	const remembering = (control: SyncControl): SyncControl => {
 		return {
-			...control,
+			...trackingRenewals(control, renewals),
 			notifyWrite: (space, author, hint = {}) => {
 				recent.hold(space, author, hint);
 				control.notifyWrite(space, author, hint);
@@ -132,6 +149,7 @@ export const threadRunner = ({
 		ctx.routeSync(control);
 		recent.applyTo(thread.control);
 		held.applyTo(control);
+		renewals.applyTo(control.renewLapsedRegistration);
 
 		return control;
 	};
@@ -175,6 +193,7 @@ export const threadRunner = ({
 
 			recent.applyTo({ notifyWrite: ctx.announce.syncHint });
 			held.applyTo({ notifyWrite: ctx.announce.syncHint });
+			renewals.applyTo(ctx.announce.renewalHint);
 		},
 		kill: () => {
 			void detach()?.kill();

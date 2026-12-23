@@ -1,3 +1,4 @@
+import { RENEWAL_TTL_MS } from "../open-renewals.js";
 import type { SyncControl } from "../sync-control.js";
 import type { ThreadLink } from "./link.js";
 import { reviveCids } from "./revive-cids.js";
@@ -16,7 +17,7 @@ export const syncControlOver = (link: ThreadLink<SyncControl>): SyncControl => {
 		notifySpaceDeleted: (space) => link.send("notifySpaceDeleted", space),
 		confirmSpaceDeleted: (space) => link.send("confirmSpaceDeleted", space),
 		renewLapsedRegistration: (space, spaceRev) => {
-			link.send("renewLapsedRegistration", space, spaceRev);
+			return link.request("renewLapsedRegistration", [space, spaceRev], RENEWAL_TTL_MS);
 		},
 		sweepNewSpace: (space) => link.send("sweepNewSpace", space),
 		wake: (space) => link.send("wake", space),

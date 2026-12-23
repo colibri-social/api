@@ -65,7 +65,7 @@ describe("work that fails in the background", () => {
 
 	it("logs a failed registration renewal", async () => {
 		engine.renewLapsedRegistration.mockRejectedValue(FAILURE);
-		control.renewLapsedRegistration(SPACE, "3rev2");
+		void control.renewLapsedRegistration(SPACE, "3rev2");
 
 		await vi.waitFor(() =>
 			expect(warn).toHaveBeenCalledWith({ space: SPACE, err: FAILURE }, "registration.renewFailed"),

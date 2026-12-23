@@ -50,7 +50,8 @@ export type EventMessage =
 			space: string;
 			author: string;
 			hint: NotifyWriteHint;
-	  };
+	  }
+	| { t: "renewalHint"; space: string; spaceRev: string };
 
 export type Announcer = {
 	toCommunity(community: string, frame: ServerFrame): void;
@@ -76,6 +77,7 @@ export type Announcer = {
 	voiceCommand(node: string, command: VoiceCommand): void;
 	clusterOrderResult(result: OrderResult): void;
 	syncHint(space: string, author: string, hint: NotifyWriteHint): void;
+	renewalHint(space: string, spaceRev: string): void;
 };
 
 export const silentAnnouncer: Announcer = {
@@ -93,6 +95,7 @@ export const silentAnnouncer: Announcer = {
 	voiceCommand: () => {},
 	clusterOrderResult: () => {},
 	syncHint: () => {},
+	renewalHint: () => {},
 };
 
 export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Announcer => {
@@ -126,6 +129,9 @@ export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Anno
 		clusterOrderResult: (result) => bus.publish({ t: "clusterOrderResult", result }),
 		syncHint: (space, author, hint) => {
 			bus.publish({ t: "syncHint", space, author, hint });
+		},
+		renewalHint: (space, spaceRev) => {
+			bus.publish({ t: "renewalHint", space, spaceRev });
 		},
 	};
 };

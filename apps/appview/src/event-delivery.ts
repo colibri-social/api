@@ -11,6 +11,7 @@ import type { ClusterOrder } from "./cluster/orders.js";
 import type { AppContext } from "./context.js";
 import type { HeldHints } from "./held-hints.js";
 import { count } from "./metrics.js";
+import type { OpenRenewals } from "./open-renewals.js";
 import { ActorViews } from "./views/actor.js";
 import { ChannelViews } from "./views/channel.js";
 import { ThreadViews } from "./views/thread.js";
@@ -23,6 +24,7 @@ export type DeliveryDeps = {
 	authz: (change: AuthzChange) => void;
 	isMain?: () => boolean;
 	heldHints?: Pick<HeldHints, "hold">;
+	heldRenewals?: Pick<OpenRenewals, "hold">;
 	voice?: (command: VoiceCommand) => Promise<void>;
 	cluster?: (order: ClusterOrder) => Promise<void>;
 };
@@ -37,6 +39,7 @@ export const eventDelivery = ({
 	authz,
 	isMain = () => true,
 	heldHints,
+	heldRenewals,
 	voice,
 	cluster,
 }: DeliveryDeps) => {
@@ -175,11 +178,21 @@ export const eventDelivery = ({
 				ctx.sync.notifyWrite(message.space, message.author, message.hint);
 
 				return;
+			case "renewalHint":
+				if (!isMain()) {
+					heldRenewals?.hold(message.space, message.spaceRev);
+
+					return;
+				}
+
+				void ctx.sync.renewLapsedRegistration(message.space, message.spaceRev);
+
+				return;
 		}
 	};
 
 	return async ({ message, lsn, local }: BusDelivery<EventMessage>): Promise<void> => {
-		if (local && message.t === "syncHint") return;
+		if (local && (message.t === "syncHint" || message.t === "renewalHint")) return;
 
 		if (!local && lsn && readsDatabase(message)) {
 			const caughtUp = await ctx.database.waitForReplay(lsn, REPLAY_WAIT_MS);

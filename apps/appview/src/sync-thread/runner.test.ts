@@ -29,7 +29,7 @@ const createContext = () => {
 		route,
 		nodeId: "hel-1",
 		log: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
-		announce: { syncHint: vi.fn() },
+		announce: { syncHint: vi.fn(), renewalHint: vi.fn() },
 		syncEngine: engine,
 		routeSync: (target: SyncControl | null) => {
 			route.target = target;
@@ -47,6 +47,7 @@ const createThread = () => {
 		control: {
 			notifyWrite: vi.fn(),
 			notifyRepoRemoved: vi.fn(),
+			renewLapsedRegistration: vi.fn(async () => {}),
 		} as unknown as SyncControl,
 		authzChanged: vi.fn(),
 		credentialsChanged: vi.fn(),
@@ -179,6 +180,24 @@ describe("running sync on its own thread", () => {
 			expect(threads[2]?.control.notifyWrite).not.toHaveBeenCalled();
 		});
 
+		it("repeats only the renewals that had not finished", async () => {
+			const { promise, reject } = Promise.withResolvers<void>();
+
+			runner.start();
+			await ctx.route.target?.renewLapsedRegistration("finished", "3rev1");
+			vi.mocked(threads[0]!.control.renewLapsedRegistration).mockReturnValue(promise);
+			void ctx.route.target?.renewLapsedRegistration(SPACE, "3rev2");
+			reject(new Error("the link closed"));
+			options[0]?.onDied(error);
+			void ctx.route.target?.renewLapsedRegistration("while down", "3rev3");
+			await vi.advanceTimersByTimeAsync(1_000);
+
+			expect(vi.mocked(threads[1]!.control.renewLapsedRegistration).mock.calls).toEqual([
+				[SPACE, "3rev2"],
+				["while down", "3rev3"],
+			]);
+		});
+
 		it("gives up at the third crash in ten minutes", async () => {
 			runner.start();
 
@@ -222,6 +241,18 @@ describe("running sync on its own thread", () => {
 
 			expect(threads).toHaveLength(1);
 		});
+	});
+
+	it("hands over only the renewals that had not finished", async () => {
+		runner.start();
+		await ctx.route.target?.renewLapsedRegistration("finished", "3rev1");
+
+		vi.mocked(threads[0]!.control.renewLapsedRegistration).mockReturnValue(new Promise(() => {}));
+
+		void ctx.route.target?.renewLapsedRegistration(SPACE, "3rev2");
+		await runner.stop();
+
+		expect(ctx.announce.renewalHint).toHaveBeenCalledExactlyOnceWith(SPACE, "3rev2");
 	});
 
 	it("doesn't hand over writes that a stopped thread already had", async () => {
@@ -310,6 +341,7 @@ describe("running sync on the main thread", () => {
 			pause: vi.fn(),
 			isIdle: () => true,
 			sweepSpace: vi.fn(async () => {}),
+			renewLapsedRegistration: vi.fn(() => new Promise<void>(() => {})),
 		};
 	};
 
@@ -318,6 +350,8 @@ describe("running sync on the main thread", () => {
 			syncEngine: engine,
 			syncStore: { listSpaces: async () => [{ uri: SPACE, authority: COMMUNITY }] },
 			log: ctx.log,
+			announce: ctx.announce,
+			routeSync: ctx.routeSync,
 		} as unknown as Parameters<typeof inProcessRunner>[0]);
 	};
 
@@ -327,6 +361,16 @@ describe("running sync on the main thread", () => {
 		run(engine).start();
 
 		await vi.waitFor(() => expect(engine.sweepSpace).toHaveBeenCalledExactlyOnceWith(SPACE));
+	});
+
+	it("hands over a renewal that had not finished", async () => {
+		const inProcess = run(createEngine());
+
+		inProcess.start();
+		void ctx.route.target?.renewLapsedRegistration(SPACE, "3rev2");
+		await inProcess.stop();
+
+		expect(ctx.announce.renewalHint).toHaveBeenCalledExactlyOnceWith(SPACE, "3rev2");
 	});
 
 	it("checks nothing when it stopped while the engine was starting", async () => {
