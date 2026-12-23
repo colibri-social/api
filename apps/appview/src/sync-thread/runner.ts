@@ -2,6 +2,7 @@ import type { AuthzChange } from "@colibri-social/projections";
 import type { Config } from "../config.js";
 import type { BaseContext } from "../context-base.js";
 import { createHeldHints } from "../held-hints.js";
+import { catchUpIdleSpaces } from "../idle-catch-up.js";
 import { reportFailure } from "../sentry.js";
 import { localSyncControl, type SyncControl } from "../sync-control.js";
 import { type SyncThread, startSyncThread } from "./thread.js";
@@ -39,14 +40,29 @@ const MAX_CRASHES = 3;
 const CRASH_WINDOW_MS = 10 * 60_000;
 const RECENT_WRITES_MS = 2 * 60_000;
 
-export const inProcessRunner = (ctx: Pick<BaseContext, "syncEngine" | "log">): SyncRunner => {
+export const inProcessRunner = (
+	ctx: Pick<BaseContext, "syncEngine" | "syncStore" | "log">,
+): SyncRunner => {
+	const { syncEngine: engine, syncStore: store, log } = ctx;
+	let running = new AbortController();
+
+	const run = async (signal: AbortSignal): Promise<void> => {
+		await engine.start();
+		await catchUpIdleSpaces({ engine, store, log, signal });
+	};
+
 	return {
 		start: () => {
-			void ctx.syncEngine
-				.start()
-				.catch((error: unknown) => ctx.log.warn({ err: error }, "sync.startFailed"));
+			running = new AbortController();
+
+			void run(running.signal).catch((error: unknown) =>
+				log.warn({ err: error }, "sync.startFailed"),
+			);
 		},
-		stop: async () => ctx.syncEngine.pause(),
+		stop: async () => {
+			running.abort();
+			engine.pause();
+		},
 		kill: () => {},
 		authzChanged: () => {},
 	};

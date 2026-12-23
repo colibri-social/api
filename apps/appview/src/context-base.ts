@@ -177,12 +177,14 @@ export const createBaseContext = async (
 		hasRateLimitKey: (community) => rateLimitKeys.isActive(community),
 	});
 
+	const syncStore = drizzleSyncStore(database, projections, {
+		threadIdleSeconds: config.THREAD_IDLE_SECONDS,
+	});
+
 	const syncEngine = new SpaceSyncEngine({
 		client: spaceClient,
 		credentials: spaceCredentials,
-		store: drizzleSyncStore(database, projections, {
-			threadIdleSeconds: config.THREAD_IDLE_SECONDS,
-		}),
+		store: syncStore,
 		hosts: {
 			hostFor: async (did) => {
 				const resolved = await identity.resolveDid(did).catch((error: unknown) => {
@@ -289,6 +291,7 @@ export const createBaseContext = async (
 		sync,
 		routeSync,
 		syncEngine,
+		syncStore,
 		gifs,
 		previews,
 		linkEmbeds,

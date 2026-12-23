@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Config } from "../config.js";
 import type { SyncControl } from "../sync-control.js";
 import { threadConfigs } from "./config.js";
-import { type SyncRunner, type ThreadRunnerOptions, threadRunner } from "./runner.js";
+import {
+	inProcessRunner,
+	type SyncRunner,
+	type ThreadRunnerOptions,
+	threadRunner,
+} from "./runner.js";
 import type { SyncThread, SyncThreadOptions } from "./thread.js";
 
 const SPACE = "at:space/did:plc:community/social.colibri.beta.channel.text/3lkchan";
@@ -295,5 +300,49 @@ describe("splitting the database connections", () => {
 
 		expect(threadConfigs(sub).main).toBe(sub);
 		expect(threadConfigs(off).main).toBe(off);
+	});
+});
+
+describe("running sync on the main thread", () => {
+	const createEngine = () => {
+		return {
+			start: vi.fn(async () => {}),
+			pause: vi.fn(),
+			isIdle: () => true,
+			sweepSpace: vi.fn(async () => {}),
+		};
+	};
+
+	const run = (engine: ReturnType<typeof createEngine>) => {
+		return inProcessRunner({
+			syncEngine: engine,
+			syncStore: { listSpaces: async () => [{ uri: SPACE, authority: COMMUNITY }] },
+			log: ctx.log,
+		} as unknown as Parameters<typeof inProcessRunner>[0]);
+	};
+
+	it("checks the idle Spaces once the engine started", async () => {
+		const engine = createEngine();
+
+		run(engine).start();
+
+		await vi.waitFor(() => expect(engine.sweepSpace).toHaveBeenCalledExactlyOnceWith(SPACE));
+	});
+
+	it("checks nothing when it stopped while the engine was starting", async () => {
+		const engine = createEngine();
+		const { promise, resolve } = Promise.withResolvers<void>();
+
+		engine.start.mockReturnValue(promise);
+
+		const inProcess = run(engine);
+
+		inProcess.start();
+		await inProcess.stop();
+		resolve();
+		await new Promise((settle) => setImmediate(settle));
+
+		expect(engine.pause).toHaveBeenCalled();
+		expect(engine.sweepSpace).not.toHaveBeenCalled();
 	});
 });

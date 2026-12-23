@@ -3,6 +3,7 @@ import { busAnnouncer, type EventMessage } from "../announce.js";
 import { postgresBusSender } from "../bus-sender.js";
 import type { Config } from "../config.js";
 import { createBaseContext } from "../context-base.js";
+import { catchUpIdleSpaces } from "../idle-catch-up.js";
 import { claimClockId } from "../locks.js";
 import { createLogger } from "../logger.js";
 import { connectPipeline } from "../pipeline.js";
@@ -67,7 +68,10 @@ export const startSyncRuntime = async (
 
 	const disconnectPipeline = connectPipeline({ ctx });
 
+	const running = new AbortController();
+
 	const stop = async (): Promise<void> => {
+		running.abort();
 		ctx.syncEngine.pause();
 		handOverPendingWrites(ctx);
 
@@ -105,4 +109,11 @@ export const startSyncRuntime = async (
 	await ctx.syncEngine.start();
 	await metrics.flush();
 	link.send("ready");
+
+	void catchUpIdleSpaces({
+		engine: ctx.syncEngine,
+		store: ctx.syncStore,
+		log,
+		signal: running.signal,
+	}).catch((error: unknown) => log.warn({ err: error }, "sync.idleCheckFailed"));
 };
