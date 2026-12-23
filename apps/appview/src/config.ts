@@ -219,6 +219,8 @@ export const configSchema = z.object({
 		.default("wss://jetstream.us-west.bsky.network"),
 	JETSTREAM_ENABLED: boolish(true),
 
+	SYNC_THREAD: boolish(false),
+	SYNC_THREAD_HEAP_MB: z.coerce.number().int().min(64).optional(),
 	SYNC_WORKERS: z.coerce.number().int().positive().default(16),
 	SYNC_MAX_CAR_BYTES: z.coerce
 		.number()
@@ -454,6 +456,10 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): Config => {
 
 	const raw = parsed.data;
 
+	if (raw.SYNC_THREAD && !raw.DATABASE_URL.startsWith("postgres")) {
+		throw new ConfigError(["SYNC_THREAD: needs a Postgres DATABASE_URL"]);
+	}
+
 	const notifications: NotificationsConfig = {
 		...(raw.VAPID_PUBLIC_KEY && raw.VAPID_PRIVATE_KEY && raw.VAPID_SUBJECT
 			? {
@@ -530,6 +536,7 @@ export const describeConfig = (config: Config): Record<string, string> => {
 		identityAliases: config.appviewDids.length > 1 ? config.appviewDids.slice(1).join(" ") : "none",
 		flavor: config.APPVIEW_FLAVOR,
 		database: config.DATABASE_URL.startsWith("postgres") ? "postgres" : "libsql",
+		sync: config.SYNC_THREAD ? "own thread" : "main thread",
 		pds: config.PDS_URL,
 		communities: config.canProvisionCommunities
 			? "can be created"

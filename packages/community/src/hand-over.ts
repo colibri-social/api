@@ -2,12 +2,18 @@ import type { Queryable, Schema } from "@colibri-social/appview-db";
 import type { PdsAdmin } from "@colibri-social/space";
 import { and, eq, isNotNull, lte } from "drizzle-orm";
 import { CommunityCredentialError } from "./credential-errors.js";
-import type { CredentialRecord, StoredCredentials } from "./credentials.js";
+import type { CredentialRecord, PasswordLock, StoredCredentials } from "./credentials.js";
 import { generatePassword } from "./crypto.js";
 
 export type HandOverState = {
 	handedOverBy: string;
 	expiresAt: string;
+};
+
+export type HandOverRequest = {
+	email: string;
+	handedOverBy: string;
+	ttlMs?: number;
 };
 
 export type HandOverResult = {
@@ -28,6 +34,7 @@ export type HandOverDeps = {
 	admin: PdsAdmin | null;
 	currentHost?: (community: string) => Promise<string>;
 	now: () => Date;
+	passwordLock: PasswordLock;
 	log?: (event: string, detail: Record<string, unknown>) => void;
 	describe: (community: string) => Promise<CredentialRecord | null>;
 	load: (community: string) => Promise<StoredCredentials | null>;
@@ -50,9 +57,13 @@ export class HandOvers {
 		return current !== null && !sameEndpoint(current, this.deps.pdsService);
 	}
 
-	async start(
+	start(community: string, request: HandOverRequest): Promise<HandOverResult> {
+		return this.deps.passwordLock(community, () => this.giveNewPassword(community, request));
+	}
+
+	private async giveNewPassword(
 		community: string,
-		request: { email: string; handedOverBy: string; ttlMs?: number },
+		request: HandOverRequest,
 	): Promise<HandOverResult> {
 		const unavailable = (message: string) => {
 			return new CommunityCredentialError(community, "handOverUnavailable", message);
@@ -115,20 +126,27 @@ export class HandOvers {
 				continue;
 			}
 
-			const stored = await this.deps.load(community);
-			const admin = this.deps.admin;
+			const reset = await this.deps.passwordLock(community, () => this.takeBack(community));
 
-			if (!stored || !admin) continue;
-
-			const password = generatePassword();
-
-			await admin.updateAccountPassword(community, password);
-			await this.deps.store({ ...stored, password }, {});
-			this.deps.log?.("credentials.handOverExpired", { community });
-			result.reset.push(community);
+			if (reset) result.reset.push(community);
 		}
 
 		return result;
+	}
+
+	private async takeBack(community: string): Promise<boolean> {
+		const stored = await this.deps.load(community);
+		const admin = this.deps.admin;
+
+		if (!stored || !admin) return false;
+
+		const password = generatePassword();
+
+		await admin.updateAccountPassword(community, password);
+		await this.deps.store({ ...stored, password }, {});
+		this.deps.log?.("credentials.handOverExpired", { community });
+
+		return true;
 	}
 
 	async hostChanged(community: string): Promise<boolean> {

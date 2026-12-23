@@ -104,7 +104,7 @@ let database: TestDatabase;
 let published: { space: string; frame: ServerFrame }[];
 let emit: (change: RepoChange) => void;
 let emitSpaceDeleted: (uri: string) => void;
-let disconnect: () => void;
+let disconnect: () => Promise<void>;
 let communityDeletes: string[];
 let authzChanges: string[];
 let forgotten: string[];
@@ -351,15 +351,15 @@ beforeEach(async () => {
 				throw new Error("no identity in tests");
 			},
 		},
-		sync: {
+		syncEngine: {
 			on: (event: string, listener: (arg: never) => void) => {
 				if (event === "changed") emit = listener as (change: RepoChange) => void;
 				if (event === "spaceDeleted") emitSpaceDeleted = listener as (uri: string) => void;
 
 				return () => {};
 			},
-			notifySpaceDeleted: (uri: string) => forgotten.push(uri),
 		},
+		sync: { notifySpaceDeleted: (uri: string) => forgotten.push(uri) },
 		authzChanges: {
 			publish: (change: { community: string }) => authzChanges.push(change.community),
 		},
@@ -482,6 +482,20 @@ describe("connectPipeline", () => {
 
 		expect(message).toMatchObject({ rkey, text: "hello" });
 		expect(message.labels).toEqual([expect.objectContaining({ src: LABELER, val: "spoiler" })]);
+	});
+
+	it("finishes a change it's working on before it counts as disconnected", async () => {
+		const rkey = nextTid();
+		const announced = vi.spyOn(ctx.announce, "message");
+
+		await putMessageRow(rkey);
+		emit(messageChange(rkey));
+
+		expect(announced).not.toHaveBeenCalled();
+
+		await disconnect();
+
+		expect(announced).toHaveBeenCalledTimes(1);
 	});
 
 	it("publishes a message the read replica hasn't replayed yet", async () => {

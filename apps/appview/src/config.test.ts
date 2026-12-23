@@ -62,6 +62,26 @@ describe("APPVIEW_DID_ALIASES", () => {
 	});
 });
 
+describe("SYNC_THREAD", () => {
+	const withThread = (value: string | undefined, databaseUrl: string) => {
+		return loadConfig({
+			...REQUIRED,
+			APPVIEW_DID: "did:web:appview.example.com",
+			SYNC_THREAD: value,
+			DATABASE_URL: databaseUrl,
+		}).SYNC_THREAD;
+	};
+
+	it("is off unless it's set", () => {
+		expect(withThread(undefined, "postgres://db/colibri")).toBe(false);
+		expect(withThread("true", "postgres://db/colibri")).toBe(true);
+	});
+
+	it("needs Postgres", () => {
+		expect(() => withThread("true", "file:./data/colibri.db")).toThrow(/needs a Postgres/);
+	});
+});
+
 describe("DEFAULT_COMMUNITY_DID", () => {
 	const withDefault = (value: string | undefined) => {
 		return loadConfig({

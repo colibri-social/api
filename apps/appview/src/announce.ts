@@ -5,7 +5,7 @@ import type { NotifyWriteHint } from "@colibri-social/space-sync";
 import { eq } from "drizzle-orm";
 import type { EventBus } from "./bus.js";
 import type { ClusterOrder, OrderResult } from "./cluster/orders.js";
-import type { AppContext } from "./context.js";
+import type { BaseContext } from "./context-base.js";
 import type { CommunityView } from "./views/community.js";
 import type { ThreadRow, ThreadViews } from "./views/thread.js";
 import type { VoiceCommand } from "./voice-calls.js";
@@ -50,7 +50,8 @@ export type EventMessage =
 			space: string;
 			author: string;
 			hint: NotifyWriteHint;
-	  };
+	  }
+	| { t: "renewalHint"; space: string; spaceRev: string };
 
 export type Announcer = {
 	toCommunity(community: string, frame: ServerFrame): void;
@@ -76,6 +77,7 @@ export type Announcer = {
 	voiceCommand(node: string, command: VoiceCommand): void;
 	clusterOrderResult(result: OrderResult): void;
 	syncHint(space: string, author: string, hint: NotifyWriteHint): void;
+	renewalHint(space: string, spaceRev: string): void;
 };
 
 export const silentAnnouncer: Announcer = {
@@ -93,6 +95,7 @@ export const silentAnnouncer: Announcer = {
 	voiceCommand: () => {},
 	clusterOrderResult: () => {},
 	syncHint: () => {},
+	renewalHint: () => {},
 };
 
 export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Announcer => {
@@ -127,13 +130,16 @@ export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Anno
 		syncHint: (space, author, hint) => {
 			bus.publish({ t: "syncHint", space, author, hint });
 		},
+		renewalHint: (space, spaceRev) => {
+			bus.publish({ t: "renewalHint", space, spaceRev });
+		},
 	};
 };
 
 type Lifecycle = "create" | "update" | "delete";
 
 export const threadFrameForBridges = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	threads: ThreadViews,
 	row: ThreadRow,
 	event: "create" | "update",
@@ -411,7 +417,7 @@ export const communityProgressEvent = (progress: {
 };
 
 export const announceToCommunities = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	frame: ServerFrame,
 ): Promise<void> => {
@@ -428,7 +434,7 @@ export const announceToCommunities = async (
 };
 
 export const announceApplication = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	event: "create" | "approve" | "dismiss" | "undismiss",
 	community: string,
 	subject: string,
@@ -448,7 +454,7 @@ export const announceApplication = (
 };
 
 export const announceBridgeUpdate = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	event: "rooms" | "backfill",
 	community: string,
 	registration: string,
@@ -469,7 +475,7 @@ export const announceBridgeUpdate = (
 };
 
 export const announceInvitation = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	event: "create" | "delete",
 	community: string,
 	code: string,

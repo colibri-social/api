@@ -21,7 +21,7 @@ import {
 	movedOutOfMany,
 } from "@colibri-social/projections";
 import { and, asc, desc, eq, inArray, lt } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { labelReads } from "../label-reads.js";
 import type { ChannelSummary } from "./channel.js";
 import {
@@ -88,7 +88,7 @@ type FirstLook = {
 };
 
 const hiddenAmong = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	rows: readonly MessageRow[],
 	sources: readonly string[],
 ): Promise<HiddenBySpace> => {
@@ -99,7 +99,7 @@ const hiddenAmong = async (
 };
 
 const latestVisible = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	viewer: string,
 	authz: ActorAuthz,

@@ -49,6 +49,17 @@ describe("ExpiringMap", () => {
 		expect(map.size).toBe(1);
 	});
 
+	it("hands out every current value once", () => {
+		map.set("a", "first");
+		now = 500;
+		map.set("b", "second");
+		now = 1_000;
+
+		expect(map.takeAll()).toEqual(["second"]);
+		expect(map.takeAll()).toEqual([]);
+		expect(map.size).toBe(0);
+	});
+
 	it("forgets a deleted value", () => {
 		map.set("a", "first");
 		map.delete("a");

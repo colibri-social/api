@@ -4,8 +4,12 @@ import type { CredentialStorage, StoredCredential } from "@colibri-social/space"
 const IN_MEMORY = { ttlMs: 10 * 60 * 1000, maxEntries: 50_000 };
 const RELOAD_BEFORE_EXPIRY_MS = 5 * 60 * 1000;
 
+export type RevocableCredentialStorage = CredentialStorage & {
+	forgetRejected(space: string, credential: string): Promise<void>;
+};
+
 export const rememberedCredentials = (
-	storage: CredentialStorage,
+	storage: RevocableCredentialStorage,
 	now: () => number = Date.now,
 ): CredentialStorage => {
 	const inMemory = new ExpiringMap<StoredCredential>({ ...IN_MEMORY, now });
@@ -29,8 +33,16 @@ export const rememberedCredentials = (
 			inMemory.set(space, credential);
 		},
 		forget: async (space) => {
+			const rejected = inMemory.get(space);
+
 			inMemory.delete(space);
-			await storage.forget(space);
+
+			if (rejected) {
+				await storage.forgetRejected(space, rejected.credential);
+			} else {
+				await storage.forget(space);
+			}
+
 			inMemory.delete(space);
 		},
 	};

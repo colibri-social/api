@@ -1,6 +1,6 @@
 import { type EmojiRegistry, emojiRegistry } from "@colibri-social/emoji";
 import { and, eq, getTableColumns, sql, type Table } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { emojiUri } from "./catalog.js";
 
 export type EmojiRecordChange = {
@@ -11,7 +11,7 @@ export type EmojiRecordChange = {
 	value: Record<string, unknown> | null;
 };
 
-type Tables = AppContext["database"]["tables"];
+type Tables = BaseContext["database"]["tables"];
 
 type ItemRow = Tables["emojiItems"]["$inferInsert"];
 
@@ -135,7 +135,7 @@ const keyOf = (table: Tables["emojiItems" | "emojiPacks" | "emojiPackItems"], ke
 };
 
 export const loadKnownEmojiRecords = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 ): Promise<KnownEmojiRecords> => {
 	const { db, tables } = ctx.database;
@@ -167,7 +167,7 @@ export const loadKnownEmojiRecords = async (
 };
 
 export const writeEmojiChanges = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	changes: readonly EmojiRecordChange[],
 	registry: EmojiRegistry = emojiRegistry,
 	known?: KnownEmojiRecords,
@@ -237,7 +237,7 @@ export const writeEmojiChanges = async (
 };
 
 export const applyEmojiChange = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	change: EmojiRecordChange,
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<boolean> => {

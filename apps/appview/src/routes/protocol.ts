@@ -91,9 +91,7 @@ export const registerProtocolRoutes = ({ server, ctx, auth }: RouteDeps): void =
 			await assertToken(space.uri, input.body.token);
 
 			if (update.$type === defs.repoWrite.$type && defs.repoWrite.isTypeOf(update)) {
-				await ctx.sync.hostNotified(update.repo);
-
-				ctx.sync.notifyWrite(space.uri, update.repo, {
+				await ctx.sync.notifyHostWrite(space.uri, update.repo, {
 					rev: update.repoRev,
 					spaceRev: update.spaceRev,
 					prevSpaceRev: update.prevSpaceRev,
@@ -115,11 +113,7 @@ export const registerProtocolRoutes = ({ server, ctx, auth }: RouteDeps): void =
 			}
 
 			if (update.$type === notices.spaceDeleted.$type) {
-				void ctx.sync
-					.confirmSpaceDeleted(space.uri)
-					.catch((error: unknown) =>
-						ctx.log.warn({ space: space.uri, err: error }, "space.deleteCheckFailed"),
-					);
+				ctx.sync.confirmSpaceDeleted(space.uri);
 
 				return;
 			}
@@ -128,11 +122,7 @@ export const registerProtocolRoutes = ({ server, ctx, auth }: RouteDeps): void =
 				update.$type === notices.registrationExpired.$type &&
 				notices.registrationExpired.isTypeOf(update)
 			) {
-				void ctx.sync
-					.renewLapsedRegistration(space.uri, update.spaceRev)
-					.catch((error: unknown) =>
-						ctx.log.warn({ space: space.uri, err: error }, "registration.renewFailed"),
-					);
+				void ctx.sync.renewLapsedRegistration(space.uri, update.spaceRev);
 			}
 		},
 	});

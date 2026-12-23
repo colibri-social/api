@@ -9,10 +9,10 @@ const contextWith = (pending: PendingWrite[]) => {
 	const syncHint = vi.fn();
 
 	const ctx = {
-		sync: { pendingWrites: () => pending },
+		syncEngine: { pendingWrites: () => pending },
 		announce: { syncHint },
 		log: { info: vi.fn() },
-	} as unknown as Pick<AppContext, "sync" | "announce" | "log">;
+	} as unknown as Pick<AppContext, "syncEngine" | "announce" | "log">;
 
 	return { ctx, syncHint };
 };

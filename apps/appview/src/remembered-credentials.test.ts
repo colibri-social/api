@@ -1,7 +1,8 @@
+import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import type { CredentialStorage, StoredCredential } from "@colibri-social/space";
-import { inMemoryCredentialStorage } from "@colibri-social/space";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { rememberedCredentials } from "./remembered-credentials.js";
+import { drizzleCredentialStorage } from "./stores.js";
 
 const SPACE = "at://did:plc:community/social.colibri.channel/general" as Parameters<
 	CredentialStorage["load"]
@@ -11,6 +12,7 @@ const MINUTE = 60_000;
 
 let now: number;
 let loads: number;
+let testDatabase: TestDatabase;
 let database: CredentialStorage;
 let credentials: CredentialStorage;
 
@@ -23,22 +25,33 @@ const credentialUntil = (name: string, expiresAt: number): StoredCredential => {
 	};
 };
 
-beforeEach(() => {
+beforeAll(async () => {
+	testDatabase = await openTestDatabase();
+});
+
+afterAll(async () => {
+	await testDatabase.destroy();
+});
+
+beforeEach(async () => {
 	now = 0;
 	loads = 0;
 
-	const stored = inMemoryCredentialStorage();
+	const stored = drizzleCredentialStorage(testDatabase);
 
-	database = {
+	await stored.forget(SPACE);
+
+	const counted = {
 		...stored,
-		load: async (space) => {
+		load: async (space: Parameters<CredentialStorage["load"]>[0]) => {
 			loads += 1;
 
 			return stored.load(space);
 		},
 	};
 
-	credentials = rememberedCredentials(database, () => now);
+	database = counted;
+	credentials = rememberedCredentials(counted, () => now);
 });
 
 describe("rememberedCredentials", () => {
@@ -88,6 +101,21 @@ describe("rememberedCredentials", () => {
 		await credentials.forget(SPACE);
 
 		expect(await credentials.load(SPACE)).toBeNull();
+		expect(await database.load(SPACE)).toBeNull();
+	});
+
+	it("keeps a newer credential from another node when the remembered one is rejected", async () => {
+		await credentials.save(SPACE, credentialUntil("rejected", 60 * MINUTE));
+		await database.save(SPACE, credentialUntil("newer", 60 * MINUTE));
+		await credentials.forget(SPACE);
+
+		expect((await credentials.load(SPACE))?.credential).toBe("newer");
+	});
+
+	it("deletes the stored credential when it remembers none", async () => {
+		await database.save(SPACE, credentialUntil("stored", 60 * MINUTE));
+		await credentials.forget(SPACE);
+
 		expect(await database.load(SPACE)).toBeNull();
 	});
 

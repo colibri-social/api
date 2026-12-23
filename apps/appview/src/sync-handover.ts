@@ -1,9 +1,9 @@
 import type { AppContext } from "./context.js";
 
 export const handOverPendingWrites = (
-	ctx: Pick<AppContext, "sync" | "announce" | "log">,
+	ctx: Pick<AppContext, "syncEngine" | "announce" | "log">,
 ): number => {
-	const pending = ctx.sync.pendingWrites().filter((write) => write.hint.trigger !== "sweep");
+	const pending = ctx.syncEngine.pendingWrites().filter((write) => write.hint.trigger !== "sweep");
 
 	for (const write of pending) {
 		ctx.announce.syncHint(write.space, write.author, write.hint);

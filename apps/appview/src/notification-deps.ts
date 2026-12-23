@@ -2,13 +2,13 @@ import type { ChannelState, ThreadState } from "@colibri-social/community";
 import { decideSpaceAccess } from "@colibri-social/community";
 import type { NotificationDeps } from "@colibri-social/notifications";
 import { isChannelSpace, isThreadSpace, spaceContextFor } from "@colibri-social/projections";
-import type { AppContext } from "./context.js";
+import type { BaseContext } from "./context-base.js";
 import { labelSources } from "./views/channel-policy.js";
 
 export type SpaceStates = { channel: ChannelState | null; thread: ThreadState | null };
 
 export const mayReadStates = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: { spaceType: string; community: string },
 	states: SpaceStates,
 	did: string,
@@ -26,7 +26,7 @@ export const mayReadStates = async (
 	}).authorized;
 };
 
-const mayReadSpace = async (ctx: AppContext, space: string, did: string): Promise<boolean> => {
+const mayReadSpace = async (ctx: BaseContext, space: string, did: string): Promise<boolean> => {
 	const context = spaceContextFor(space);
 
 	if (!context?.community) return true;
@@ -42,7 +42,7 @@ const mayReadSpace = async (ctx: AppContext, space: string, did: string): Promis
 	);
 };
 
-export const notificationDeps = (ctx: AppContext): NotificationDeps => {
+export const notificationDeps = (ctx: BaseContext): NotificationDeps => {
 	return {
 		db: ctx.database.db,
 		tables: ctx.database.tables,

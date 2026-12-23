@@ -45,7 +45,7 @@ import {
 	seenEvent,
 	threadEvent,
 } from "./announce.js";
-import type { AppContext } from "./context.js";
+import type { BaseContext } from "./context-base.js";
 import { republishWhenPreviewsSettle } from "./embed-republish.js";
 import { ensureEmojiTracked } from "./emoji/backfill.js";
 import { announceLibrary } from "./emoji/library.js";
@@ -62,7 +62,6 @@ import { ChannelViews, type LatePreviewTarget, type MessageView } from "./views/
 import { CommunityViews } from "./views/community.js";
 import { ThreadViews } from "./views/thread.js";
 import { publishThreadToUser } from "./views/thread-follows.js";
-import type { ServerFrame } from "./ws/events.js";
 
 type ServableNotification = {
 	row: IndexedNotificationRow;
@@ -73,7 +72,7 @@ const SLOW_DELIVERY_MS = 2_000;
 const RECOVERED_LIVE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 type Deps = {
-	ctx: AppContext;
+	ctx: BaseContext;
 };
 
 type LabelValue = {
@@ -203,11 +202,11 @@ const readCursorsOf = (value: Record<string, unknown>): { channel: string; curso
 	});
 };
 
-const readingOwnWrites = (ctx: AppContext): AppContext => {
+const readingOwnWrites = (ctx: BaseContext): BaseContext => {
 	return { ...ctx, database: { ...ctx.database, db: ctx.database.primary } };
 };
 
-export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
+export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) => {
 	const ctx = readingOwnWrites(shared);
 	const actors = new ActorViews(ctx);
 	const channels = new ChannelViews(ctx, actors);
@@ -227,7 +226,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		ctx.authzChanges.publish({ community, collection: COLLECTIONS.member });
 	};
 
-	const unsubscribeDeleted = ctx.sync.on("spaceDeleted", (uri) => {
+	const unsubscribeDeleted = ctx.syncEngine.on("spaceDeleted", (uri) => {
 		const space = spaceContextFor(uri);
 
 		if (!space?.community) return;
@@ -258,10 +257,10 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		});
 	});
 
-	const unsubscribeFailed = ctx.sync.on("failed", () => count("syncFailures"));
+	const unsubscribeFailed = ctx.syncEngine.on("failed", () => count("syncFailures"));
 
 	const stopQueue = observe("syncQueue", () => {
-		const stats = ctx.sync.queueStats;
+		const stats = ctx.syncEngine.queueStats;
 
 		return [
 			{ value: stats.pending, attributes: { state: "pending" } },
@@ -269,7 +268,9 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		];
 	});
 
-	const unsubscribe = ctx.sync.on("changed", (change) => {
+	const running = new Set<Promise<void>>();
+
+	const unsubscribe = ctx.syncEngine.on("changed", (change) => {
 		const { timing } = change;
 
 		if (timing?.notifiedAt) {
@@ -278,10 +279,14 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 			});
 		}
 
-		void handle(change).catch((error) => {
-			reportFailure(error, { stage: "pipeline", space: change.space });
-			ctx.log.warn({ space: change.space, author: change.author, error }, "pipeline.failed");
-		});
+		const run = handle(change)
+			.catch((error) => {
+				reportFailure(error, { stage: "pipeline", space: change.space });
+				ctx.log.warn({ space: change.space, author: change.author, error }, "pipeline.failed");
+			})
+			.finally(() => running.delete(run));
+
+		running.add(run);
 	});
 
 	const push = pushDelivery(ctx);
@@ -1036,11 +1041,12 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		logDelivery(change, publishedMessages);
 	};
 
-	return () => {
+	return async () => {
 		unsubscribe();
 		unsubscribeDeleted();
 		unsubscribeFailed();
 		stopQueue();
 		push.close();
+		await Promise.all(running);
 	};
 };

@@ -16,7 +16,7 @@ import pg from "pg";
 import { REPLAY_WAIT_MS } from "../bus.js";
 import type { AppContext } from "../context.js";
 import { POLYFILL_BLOB_MAX_BYTES } from "../polyfill/blobs.js";
-import { resolveVersion } from "../routes/server.js";
+import { resolveVersion } from "../version.js";
 import { createAnsibleRunner } from "./ansible.js";
 import { type Cloudflare, createCloudflare, parseGeoRegions } from "./cloudflare.js";
 import { ControlClient } from "./control-client.js";

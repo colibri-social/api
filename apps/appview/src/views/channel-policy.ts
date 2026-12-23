@@ -1,18 +1,18 @@
 import { type ActorAuthz, has } from "@colibri-social/community";
 import { parseSpaceRef } from "@colibri-social/space";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import type { ActorViews } from "./actor.js";
 import type { ReadPolicy } from "./channel.js";
 
-export type ChannelDeps = { ctx: AppContext; actors: ActorViews };
+export type ChannelDeps = { ctx: BaseContext; actors: ActorViews };
 
-export const labelSources = async (ctx: AppContext, community: string): Promise<string[]> => {
+export const labelSources = async (ctx: BaseContext, community: string): Promise<string[]> => {
 	const row = await ctx.loader.community(community);
 
 	return [...new Set([...(row?.labelers ?? []), community])];
 };
 
-const seesHidden = async (ctx: AppContext, authz: ActorAuthz, space: string): Promise<boolean> => {
+const seesHidden = async (ctx: BaseContext, authz: ActorAuthz, space: string): Promise<boolean> => {
 	const parsed = parseSpaceRef(space);
 	const { channel } = await ctx.loader.spaceStates(parsed.uri, parsed.spaceType);
 
@@ -20,7 +20,7 @@ const seesHidden = async (ctx: AppContext, authz: ActorAuthz, space: string): Pr
 };
 
 export const readPolicy = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	viewer: string | null,
 	authz?: ActorAuthz,

@@ -8,7 +8,7 @@ import {
 	social,
 } from "@colibri-social/lexicons";
 import { and, asc, count, eq, gt } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
 import type { CommunityView } from "../views/community.js";
@@ -30,7 +30,7 @@ const forbidden = (message: string) => {
 	return new InvalidRequestError(message, "Forbidden");
 };
 
-export const countMembers = async (ctx: AppContext, community: string): Promise<number> => {
+export const countMembers = async (ctx: BaseContext, community: string): Promise<number> => {
 	const [row] = await ctx.database.db
 		.select({ value: count() })
 		.from(ctx.database.tables.members)
@@ -39,7 +39,10 @@ export const countMembers = async (ctx: AppContext, community: string): Promise<
 	return row?.value ?? 0;
 };
 
-const resolveCommunityDid = async (ctx: AppContext, identifier: string): Promise<string | null> => {
+const resolveCommunityDid = async (
+	ctx: BaseContext,
+	identifier: string,
+): Promise<string | null> => {
 	if (identifier.startsWith("did:")) return identifier;
 
 	const identity = await ctx.identity.resolveAtIdentifier(identifier).catch(() => null);
@@ -47,7 +50,7 @@ const resolveCommunityDid = async (ctx: AppContext, identifier: string): Promise
 	return identity?.did ?? null;
 };
 
-const requireCommunity = async (ctx: AppContext, community: string) => {
+const requireCommunity = async (ctx: BaseContext, community: string) => {
 	const row = await ctx.loader.community(community);
 
 	if (!row) throw communityNotFound();
@@ -55,7 +58,7 @@ const requireCommunity = async (ctx: AppContext, community: string) => {
 	return row;
 };
 
-const requireMembership = async (ctx: AppContext, community: string, actor: string) => {
+const requireMembership = async (ctx: BaseContext, community: string, actor: string) => {
 	const authz = await ctx.loader.authz(community, actor);
 
 	if (authz.isBanned) throw forbidden("you are banned from this community");
@@ -87,7 +90,7 @@ const invitationView = (row: {
 };
 
 export const handleGetCommunity = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	communities: CommunityViews,
 	identifier: string,
 	callerDid: string,
@@ -113,7 +116,7 @@ export const handleGetCommunity = async (
 };
 
 const handleListCategories = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	communities: CommunityViews,
 	community: string,
 	callerDid: string,
@@ -126,7 +129,7 @@ const handleListCategories = async (
 };
 
 export const handleListChannels = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	communities: CommunityViews,
 	community: string,
 	callerDid: string,
@@ -139,7 +142,7 @@ export const handleListChannels = async (
 };
 
 const handleListRoles = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	communities: CommunityViews,
 	community: string,
 	callerDid: string,
@@ -151,7 +154,7 @@ const handleListRoles = async (
 };
 
 const handleListMembers = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	communities: CommunityViews,
 	community: string,
 	callerDid: string,
@@ -166,7 +169,7 @@ const handleListMembers = async (
 };
 
 export const handleGetInvitation = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	communities: CommunityViews,
 	code: string,
 	callerDid: string | null,
@@ -197,7 +200,7 @@ export const handleGetInvitation = async (
 };
 
 const handleListInvitations = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	community: string,
 	callerDid: string,
 	options: { limit: number; cursor?: string },

@@ -22,6 +22,7 @@ import { eventDelivery } from "./event-delivery.js";
 import { backfillHostRecords } from "./federation/host-records.js";
 import { HandOverSweeper, hostIdentityChanged } from "./hand-overs.js";
 import { healOwnerRolePermissions } from "./heal.js";
+import { createHeldHints } from "./held-hints.js";
 import { Jetstream } from "./jetstream.js";
 import { startLoadShedding } from "./load-shedding.js";
 import { createLoadWatch } from "./load-watch.js";
@@ -30,18 +31,22 @@ import { createLogger } from "./logger.js";
 import { observe, startMetrics } from "./metrics.js";
 import { migrationJobs } from "./migrations.js";
 import { NotificationPruner } from "./notification-prune.js";
+import { createOpenRenewals } from "./open-renewals.js";
 import { createPdsSoftware } from "./pds-software.js";
 import { createPdsStats } from "./pds-stats.js";
 import { connectPipeline } from "./pipeline.js";
 import { PolyfillBlobSweeper } from "./polyfill/blobs.js";
 import { createPolyfillUsage } from "./polyfill/usage.js";
 import { resyncBrokenCids } from "./resync-broken-cids.js";
-import { resolveVersion } from "./routes/server.js";
+import { heapSamples, observeDatabasePools } from "./runtime-gauges.js";
 import { installFatalHandlers, startErrorReporting, stopErrorReporting } from "./sentry.js";
 import { createAppServer } from "./server.js";
 import { handOverPendingWrites } from "./sync-handover.js";
+import { threadConfigs } from "./sync-thread/config.js";
+import { inProcessRunner, type SyncRunner, threadRunner } from "./sync-thread/runner.js";
 import { startTelemetry } from "./telemetry.js";
 import { createUserCount, type UserWindow } from "./user-count.js";
+import { resolveVersion } from "./version.js";
 import type { ParticipantRow } from "./voice-calls.js";
 import { EventServer } from "./ws/events.js";
 import { VoiceServer } from "./ws/voice.js";
@@ -72,7 +77,11 @@ const sweepVoiceParticipants = async (ctx: AppContext): Promise<void> => {
 	announceVoiceLeaves(ctx, await ctx.voiceCalls.sweep());
 };
 
-const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<MainJobs> => {
+const startMainJobs = async (
+	ctx: AppContext,
+	events: EventServer,
+	sync: SyncRunner,
+): Promise<MainJobs> => {
 	const jetstream = new Jetstream(ctx, {
 		onIdentity: (did) => {
 			void hostIdentityChanged(ctx, did).catch((error: unknown) =>
@@ -91,7 +100,7 @@ const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<Main
 		log: ctx.log,
 	});
 
-	void ctx.sync.start().catch((error: unknown) => ctx.log.warn({ err: error }, "sync.startFailed"));
+	sync.start();
 
 	await jetstream.start();
 	activities.start();
@@ -173,10 +182,13 @@ const startMainJobs = async (ctx: AppContext, events: EventServer): Promise<Main
 			notificationPruner.stop();
 			polyfillBlobSweeper.stop();
 			telemetry.stop();
-			ctx.sync.pause();
+
+			const syncStopped = sync.stop();
+
 			await jetstream.stop();
 			await activities.stop();
 			await handOvers.stop();
+			await syncStopped;
 		},
 	};
 };
@@ -204,13 +216,7 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 
 	observe("buildInfo", () => [{ value: 1, attributes: { version } }]);
 
-	observe("dbPoolClients", () => {
-		return ctx.database.poolStats().flatMap(({ pool, total, idle, waiting }) => [
-			{ value: total, attributes: { pool, state: "total" } },
-			{ value: idle, attributes: { pool, state: "idle" } },
-			{ value: waiting, attributes: { pool, state: "waiting" } },
-		]);
-	});
+	observeDatabasePools(ctx.database);
 
 	observe("connections", () => [
 		{ value: events.connectionCount, attributes: { kind: "events" } },
@@ -221,16 +227,10 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 	observe("writeMode", () => [{ value: WRITE_MODES[ctx.writeProxy?.mode ?? "normal"] }]);
 	observe("writeQueue", () => [{ value: ctx.writeProxy?.waiting ?? 0 }]);
 
-	observe("processMemory", () => {
-		const usage = process.memoryUsage();
-
-		return [
-			{ value: usage.rss, attributes: { kind: "rss" } },
-			{ value: usage.heapUsed, attributes: { kind: "heap_used" } },
-			{ value: usage.heapTotal, attributes: { kind: "heap_total" } },
-			{ value: usage.external, attributes: { kind: "external" } },
-		];
-	});
+	observe("processMemory", () => [
+		{ value: process.memoryUsage.rss(), attributes: { kind: "rss" } },
+		...heapSamples(),
+	]);
 
 	const polyfillUsage = createPolyfillUsage(ctx.database);
 
@@ -415,11 +415,13 @@ const observeNode = (ctx: AppContext, events: EventServer, voice: VoiceServer): 
 };
 
 const main = async (): Promise<void> => {
-	const config = loadConfig(
+	const loaded = loadConfig(
 		await resolveClusterEnv(process.env, {
 			log: (message) => process.stderr.write(`cluster: ${message}\n`),
 		}),
 	);
+
+	const { main: config, sync: syncConfig } = threadConfigs(loaded);
 
 	installFatalHandlers(createLogger(config));
 
@@ -517,12 +519,32 @@ const main = async (): Promise<void> => {
 		ctx.log.warn({ node: ctx.nodeId, networkParked }, "node.parked");
 	}
 
+	const sync = config.SYNC_THREAD
+		? threadRunner({
+				ctx,
+				config: syncConfig,
+				onDied: (error) => {
+					ctx.log.error({ err: error }, "syncThread.died");
+					void shutdown("sync-thread-died", 1);
+				},
+			})
+		: inProcessRunner(ctx);
+
+	const canBecomeMain = roles.has("main") || roles.has("failover");
+	const heldHints = canBecomeMain ? createHeldHints() : undefined;
+	const heldRenewals = canBecomeMain ? createOpenRenewals() : undefined;
+
 	const stopDelivery = bus.subscribe(
 		eventDelivery({
 			ctx,
 			events,
-			authz: (change) => ctx.authzChanges.deliver(change),
+			authz: (change) => {
+				ctx.authzChanges.deliver(change);
+				sync.authzChanged(change);
+			},
 			isMain: () => holdsMain,
+			heldHints,
+			heldRenewals,
 			voice: (command) => voice.apply(command),
 			cluster: async (order) => cluster?.order(order),
 		}),
@@ -559,7 +581,7 @@ const main = async (): Promise<void> => {
 		voice.attach(http);
 	}
 
-	const mainJobs = mainJobsSlot(() => startMainJobs(ctx, events));
+	const mainJobs = mainJobsSlot(() => startMainJobs(ctx, events, sync));
 	let shuttingDown = false;
 	let skipDrain: () => void = () => {};
 
@@ -713,7 +735,7 @@ const main = async (): Promise<void> => {
 			await cluster?.stop();
 		});
 
-		await step("pipeline", () => disconnectPipeline());
+		await step("pipeline", () => void disconnectPipeline());
 		await step("error-reporting", () => stopErrorReporting());
 		await step("main-lock", () => mainRole.stop());
 		await step("events", () => events.close());
@@ -779,6 +801,14 @@ const main = async (): Promise<void> => {
 				return;
 			}
 
+			const taken = heldHints?.applyTo(ctx.sync) ?? 0;
+
+			if (taken > 0) ctx.log.info({ writes: taken }, "sync.pendingTakenOver");
+
+			const renewals = heldRenewals?.applyTo(ctx.sync.renewLapsedRegistration) ?? 0;
+
+			if (renewals > 0) ctx.log.info({ renewals }, "sync.renewalsTakenOver");
+
 			cluster?.checkForUpdate();
 		},
 		onReleasing: async () => {
@@ -789,6 +819,7 @@ const main = async (): Promise<void> => {
 		},
 		onLost: (error) => {
 			holdsMain = false;
+			sync.kill();
 			ctx.log.error({ err: error }, "main.lost");
 			void shutdown("main-lock-lost", 1);
 		},
@@ -797,7 +828,7 @@ const main = async (): Promise<void> => {
 
 	yieldMainTo = (target) => mainRole.yieldTo(target);
 
-	if (roles.has("main") || roles.has("failover")) {
+	if (canBecomeMain) {
 		mainRole.contend();
 	}
 

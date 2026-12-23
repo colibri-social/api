@@ -1,7 +1,7 @@
 import type { SuppressionDeps } from "@colibri-social/projections";
-import type { AppContext } from "./context.js";
+import type { BaseContext } from "./context-base.js";
 
-export const labelReads = (ctx: AppContext): SuppressionDeps => {
+export const labelReads = (ctx: BaseContext): SuppressionDeps => {
 	return {
 		db: ctx.database.db,
 		tables: ctx.database.tables,

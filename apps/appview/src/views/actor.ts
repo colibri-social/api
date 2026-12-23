@@ -12,7 +12,7 @@ import {
 } from "@colibri-social/lexicons";
 import type { NotificationAuthors } from "@colibri-social/notifications";
 import { PdsClient, tryParseSpaceRef, XrpcError } from "@colibri-social/space";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { signBlobUrl } from "../media-token.js";
 import { presenceOf } from "../presence.js";
 import { loadActivities } from "./activity.js";
@@ -81,7 +81,7 @@ const resolve = (colibri: ColibriProfile | null, bsky: BlueskyProfile | null) =>
 };
 
 export class ActorViews {
-	constructor(private readonly ctx: AppContext) {}
+	constructor(private readonly ctx: BaseContext) {}
 
 	private blobUrl(
 		did: string,

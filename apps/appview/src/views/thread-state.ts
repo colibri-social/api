@@ -1,13 +1,13 @@
 import type { ChannelState } from "@colibri-social/community";
 import { and, count, eq, inArray } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { newestAuthors } from "./newest-messages.js";
 
 const PARTICIPANT_LIMIT = 5;
 const PARTICIPANT_SCAN = 200;
 
 export const messageCounts = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	spaces: string[],
 ): Promise<Map<string, number>> => {
 	if (spaces.length === 0) return new Map();
@@ -24,7 +24,7 @@ export const messageCounts = async (
 };
 
 export const recentParticipants = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	spaces: string[],
 ): Promise<Map<string, string[]>> => {
 	const participants = new Map<string, string[]>(spaces.map((space) => [space, []]));
@@ -41,7 +41,7 @@ export const recentParticipants = async (
 };
 
 export const viewerMutes = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	spaces: string[],
 	viewer: string,
 ): Promise<Set<string>> => {
@@ -58,7 +58,7 @@ export const viewerMutes = async (
 };
 
 export const viewerCursors = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	community: string,
 	skeys: string[],
 	viewer: string,
@@ -78,7 +78,7 @@ export const viewerCursors = async (
 };
 
 export const channelStates = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	spaces: string[],
 ): Promise<Map<string, ChannelState>> => {
 	const states = new Map<string, ChannelState>();

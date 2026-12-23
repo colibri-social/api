@@ -1,7 +1,7 @@
 import { type EmojiRegistry, emojiRegistry } from "@colibri-social/emoji";
 import { communitySpaces, type social } from "@colibri-social/lexicons";
 import { asc, eq, inArray } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { signBlobUrl } from "../media-token.js";
 import { ActorViews } from "../views/actor.js";
 import { ensureEmojiTracked, isEmojiTracked } from "./backfill.js";
@@ -10,7 +10,7 @@ import { type CatalogView, loadCatalog, parseEmojiUri } from "./catalog.js";
 export type FollowView = social.colibri.beta.emoji.defs.FollowView;
 export type LibraryView = social.colibri.beta.emoji.defs.LibraryView;
 type EmojiOwner = social.colibri.beta.emoji.defs.EmojiOwner;
-type FollowRow = AppContext["database"]["tables"]["emojiFollows"]["$inferSelect"];
+type FollowRow = BaseContext["database"]["tables"]["emojiFollows"]["$inferSelect"];
 
 export type FollowKind = "pack" | "emoji";
 
@@ -31,7 +31,7 @@ export const followKindOf = (
 };
 
 const communityPicture = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	cid: string | null,
 	viewer: string,
@@ -49,7 +49,7 @@ const communityPicture = (
 };
 
 const loadOwners = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	dids: readonly string[],
 	viewer: string,
 ): Promise<Map<string, EmojiOwner>> => {
@@ -98,7 +98,7 @@ const loadOwners = async (
 };
 
 const reachable = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	registry: EmojiRegistry,
 ): Promise<boolean> => {
@@ -157,7 +157,7 @@ const resolveFollow = (
 };
 
 export const loadLibrary = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<LibraryView> => {
@@ -211,7 +211,7 @@ const emojiLibraryEvent = (library: LibraryView) => {
 };
 
 export const announceLibrary = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	did: string,
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<LibraryView> => {
@@ -222,7 +222,7 @@ export const announceLibrary = async (
 	return library;
 };
 
-const followersOf = async (ctx: AppContext, owner: string): Promise<string[]> => {
+const followersOf = async (ctx: BaseContext, owner: string): Promise<string[]> => {
 	const table = ctx.database.tables.emojiFollows;
 
 	const rows = await ctx.database.db
@@ -234,7 +234,7 @@ const followersOf = async (ctx: AppContext, owner: string): Promise<string[]> =>
 };
 
 const announceToFollowers = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<void> => {
@@ -254,7 +254,7 @@ const emojiEvent = (catalog: CatalogView) => {
 };
 
 export const announceEmoji = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	audience: "community" | "user",
 	registry: EmojiRegistry = emojiRegistry,

@@ -1,12 +1,12 @@
 import type { MessageView } from "./announce.js";
-import type { AppContext } from "./context.js";
+import type { BaseContext } from "./context-base.js";
 import { fireAndForget } from "./fire-and-forget.js";
 import type { ChannelViews, LatePreviewTarget } from "./views/channel.js";
 
 const settling = new Set<string>();
 
 export const republishWhenPreviewsSettle = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	channels: ChannelViews,
 	publish: (space: string, message: MessageView) => void,
 	target: LatePreviewTarget,

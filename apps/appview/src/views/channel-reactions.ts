@@ -2,7 +2,7 @@ import type { BridgedAttribution, ReactionEmojiRef, Schema } from "@colibri-soci
 import { asDid, asTid } from "@colibri-social/lexicons";
 import { hiddenFrom, messageLabels, messageRefKey } from "@colibri-social/projections";
 import { and, eq, inArray } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import type { ReactionView } from "./channel.js";
 import type { MessageKey } from "./channel-moves.js";
 import { readPolicy } from "./channel-policy.js";
@@ -73,7 +73,7 @@ export const aggregateReactions = (rows: ReactionRow[], viewer: string | null): 
 };
 
 export const fetchReactionsByTargets = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	targets: MessageKey[],
 ): Promise<Map<string, ReactionRow[]>> => {
@@ -114,7 +114,7 @@ export const fetchReactionsByTargets = async (
 };
 
 export const reactionPage = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	space: string,
 	target: MessageKey,
 	viewer: string | null,

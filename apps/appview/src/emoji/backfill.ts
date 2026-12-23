@@ -3,7 +3,7 @@ import type { social } from "@colibri-social/lexicons";
 import { PdsClient, XrpcError } from "@colibri-social/space";
 import { HostBackoff, rateLimitDelayMs } from "@colibri-social/space-sync";
 import { eq } from "drizzle-orm";
-import type { AppContext } from "../context.js";
+import type { BaseContext } from "../context-base.js";
 import { upstreamRateLimited } from "../xrpc-errors.js";
 import { emojiUri, loadEmojis, parseEmojiUri } from "./catalog.js";
 import {
@@ -41,7 +41,7 @@ export const forgetAbsentEmoji = () => {
 	return absentUntil.clear();
 };
 
-export const isEmojiTracked = async (ctx: AppContext, owner: string): Promise<boolean> => {
+export const isEmojiTracked = async (ctx: BaseContext, owner: string): Promise<boolean> => {
 	const [row] = await ctx.database.db
 		.select({ owner: ctx.database.tables.emojiBackfills.owner })
 		.from(ctx.database.tables.emojiBackfills)
@@ -73,7 +73,7 @@ const listOrEmpty = async (
 	}
 };
 
-export const pdsClientFor = async (ctx: AppContext, did: string): Promise<PdsClient> => {
+export const pdsClientFor = async (ctx: BaseContext, did: string): Promise<PdsClient> => {
 	const service = (await ctx.identity.resolveDid(did)).pds;
 
 	if (!service) throw new Error(`${did} has no PDS in its DID document`);
@@ -82,7 +82,7 @@ export const pdsClientFor = async (ctx: AppContext, did: string): Promise<PdsCli
 };
 
 const runBackfill = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	registry: EmojiRegistry,
 	client?: PdsClient,
@@ -123,7 +123,7 @@ const runBackfill = async (
 };
 
 export const backfillEmoji = (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	registry: EmojiRegistry = emojiRegistry,
 	client?: PdsClient,
@@ -140,7 +140,7 @@ export const backfillEmoji = (
 };
 
 export const refreshEmoji = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	registry: EmojiRegistry = emojiRegistry,
 	now: number = Date.now(),
@@ -158,7 +158,7 @@ export const refreshEmoji = async (
 };
 
 export const isEmojiBackfillStale = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	now: number = Date.now(),
 ): Promise<boolean> => {
@@ -174,7 +174,7 @@ export const isEmojiBackfillStale = async (
 };
 
 export const ensureEmojiTracked = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	registry: EmojiRegistry = emojiRegistry,
 ): Promise<void> => {
@@ -211,7 +211,7 @@ export const ensureEmojiTracked = async (
 };
 
 export const fetchMissingEmojis = async (
-	ctx: AppContext,
+	ctx: BaseContext,
 	owner: string,
 	keys: readonly { collection: string; rkey: string }[],
 	clientFor: EmojiClientFor,

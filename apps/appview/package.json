@@ -44,6 +44,7 @@
 	},
 	"dependencies": {
 		"@atproto/crypto": "catalog:",
+		"@atproto/lex-data": "catalog:",
 		"@atproto/lex-schema": "catalog:",
 		"@atproto/oauth-client-node": "catalog:",
 		"@atproto/syntax": "catalog:",

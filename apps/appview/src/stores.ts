@@ -14,13 +14,14 @@ import {
 	applyChange,
 	type ProjectionDeps,
 } from "@colibri-social/projections";
-import { type CredentialStorage, emptySetHash, setHashToBase64 } from "@colibri-social/space";
+import { emptySetHash, setHashToBase64 } from "@colibri-social/space";
 import type { RepoChange, RepoCursor, SweptRepo, SyncStore } from "@colibri-social/space-sync";
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { STORED_PREVIEW_TTL_MS, type StoredPreviews } from "./link-embeds.js";
 import { type SupportProbe, spacesSupport, spacesSupportProbe } from "./polyfill/detect.js";
 import { hostedAuthorsIn, isAuthoritativeHere, repoHostMode } from "./polyfill/host-mode.js";
 import { checkFallback } from "./polyfill/migration.js";
+import type { RevocableCredentialStorage } from "./remembered-credentials.js";
 
 export type NotifyTokens = {
 	tokenFor(space: string): Promise<string>;
@@ -116,7 +117,7 @@ export const drizzleStoredPreviews = (
 	};
 };
 
-export const drizzleCredentialStorage = ({ db, tables }: Database): CredentialStorage => {
+export const drizzleCredentialStorage = ({ db, tables }: Database): RevocableCredentialStorage => {
 	return {
 		load: async (space) => {
 			const [row] = await db
@@ -150,6 +151,16 @@ export const drizzleCredentialStorage = ({ db, tables }: Database): CredentialSt
 		},
 		forget: async (space) => {
 			await db.delete(tables.spaceCredentials).where(eq(tables.spaceCredentials.space, space));
+		},
+		forgetRejected: async (space, credential) => {
+			await db
+				.delete(tables.spaceCredentials)
+				.where(
+					and(
+						eq(tables.spaceCredentials.space, space),
+						eq(tables.spaceCredentials.credential, credential),
+					),
+				);
 		},
 	};
 };
