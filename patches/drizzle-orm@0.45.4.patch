@@ -1,0 +1,61 @@
+diff --git a/entity.cjs b/entity.cjs
+index f29518acaca7b22011184d0efe7c0e8961c4f8d8..0d9a3a3d8515e8bebdf2530aeaa6fe4821f08737 100644
+--- a/entity.cjs
++++ b/entity.cjs
+@@ -25,7 +25,26 @@ __export(entity_exports, {
+ module.exports = __toCommonJS(entity_exports);
+ const entityKind = Symbol.for("drizzle:entityKind");
+ const hasOwnEntityKind = Symbol.for("drizzle:hasOwnEntityKind");
++const knownAnswers = /* @__PURE__ */ new WeakMap();
+ function is(value, type) {
++  if (!value || typeof value !== "object") {
++    return false;
++  }
++  const prototype = Object.getPrototypeOf(value);
++  const known = knownAnswers.get(type)?.get(prototype);
++  if (known !== void 0) {
++    return known;
++  }
++  const answer = isUncached(value, type);
++  let answers = knownAnswers.get(type);
++  if (!answers) {
++    answers = /* @__PURE__ */ new WeakMap();
++    knownAnswers.set(type, answers);
++  }
++  answers.set(prototype, answer);
++  return answer;
++}
++function isUncached(value, type) {
+   if (!value || typeof value !== "object") {
+     return false;
+   }
+diff --git a/entity.js b/entity.js
+index d940b54e243fc7cc9046c5411e47781d37a2b451..ac89c67119e9c6dd68957a06eaa941a2ea8d542b 100644
+--- a/entity.js
++++ b/entity.js
+@@ -1,6 +1,25 @@
+ const entityKind = Symbol.for("drizzle:entityKind");
+ const hasOwnEntityKind = Symbol.for("drizzle:hasOwnEntityKind");
++const knownAnswers = /* @__PURE__ */ new WeakMap();
+ function is(value, type) {
++  if (!value || typeof value !== "object") {
++    return false;
++  }
++  const prototype = Object.getPrototypeOf(value);
++  const known = knownAnswers.get(type)?.get(prototype);
++  if (known !== void 0) {
++    return known;
++  }
++  const answer = isUncached(value, type);
++  let answers = knownAnswers.get(type);
++  if (!answers) {
++    answers = /* @__PURE__ */ new WeakMap();
++    knownAnswers.set(type, answers);
++  }
++  answers.set(prototype, answer);
++  return answer;
++}
++function isUncached(value, type) {
+   if (!value || typeof value !== "object") {
+     return false;
+   }

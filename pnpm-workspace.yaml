@@ -72,3 +72,4 @@ allowBuilds:
 
 patchedDependencies:
   "@atproto/crypto@0.5.9": patches/@atproto__crypto@0.5.9.patch
+  drizzle-orm@0.45.4: patches/drizzle-orm@0.45.4.patch
