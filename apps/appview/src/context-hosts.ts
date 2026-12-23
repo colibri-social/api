@@ -80,6 +80,10 @@ export const createHostAccess = async ({
 		},
 	};
 
+	const credentialPeers = {
+		changed: (_community: string): void => {},
+	};
+
 	let hostOAuth: HostOAuth | null = null;
 
 	const rateLimitKeys = new RateLimitKeys({
@@ -110,6 +114,7 @@ export const createHostAccess = async ({
 		},
 		currentHost: (community) => hosts.refresh(community),
 		passwordLock: (community, work) => passwordLock(`password:${community}`, work),
+		onChanged: (community) => credentialPeers.changed(community),
 		log: (event, detail) => log.warn(detail, event),
 	});
 
@@ -170,6 +175,7 @@ export const createHostAccess = async ({
 	return {
 		clustered,
 		primaryGate,
+		credentialPeers,
 		pds,
 		admin,
 		hosts,

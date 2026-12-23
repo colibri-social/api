@@ -34,7 +34,7 @@ import {
 	PREVIEW_CACHE_TTL_MS,
 } from "./link-embeds.js";
 import { migrateUnderLock, waitForMigrations } from "./locks.js";
-import { createLogger } from "./logger.js";
+import { createLogger, type Logger } from "./logger.js";
 import { count } from "./metrics.js";
 import { RateLimitReporter } from "./rate-limit-report.js";
 import { drizzleIdentityStore, drizzleStoredPreviews, drizzleSyncStore } from "./stores.js";
@@ -51,9 +51,11 @@ const emptyVoiceRoster: VoiceRoster = {
 	settled: async () => {},
 };
 
-export const createBaseContext = async (config: Config, secrets: SecretBox) => {
-	const log = createLogger(config);
-
+export const createBaseContext = async (
+	config: Config,
+	secrets: SecretBox,
+	log: Logger = createLogger(config),
+) => {
 	const database: Database = openDatabase({
 		url: config.DATABASE_URL,
 		...(config.DATABASE_AUTH_TOKEN ? { authToken: config.DATABASE_AUTH_TOKEN } : {}),

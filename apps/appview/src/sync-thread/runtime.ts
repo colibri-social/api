@@ -1,0 +1,92 @@
+import { SecretBox } from "@colibri-social/community";
+import { busAnnouncer, type EventMessage } from "../announce.js";
+import { postgresBusSender } from "../bus-sender.js";
+import type { Config } from "../config.js";
+import { createBaseContext } from "../context-base.js";
+import { claimClockId } from "../locks.js";
+import { createLogger } from "../logger.js";
+import { connectPipeline } from "../pipeline.js";
+import { handOverPendingWrites } from "../sync-handover.js";
+import { type MainThreadCalls, primaryConfirmedOver, type SyncThreadCalls } from "./calls.js";
+import { syncControlHandlers } from "./control.js";
+import { createThreadLink, type LinkPort } from "./link.js";
+
+export type SyncRuntimeOptions = {
+	config: Config;
+	nodeId: string;
+};
+
+const SETTLE_MS = 3_000;
+
+const settled = async (work: Promise<unknown>): Promise<void> => {
+	let timer: NodeJS.Timeout | undefined;
+
+	const expired = new Promise<void>((resolve) => {
+		timer = setTimeout(resolve, SETTLE_MS);
+	});
+
+	await Promise.race([work, expired]);
+	clearTimeout(timer);
+};
+
+export const startSyncRuntime = async (
+	{ config, nodeId }: SyncRuntimeOptions,
+	port: LinkPort,
+): Promise<void> => {
+	const log = createLogger(config).child({ thread: "sync" });
+	const secrets = await SecretBox.fromBase64(config.CREDENTIAL_ENCRYPTION_KEY);
+	const ctx = await createBaseContext(config, secrets, log);
+
+	const sender = postgresBusSender<EventMessage>({
+		url: config.DATABASE_URL,
+		nodeId: `${nodeId}:sync`,
+		database: ctx.database,
+		log,
+		kindOf: (message) => message.t,
+	});
+
+	const clockLock = await claimClockId(ctx.database);
+
+	if (!clockLock) log.warn("notifications.clockIdUnclaimed");
+
+	ctx.announce = busAnnouncer(sender);
+	ctx.rateLimitReporter.attach(ctx.announce);
+
+	ctx.authzChanges.route((change) => {
+		ctx.authzChanges.deliver(change);
+		sender.publish({ t: "authz", change });
+	});
+
+	const disconnectPipeline = connectPipeline({ ctx });
+
+	const stop = async (): Promise<void> => {
+		ctx.syncEngine.pause();
+		handOverPendingWrites(ctx);
+
+		await settled(ctx.syncEngine.drain());
+		await settled(disconnectPipeline());
+		await sender.close();
+		await clockLock?.release();
+		await ctx.syncEngine.stop();
+		await ctx.database.close();
+	};
+
+	const calls: SyncThreadCalls = {
+		...syncControlHandlers(ctx.sync),
+		authzChanged: (change) => ctx.authzChanges.deliver(change),
+		credentialsChanged: async (community) => {
+			ctx.credentials.dropSession(community);
+			await ctx.hosts.refresh(community);
+		},
+		stop,
+	};
+
+	const link = createThreadLink<MainThreadCalls>(port, calls, log);
+
+	ctx.primaryGate.confirmed = primaryConfirmedOver(link);
+	ctx.credentialPeers.changed = (community) => link.send("credentialsChanged", community);
+	ctx.syncEngine.on("spaceDeleted", (space) => link.send("spaceDeleted", space));
+
+	await ctx.syncEngine.start();
+	link.send("ready");
+};

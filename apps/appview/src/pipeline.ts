@@ -222,7 +222,7 @@ const readingOwnWrites = (ctx: BaseContext): BaseContext => {
 	return { ...ctx, database: { ...ctx.database, db: ctx.database.primary } };
 };
 
-export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
+export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) => {
 	const ctx = readingOwnWrites(shared);
 	const actors = new ActorViews(ctx);
 	const channels = new ChannelViews(ctx, actors);
@@ -284,6 +284,8 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		];
 	});
 
+	const running = new Set<Promise<void>>();
+
 	const unsubscribe = ctx.syncEngine.on("changed", (change) => {
 		const { timing } = change;
 
@@ -293,10 +295,14 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 			});
 		}
 
-		void handle(change).catch((error) => {
-			reportFailure(error, { stage: "pipeline", space: change.space });
-			ctx.log.warn({ space: change.space, author: change.author, error }, "pipeline.failed");
-		});
+		const run = handle(change)
+			.catch((error) => {
+				reportFailure(error, { stage: "pipeline", space: change.space });
+				ctx.log.warn({ space: change.space, author: change.author, error }, "pipeline.failed");
+			})
+			.finally(() => running.delete(run));
+
+		running.add(run);
 	});
 
 	const push = pushDelivery(ctx);
@@ -1022,11 +1028,12 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => void) => {
 		logDelivery(change, publishedMessages);
 	};
 
-	return () => {
+	return async () => {
 		unsubscribe();
 		unsubscribeDeleted();
 		unsubscribeFailed();
 		stopQueue();
 		push.close();
+		await Promise.all(running);
 	};
 };

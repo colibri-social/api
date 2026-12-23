@@ -720,7 +720,7 @@ const main = async (): Promise<void> => {
 			await cluster?.stop();
 		});
 
-		await step("pipeline", () => disconnectPipeline());
+		await step("pipeline", () => void disconnectPipeline());
 		await step("error-reporting", () => stopErrorReporting());
 		await step("main-lock", () => mainRole.stop());
 		await step("events", () => events.close());

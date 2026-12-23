@@ -98,7 +98,7 @@ let database: TestDatabase;
 let published: { space: string; frame: ServerFrame }[];
 let emit: (change: RepoChange) => void;
 let emitSpaceDeleted: (uri: string) => void;
-let disconnect: () => void;
+let disconnect: () => Promise<void>;
 let communityDeletes: string[];
 let authzChanges: string[];
 let forgotten: string[];
@@ -476,6 +476,20 @@ describe("connectPipeline", () => {
 
 		expect(message).toMatchObject({ rkey, text: "hello" });
 		expect(message.labels).toEqual([expect.objectContaining({ src: LABELER, val: "spoiler" })]);
+	});
+
+	it("finishes a change it's working on before it counts as disconnected", async () => {
+		const rkey = nextTid();
+		const announced = vi.spyOn(ctx.announce, "message");
+
+		await putMessageRow(rkey);
+		emit(messageChange(rkey));
+
+		expect(announced).not.toHaveBeenCalled();
+
+		await disconnect();
+
+		expect(announced).toHaveBeenCalledTimes(1);
 	});
 
 	it("publishes a message the read replica hasn't replayed yet", async () => {
