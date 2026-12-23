@@ -1,5 +1,21 @@
 # @colibri-social/appview
 
+## 2.49.25
+
+### Patch Changes
+
+- d11216e: Blocks whole PDSes that carry a `blocked-pds` label from Colibri's labeler. Accounts on them can't sign in and their records aren't indexed.
+- 59a903c: Adds `SYNC_THREAD`, which runs sync on its own thread so requests on the main node no longer wait for it
+- b398f61: Reports metrics and errors of the sync thread, with `thread="sync"` on its gauges
+- bbe8685: Fixes hiding messages in threads and messages moved out of a thread. Hiding or unhiding a moved message now updates the channel or thread it was moved to right away
+- 6ff7762: Checks quiet channels for missed messages within about 10 minutes after the main node restarts or changes
+- 21aa2f0: Keeps channels up to date when the sync thread crashes or the main node changes while a registration is being renewed
+- 2ae66a7: Fix the AppView going down when the sync thread runs out of memory
+- 03b3c24: Restarts the sync thread when it crashes, hangs or runs out of memory, so clients on the node stay connected
+- 5648060: Keep a renewed Space credential when a host rejects an older one
+- f7a14f2: Fix late messages when another node becomes the main node
+- b8ae963: Prevent a password reset while a community is handed over to its owner
+
 ## 2.49.24
 
 ### Patch Changes
