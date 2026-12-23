@@ -49,6 +49,15 @@ const appviewDidAliases = z
 	})
 	.pipe(z.array(appviewDid));
 
+const DEFAULT_LABELER_DID = "did:plc:hgxdb52zedcotcvqstj6eob4";
+
+const labelerDid = z
+	.string()
+	.trim()
+	.default(DEFAULT_LABELER_DID)
+	.transform((value) => value || undefined)
+	.pipe(z.string().startsWith("did:", "must be a DID").optional());
+
 export const NODE_ROLES = [
 	"main",
 	"failover",
@@ -218,6 +227,7 @@ export const configSchema = z.object({
 		)
 		.default("wss://jetstream.us-west.bsky.network"),
 	JETSTREAM_ENABLED: boolish(true),
+	LABELER_DID: labelerDid,
 
 	SYNC_THREAD: boolish(false),
 	SYNC_THREAD_HEAP_MB: z.coerce.number().int().min(64).optional(),
@@ -549,6 +559,7 @@ export const describeConfig = (config: Config): Record<string, string> => {
 		voice: config.VOICE_ENABLED ? "enabled" : "disabled",
 		polyfillBlobs: describePolyfillBlobs(config),
 		cors: config.corsOrigins.length ? config.corsOrigins.join(" ") : "no browser origin allowed",
+		blockedPds: config.LABELER_DID ?? "disabled, LABELER_DID is empty",
 		jetstream: config.JETSTREAM_ENABLED
 			? jetstreamEndpoint(config.JETSTREAM_URL).toString()
 			: "disabled",

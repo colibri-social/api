@@ -54,6 +54,14 @@ describe("verifyForwarded", () => {
 		expect(inbound.allows).toHaveBeenCalledWith(USER, PEER);
 	});
 
+	it("refuses a user on a blocked PDS", async () => {
+		const inbound = deps({ refuses: vi.fn(async (did: string) => did === USER) });
+
+		await expect(verifyForwarded(inbound, REQUEST)).rejects.toMatchObject({
+			customErrorName: "PdsBlocked",
+		});
+	});
+
 	it("refuses every forwarded request when federation is off", async () => {
 		const inbound = deps({ enabled: false });
 

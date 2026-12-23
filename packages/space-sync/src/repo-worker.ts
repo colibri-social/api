@@ -75,6 +75,19 @@ export class RepoWorker {
 			return;
 		}
 
+		if (await this.context.options.isBlocked?.(author)) {
+			this.parts.writes.delete(key);
+			await this.dropBlocked(space, author);
+
+			return;
+		}
+
+		if (await this.parts.registrations.isBlocked(space)) {
+			this.parts.writes.delete(key);
+
+			return;
+		}
+
 		if (this.parts.registrations.isDormant(space)) {
 			this.parts.writes.delete(key);
 			this.context.log("repo.dormantSkipped", { space, author }, "debug");
@@ -156,6 +169,14 @@ export class RepoWorker {
 		if (!this.context.options.store.isHosted) return false;
 
 		return this.context.options.store.isHosted(space, author);
+	}
+
+	private async dropBlocked(space: string, author: string): Promise<void> {
+		this.context.log("repo.hostBlockedSkipped", { space, author }, "debug");
+
+		if (!(await this.context.options.store.loadCursor(space, author))) return;
+
+		await this.context.removeRepo(space, author);
 	}
 
 	private async backOffHost(

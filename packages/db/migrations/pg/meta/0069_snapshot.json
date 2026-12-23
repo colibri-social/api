@@ -1,5 +1,5 @@
 {
-	"id": "031ca13c-f1c4-467e-bfd2-f46848814d82",
+	"id": "ba0eaa05-8c05-4da9-9a64-0c646783beb9",
 	"prevId": "bc8b39d3-66a0-4672-89eb-3bcdd9c070d2",
 	"version": "7",
 	"dialect": "postgresql",
@@ -273,6 +273,55 @@
 					"columns": ["community", "did"]
 				}
 			},
+			"uniqueConstraints": {},
+			"policies": {},
+			"checkConstraints": {},
+			"isRLSEnabled": false
+		},
+		"public.blocked_hosts": {
+			"name": "blocked_hosts",
+			"schema": "",
+			"columns": {
+				"host": {
+					"name": "host",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true
+				},
+				"source": {
+					"name": "source",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"labeled_at": {
+					"name": "labeled_at",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true
+				},
+				"expires_at": {
+					"name": "expires_at",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"unblocked_at": {
+					"name": "unblocked_at",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				},
+				"purged_at": {
+					"name": "purged_at",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
 			"policies": {},
 			"checkConstraints": {},
@@ -5152,27 +5201,6 @@
 				"spaces_type_idx": {
 					"name": "spaces_type_idx",
 					"columns": [
-						{
-							"expression": "space_type",
-							"isExpression": false,
-							"asc": true,
-							"nulls": "last"
-						}
-					],
-					"isUnique": false,
-					"concurrently": false,
-					"method": "btree",
-					"with": {}
-				},
-				"spaces_authority_type_idx": {
-					"name": "spaces_authority_type_idx",
-					"columns": [
-						{
-							"expression": "authority",
-							"isExpression": false,
-							"asc": true,
-							"nulls": "last"
-						},
 						{
 							"expression": "space_type",
 							"isExpression": false,

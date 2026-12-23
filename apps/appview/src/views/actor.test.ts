@@ -94,6 +94,15 @@ describe("ActorViews.hydrate", () => {
 		expect((await cachedRow())?.fetchedAt).toBe(STALE);
 	});
 
+	it("asks a blocked PDS for nothing", async () => {
+		await forgetCachedRow();
+		respondWith(() => json(200, { value: { displayName: "Mallory" } }));
+		ctx.blocklist = { isActorBlocked: async () => true } as never;
+
+		expect((await views.one(ACTOR)).displayName).toBe("alice.test");
+		expect(fetch).not.toHaveBeenCalled();
+	});
+
 	it("serves a stale profile at once and refreshes it in the background", async () => {
 		let release: () => void = () => {};
 

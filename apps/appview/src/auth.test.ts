@@ -1,3 +1,4 @@
+import { ServiceAuthError } from "@colibri-social/identity";
 import { describe, expect, it, vi } from "vitest";
 import { authVerifiers, mayActFor } from "./auth.js";
 import type { AppContext } from "./context.js";
@@ -43,6 +44,29 @@ describe("authVerifiers", () => {
 
 		await expect(verifiers.required(request as never)).rejects.toMatchObject({
 			customErrorName: "ActingForNotAllowed",
+		});
+	});
+
+	it("tells an account on a blocked PDS why it is refused", async () => {
+		const verifiers = authVerifiers({
+			config: {},
+			serviceAuth: {
+				verify: async () => {
+					throw new ServiceAuthError("blockedHost", "blocked here");
+				},
+			},
+			log: { error: () => {} },
+		} as unknown as AppContext);
+
+		const request = {
+			req: {
+				url: `/xrpc/${NS}.actor.getPreferences`,
+				headers: { authorization: "Bearer user-token" },
+			},
+		};
+
+		await expect(verifiers.required(request as never)).rejects.toMatchObject({
+			customErrorName: "PdsBlocked",
 		});
 	});
 

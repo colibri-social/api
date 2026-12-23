@@ -24,6 +24,8 @@ import type { ProjectionDeps } from "@colibri-social/projections";
 import { RepoHostMissingError, SpaceSyncEngine } from "@colibri-social/space-sync";
 import { type Announcer, silentAnnouncer } from "./announce.js";
 import { type AuthzChanges, createAuthzChanges } from "./authz-changes.js";
+import { type Blocklist, createBlocklist } from "./blocklist/blocklist.js";
+import { createBlockedHostStore } from "./blocklist/store.js";
 import type { Config } from "./config.js";
 import { createFederation } from "./context-federation.js";
 import { authorityOf, createHostAccess } from "./context-hosts.js";
@@ -98,10 +100,21 @@ export const createBaseContext = async (
 		},
 	});
 
+	const blocklist = createBlocklist({
+		source: config.LABELER_DID,
+		ownHosts: [config.PDS_URL, config.PDS_LOCAL_URL],
+		store: createBlockedHostStore(database),
+		identity,
+		log,
+	});
+
+	await blocklist.reload();
+
 	const serviceAuth = new ServiceAuth({
 		audience: serviceAuthAudience(config.appviewDids),
 		maxLifetimeSeconds: config.SERVICE_AUTH_MAX_LIFETIME_SECONDS,
 		resolver: identity,
+		isBlocked: (did) => blocklist.isActorBlocked(did, "auth"),
 	});
 
 	const hostAccess = await createHostAccess({
@@ -202,6 +215,7 @@ export const createBaseContext = async (
 			},
 		},
 		keys: identity,
+		isBlocked: (did) => blocklist.isActorBlocked(did, "sync"),
 		canRenew: async (space) => {
 			const authority = authorityOf(space);
 
@@ -268,6 +282,7 @@ export const createBaseContext = async (
 		identity,
 		credentials,
 		keypair,
+		blocklist,
 	});
 
 	return {
@@ -278,6 +293,7 @@ export const createBaseContext = async (
 		voiceRoster: emptyVoiceRoster as VoiceRoster,
 		authzChanges: authzChanges as AuthzChanges,
 		movedCache: movedCache as LoaderCache | undefined,
+		blocklist: blocklist as Blocklist | undefined,
 		config,
 		log,
 		database,

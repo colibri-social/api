@@ -309,9 +309,12 @@ describe("backpressure", () => {
 				if (key !== "delete") return Reflect.get(target, key, receiver);
 
 				return () => ({
-					where: async () => {
+					where: () => {
 						deletes += 1;
-						await gate;
+
+						const rows = gate.then(() => []);
+
+						return Object.assign(rows, { returning: () => rows });
 					},
 				});
 			},

@@ -8,6 +8,7 @@ import {
 	type Variant,
 } from "@colibri-social/blobs";
 import { decideSpaceAccess } from "@colibri-social/community";
+import { ServiceAuthError } from "@colibri-social/identity";
 import { blobCid, SPACE_TYPES } from "@colibri-social/lexicons";
 import { movedInto } from "@colibri-social/projections";
 import { tryParseSpaceRef } from "@colibri-social/space";
@@ -200,6 +201,10 @@ export const mountBlobRoutes = (ctx: AppContext, app: Router): void => {
 
 				viewer = caller.did;
 			} catch (error) {
+				if (error instanceof ServiceAuthError && error.failure === "blockedHost") {
+					return forbid(error.message);
+				}
+
 				return unauthenticated(
 					error instanceof Error ? error.message : "service auth could not be verified",
 				);

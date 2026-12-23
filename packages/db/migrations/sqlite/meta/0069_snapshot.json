@@ -1,7 +1,7 @@
 {
 	"version": "6",
 	"dialect": "sqlite",
-	"id": "285a9dcc-cf50-4364-9893-22dc30e7b83e",
+	"id": "6ea99edb-9edb-4696-b853-cb0d020894be",
 	"prevId": "9bcd58c8-5d5a-4845-a456-08c3a9d82842",
 	"tables": {
 		"actor_activity": {
@@ -265,6 +265,58 @@
 					"name": "applications_community_did_pk"
 				}
 			},
+			"uniqueConstraints": {},
+			"checkConstraints": {}
+		},
+		"blocked_hosts": {
+			"name": "blocked_hosts",
+			"columns": {
+				"host": {
+					"name": "host",
+					"type": "text",
+					"primaryKey": true,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"source": {
+					"name": "source",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"labeled_at": {
+					"name": "labeled_at",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": true,
+					"autoincrement": false
+				},
+				"expires_at": {
+					"name": "expires_at",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"unblocked_at": {
+					"name": "unblocked_at",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				},
+				"purged_at": {
+					"name": "purged_at",
+					"type": "text",
+					"primaryKey": false,
+					"notNull": false,
+					"autoincrement": false
+				}
+			},
+			"indexes": {},
+			"foreignKeys": {},
+			"compositePrimaryKeys": {},
 			"uniqueConstraints": {},
 			"checkConstraints": {}
 		},
@@ -4600,11 +4652,6 @@
 				"spaces_type_idx": {
 					"name": "spaces_type_idx",
 					"columns": ["space_type"],
-					"isUnique": false
-				},
-				"spaces_authority_type_idx": {
-					"name": "spaces_authority_type_idx",
-					"columns": ["authority", "space_type"],
 					"isUnique": false
 				}
 			},

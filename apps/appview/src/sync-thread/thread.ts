@@ -13,6 +13,7 @@ import type { SyncRuntimeOptions } from "./runtime.js";
 export type SyncThread = {
 	readonly control: SyncControl;
 	authzChanged(change: AuthzChange): void;
+	blocklistChanged(): void;
 	credentialsChanged(community: string): void;
 	stop(): Promise<void>;
 	kill(): Promise<void>;
@@ -118,6 +119,7 @@ export const startSyncThread = ({
 	return {
 		control: syncControlOver(link),
 		authzChanged: (change) => link.send("authzChanged", change),
+		blocklistChanged: () => link.send("blocklistChanged"),
 		credentialsChanged: (community) => link.send("credentialsChanged", community),
 		stop: async () => {
 			ending = true;

@@ -42,6 +42,12 @@ The AppView reads `.env` from the repository root and refuses to boot without `A
 
 To run the published image, fill in `.env` and run `docker compose up -d`.
 
+## Blocking a PDS
+
+The AppView follows the labeler in `LABELER_DID`, which defaults to Colibri's labeler. While a PDS carries a `blocked-pds` label, the AppView refuses every authenticated request from its accounts and doesn't index their records. Records that were already indexed are removed. Lifting the label restores them.
+
+A label covers one exact host. The host of `PDS_URL` can't be blocked. To turn this off, set `LABELER_DID` to an empty value.
+
 ## Documentation
 
 The docs live at [colibri.social/docs](https://colibri.social/docs/developers).

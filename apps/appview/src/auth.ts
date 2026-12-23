@@ -1,6 +1,8 @@
 import type { IncomingHttpHeaders } from "node:http";
 import type { AuthResult, MethodAuthVerifier } from "@atproto/xrpc-server";
 import { AuthRequiredError, ForbiddenError } from "@atproto/xrpc-server";
+import { ServiceAuthError } from "@colibri-social/identity";
+import { actorBlocked } from "./blocklist/blocklist.js";
 import type { AppContext } from "./context.js";
 import { createDefaultCommunity, type DefaultCommunity } from "./default-community.js";
 import {
@@ -63,6 +65,7 @@ export const authVerifiers = (ctx: AppContext) => {
 			enabled: ctx.config.FEDERATION_ENABLED,
 			verify: (token, lxm) => ctx.serviceAuth.verify(token, lxm),
 			isBlocked: createBlockCache((peer) => ctx.peers.isBlocked(peer)),
+			refuses: (did) => actorBlocked(ctx, did, "auth"),
 			allows: (did, appview) => ctx.declaredAppviews.allows(did, appview),
 			limiter: createPeerLimiter({
 				rate: ctx.config.FEDERATION_PEER_RATE,
@@ -99,6 +102,10 @@ export const authVerifiers = (ctx: AppContext) => {
 
 			return { credentials: caller };
 		} catch (error) {
+			if (error instanceof ServiceAuthError && error.failure === "blockedHost") {
+				throw new ForbiddenError(error.message, "PdsBlocked");
+			}
+
 			throw new AuthRequiredError(
 				error instanceof Error ? error.message : "service auth could not be verified",
 				"AuthRequired",

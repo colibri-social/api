@@ -1,3 +1,4 @@
+import { tryParseSpaceRef } from "@colibri-social/space";
 import {
 	DEFAULT_SWEEP_INTERVAL_MS,
 	type EngineLog,
@@ -40,6 +41,14 @@ export class SpaceRegistrations {
 
 	isDormant(space: string): boolean {
 		return this.registrations.get(space)?.dormant === true;
+	}
+
+	async isBlocked(space: string): Promise<boolean> {
+		const authority = tryParseSpaceRef(space)?.authority;
+
+		if (!authority) return false;
+
+		return (await this.options.isBlocked?.(authority)) ?? false;
 	}
 
 	forget(space: string): void {
@@ -87,6 +96,8 @@ export class SpaceRegistrations {
 	}
 
 	async ensureRegistered(space: string): Promise<boolean> {
+		if (await this.isBlocked(space)) return false;
+
 		const state = this.trackSpace(space);
 
 		if (state.dormant) return false;
@@ -195,7 +206,7 @@ export class SpaceRegistrations {
 	}
 
 	private async orphaned(space: string): Promise<boolean> {
-		if (!this.options.store.isOrphaned) return false;
+		if (!this.options.store.isOrphaned || (await this.isBlocked(space))) return false;
 
 		return this.options.store.isOrphaned(space).catch((error: unknown) => {
 			this.hooks.log("isOrphaned.failed", { space, error });
@@ -217,6 +228,8 @@ export class SpaceRegistrations {
 	}
 
 	private async reauthorize(space: string, state: RegistrationState): Promise<void> {
+		if (await this.isBlocked(space)) return;
+
 		const now = this.hooks.now();
 
 		if (state.expiresAt && state.expiresAt <= now && !state.released) {

@@ -12,6 +12,7 @@ export type InboundDeps = {
 	verify: (token: string, lxm: string | null) => Promise<{ did: string }>;
 	isBlocked: (peer: string) => Promise<boolean>;
 	allows: (did: string, appview: string) => Promise<boolean>;
+	refuses?: (did: string) => Promise<boolean>;
 	limiter: PeerLimiter;
 };
 
@@ -113,6 +114,10 @@ export const verifyForwarded = async (
 	}
 
 	await admitPeer(deps, peer);
+
+	if (await deps.refuses?.(request.actingFor)) {
+		throw new ForbiddenError(`the PDS of ${request.actingFor} is blocked here`, "PdsBlocked");
+	}
 
 	if (!(await deps.allows(request.actingFor, peer))) {
 		throw new ForbiddenError(

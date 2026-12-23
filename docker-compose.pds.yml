@@ -10,6 +10,7 @@ services:
       COMMUNITY_HANDLE_DOMAIN: test
       COMMUNITY_EMAIL_DOMAIN: communities.test.invalid
       JETSTREAM_ENABLED: "false"
+      LABELER_DID: ""
     depends_on:
       pds:
         condition: service_healthy

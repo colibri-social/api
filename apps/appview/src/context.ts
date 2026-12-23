@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import {
 	BlobCache,
+	BlobNotFoundError,
 	BlobService,
 	DiskOriginalCache,
 	DiskVariantCache,
@@ -15,6 +16,7 @@ import {
 	type ArtworkEntry,
 } from "./activity-artwork.js";
 import { GAME_CACHE_MAX_ENTRIES, GAME_CACHE_TTL_MS, type GameEntry } from "./activity-game.js";
+import { actorBlocked } from "./blocklist/blocklist.js";
 import { createConfigStore } from "./cluster/config-store.js";
 import { fallbackBlobBucket } from "./cluster/fallback-bucket.js";
 import { createRegistry } from "./cluster/registry.js";
@@ -76,7 +78,11 @@ export const createContext = async (config: Config) => {
 		spaceClient,
 		polyfill: polyfillBlobSource(polyfillBlobs.index, polyfillBlobs.bucket, database),
 		hosts: {
-			hostFor: async (did) => (await identity.resolveDid(did)).pds ?? config.PDS_URL,
+			hostFor: async (did) => {
+				if (await actorBlocked(base, did, "blob")) throw new BlobNotFoundError();
+
+				return (await identity.resolveDid(did)).pds ?? config.PDS_URL;
+			},
 		},
 		cache: new BlobCache({ maxBytes: config.BLOB_CACHE_MAX_BYTES }),
 		fetch: keepAliveFetch(),
@@ -156,6 +162,7 @@ export const createContext = async (config: Config) => {
 		voice,
 		didDocuments,
 		close: async () => {
+			base.blocklist?.stop();
 			await syncEngine.stop();
 			await voice?.close();
 			await database.close();

@@ -12,6 +12,7 @@ import {
 export type SpaceHostsDeps = {
 	database: Database;
 	identity: Pick<IdentityResolver, "resolveDid" | "serviceEndpointFor">;
+	isBlocked?: (did: string) => Promise<boolean>;
 	clientFor: (endpoint: string) => Pick<PdsClient, "getPublicRecord">;
 	self: readonly string[];
 };
@@ -70,6 +71,8 @@ export const createSpaceHosts = (deps: SpaceHostsDeps): SpaceHostResolver => {
 				.catch(() => undefined);
 		},
 		publishedManagingApp: async (authority) => {
+			if (await deps.isBlocked?.(authority)) return undefined;
+
 			const { pds } = await deps.identity.resolveDid(authority);
 
 			if (!pds) return undefined;

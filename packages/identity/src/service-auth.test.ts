@@ -19,12 +19,14 @@ const authFor = (
 		key?: Secp256k1Keypair;
 		maxLifetimeSeconds?: number;
 		audience?: string | readonly string[];
+		isBlocked?: (did: string) => Promise<boolean>;
 	} = {},
 ) => {
 	return new ServiceAuth({
 		audience: options.audience ?? AUDIENCE,
 		maxLifetimeSeconds: options.maxLifetimeSeconds ?? 300,
 		resolver: resolverFor(options.key ?? keypair),
+		...(options.isBlocked ? { isBlocked: options.isBlocked } : {}),
 	});
 };
 
@@ -59,6 +61,14 @@ describe("service auth", () => {
 		const caller = await authFor().verify(await mint(), "social.colibri.beta.actor.getProfile");
 
 		expect(caller).toEqual({ did: ISSUER, lxm: "social.colibri.beta.actor.getProfile" });
+	});
+
+	it("refuses a valid token of an account on a blocked PDS", async () => {
+		const auth = authFor({ isBlocked: async (did) => did === ISSUER });
+
+		await expect(auth.verify(await mint(), null)).rejects.toMatchObject({
+			failure: "blockedHost",
+		});
 	});
 
 	it("refuses a token minted for another audience", async () => {

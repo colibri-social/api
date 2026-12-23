@@ -10,6 +10,7 @@ import type { NotifyWriteHint } from "@colibri-social/space-sync";
 import { type WebSocket, WebSocketServer } from "ws";
 import { backfillActivity } from "../activity.js";
 import { channelEvent, communityEvent, threadEvent } from "../announce.js";
+import { actorBlocked } from "../blocklist/blocklist.js";
 import type { AppContext } from "../context.js";
 import type { DrainReason } from "../drain.js";
 import { fireAndForget } from "../fire-and-forget.js";
@@ -27,6 +28,8 @@ import {
 	TopicIndex,
 	userTopic,
 } from "./topics.js";
+
+const POLICY_VIOLATION = 1008;
 
 export type ServerFrame = { $type: string } & Record<string, unknown>;
 
@@ -272,6 +275,18 @@ export class EventServer {
 
 		this.connections.clear();
 		await new Promise<void>((resolve) => this.wss.close(() => resolve()));
+	}
+
+	async disconnectBlocked(): Promise<void> {
+		const connected = new Set([...this.connections].map((connection) => connection.did));
+
+		for (const did of connected) {
+			if (!(await actorBlocked(this.ctx, did, "socket"))) continue;
+
+			for (const connection of this.connections) {
+				if (connection.did === did) connection.socket.close(POLICY_VIOLATION, "PdsBlocked");
+			}
+		}
 	}
 
 	private async authenticate(headers: IncomingHttpHeaders, url: URL): Promise<string | null> {

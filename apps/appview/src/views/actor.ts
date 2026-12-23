@@ -12,6 +12,7 @@ import {
 } from "@colibri-social/lexicons";
 import type { NotificationAuthors } from "@colibri-social/notifications";
 import { PdsClient, tryParseSpaceRef, XrpcError } from "@colibri-social/space";
+import { actorBlocked } from "../blocklist/blocklist.js";
 import type { BaseContext } from "../context-base.js";
 import { signBlobUrl } from "../media-token.js";
 import { presenceOf } from "../presence.js";
@@ -121,7 +122,7 @@ export class ActorViews {
 	): Promise<{ colibri: unknown; bsky: unknown } | undefined> {
 		const pds = (await this.ctx.identity.resolveDid(did).catch(() => null))?.pds;
 
-		if (!pds) {
+		if (!pds || (await actorBlocked(this.ctx, did, "profile"))) {
 			noteMiss(did);
 
 			return undefined;

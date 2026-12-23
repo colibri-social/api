@@ -12,6 +12,7 @@ export type ServiceAuthOptions = {
 	audience: string | readonly string[];
 	maxLifetimeSeconds: number;
 	resolver: IdentityResolver;
+	isBlocked?: (did: string) => Promise<boolean>;
 	now?: () => number;
 };
 
@@ -85,7 +86,13 @@ export class ServiceAuth {
 			throw failureFor(error);
 		});
 
-		return { did: payload.iss.split("#")[0] as string, lxm: payload.lxm ?? null };
+		const did = payload.iss.split("#")[0] as string;
+
+		if (await this.options.isBlocked?.(did)) {
+			throw new ServiceAuthError("blockedHost", `the PDS of ${did} is blocked here`);
+		}
+
+		return { did, lxm: payload.lxm ?? null };
 	}
 
 	private accepts(audience: string): boolean {

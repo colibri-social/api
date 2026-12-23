@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { DEFAULT_MAX_BLOB_BYTES } from "@colibri-social/blobs";
+import { ServiceAuthError } from "@colibri-social/identity";
 import type { Logger } from "../logger.js";
 import { POLYFILL_BLOB_MAX_BYTES } from "../polyfill/blobs.js";
 import {
@@ -185,6 +186,10 @@ export const createFederationRouter = (deps: RouterDeps) => {
 			try {
 				actingFor = await deps.verifyUser(token, nsid);
 			} catch (error) {
+				if (error instanceof ServiceAuthError && error.failure === "blockedHost") {
+					return reply(response, 403, { error: "PdsBlocked", message: error.message });
+				}
+
 				return reply(response, 401, {
 					error: "AuthRequired",
 					message: error instanceof Error ? error.message : "service auth could not be verified",

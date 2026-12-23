@@ -10,6 +10,7 @@ export type GaugeName =
 	| "connections"
 	| "jetstreamLag"
 	| "syncQueue"
+	| "blockedHosts"
 	| "drainState"
 	| "writeMode"
 	| "writeQueue"

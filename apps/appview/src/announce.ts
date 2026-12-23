@@ -42,6 +42,7 @@ export type EventMessage =
 	| { t: "threadDeleted"; space: string }
 	| { t: "communityDeleted"; community: string }
 	| { t: "authz"; change: AuthzChange }
+	| { t: "blocklist" }
 	| { t: "voiceCommand"; node: string; command: VoiceCommand }
 	| { t: "clusterOrder"; order: ClusterOrder }
 	| { t: "clusterOrderResult"; result: OrderResult }
@@ -74,6 +75,7 @@ export type Announcer = {
 	channelChanged(community: string, space: string, event: "update" | "delete"): void;
 	threadDeleted(space: string): void;
 	communityDeleted(community: string): void;
+	blocklistChanged(): void;
 	voiceCommand(node: string, command: VoiceCommand): void;
 	clusterOrderResult(result: OrderResult): void;
 	syncHint(space: string, author: string, hint: NotifyWriteHint): void;
@@ -92,6 +94,7 @@ export const silentAnnouncer: Announcer = {
 	channelChanged: () => {},
 	threadDeleted: () => {},
 	communityDeleted: () => {},
+	blocklistChanged: () => {},
 	voiceCommand: () => {},
 	clusterOrderResult: () => {},
 	syncHint: () => {},
@@ -125,6 +128,7 @@ export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Anno
 		},
 		threadDeleted: (space) => bus.publish({ t: "threadDeleted", space }),
 		communityDeleted: (community) => bus.publish({ t: "communityDeleted", community }),
+		blocklistChanged: () => bus.publish({ t: "blocklist" }),
 		voiceCommand: (node, command) => bus.publish({ t: "voiceCommand", node, command }),
 		clusterOrderResult: (result) => bus.publish({ t: "clusterOrderResult", result }),
 		syncHint: (space, author, hint) => {

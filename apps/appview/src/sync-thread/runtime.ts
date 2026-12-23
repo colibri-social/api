@@ -80,6 +80,7 @@ export const startSyncRuntime = async (
 		await sender.close();
 		await clockLock?.release();
 		await ctx.syncEngine.stop();
+		ctx.blocklist?.stop();
 		await ctx.database.close();
 		await metrics.stop();
 		await stopErrorReporting();
@@ -88,6 +89,7 @@ export const startSyncRuntime = async (
 	const calls: SyncThreadCalls = {
 		...syncControlHandlers(ctx.sync),
 		authzChanged: (change) => ctx.authzChanges.deliver(change),
+		blocklistChanged: () => void ctx.blocklist?.reload(),
 		credentialsChanged: async (community) => {
 			ctx.credentials.dropSession(community);
 			await ctx.hosts.refresh(community);

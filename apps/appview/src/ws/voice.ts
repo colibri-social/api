@@ -17,6 +17,7 @@ import type { VoiceSfu } from "@colibri-social/voice";
 import { trace } from "@opentelemetry/api";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { type WebSocket, WebSocketServer } from "ws";
+import { actorBlocked } from "../blocklist/blocklist.js";
 import type { AppContext } from "../context.js";
 import { fireAndForget } from "../fire-and-forget.js";
 import { record } from "../metrics.js";
@@ -36,6 +37,8 @@ import {
 	type RttResult,
 	releaseCalls,
 } from "./voice-migration.js";
+
+const POLICY_VIOLATION = 1008;
 
 const tracer = trace.getTracer("colibri-appview");
 
@@ -505,6 +508,18 @@ export class VoiceServer {
 
 		this.connections.clear();
 		await new Promise<void>((resolve) => this.wss.close(() => resolve()));
+	}
+
+	async disconnectBlocked(): Promise<void> {
+		const connected = new Set([...this.connections].map((connection) => connection.did));
+
+		for (const did of connected) {
+			if (!(await actorBlocked(this.ctx, did, "socket"))) continue;
+
+			for (const connection of this.connections) {
+				if (connection.did === did) connection.socket.close(POLICY_VIOLATION, "PdsBlocked");
+			}
+		}
 	}
 
 	private async authenticate(headers: IncomingHttpHeaders, url: URL): Promise<string | null> {
