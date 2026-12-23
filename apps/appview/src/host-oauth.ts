@@ -23,6 +23,8 @@ import { emojiRegistry } from "@colibri-social/emoji";
 import { COLLECTIONS } from "@colibri-social/lexicons";
 import { type Auth, type HostSession, PdsClient } from "@colibri-social/space";
 import { eq, lt } from "drizzle-orm";
+import { guardedRefreshFetch, saveThroughSwitch } from "./host-refresh.js";
+import type { Logger } from "./logger.js";
 
 export const HOST_OAUTH_PATHS = {
 	metadata: "/oauth/host/client-metadata.json",
@@ -107,10 +109,12 @@ const sessionStore = (database: Database, secrets: SecretBox): NodeSavedSessionS
 		async (sub, sealed) => {
 			const row = { sub, ...sealed, updatedAt: new Date().toISOString() };
 
-			await database.primary
-				.insert(table)
-				.values(row)
-				.onConflictDoUpdate({ target: table.sub, set: row });
+			await saveThroughSwitch(async () => {
+				await database.primary
+					.insert(table)
+					.values(row)
+					.onConflictDoUpdate({ target: table.sub, set: row });
+			});
 		},
 		async (sub) => {
 			await database.primary.delete(table).where(eq(table.sub, sub));
@@ -240,6 +244,9 @@ export type HostOAuthDeps = {
 	plcUrl: string;
 	handleOf: (did: string) => Promise<string>;
 	onLost: (community: string) => void;
+	mayRefresh: () => Promise<boolean>;
+	log: Pick<Logger, "warn">;
+	fetch?: typeof fetch;
 	allowHttp?: boolean;
 };
 
@@ -268,6 +275,12 @@ export class HostOAuth implements OAuthHosts {
 			requestLock: clusterRequestLock(deps.database),
 			plcDirectoryUrl: deps.plcUrl,
 			allowHttp: deps.allowHttp ?? false,
+			fetch: guardedRefreshFetch(deps.mayRefresh, deps.fetch),
+			onSessionDeleted: (community, cause) => {
+				if (cause instanceof TokenRevokedError) return;
+
+				deps.log.warn({ community, err: cause }, "hostOAuth.sessionLost");
+			},
 		});
 
 		return new HostOAuth(client, states, deps);

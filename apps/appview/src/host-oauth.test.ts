@@ -28,6 +28,8 @@ const create = async () => {
 		plcUrl: "https://plc.directory",
 		handleOf: async (did) => did,
 		onLost: () => {},
+		mayRefresh: async () => true,
+		log: { warn: vi.fn() },
 	});
 };
 

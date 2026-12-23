@@ -1,6 +1,6 @@
 import type { HostProbe } from "@colibri-social/appview-db";
 import { describe, expect, it, vi } from "vitest";
-import { createFencing, nodeDatabaseUrl, stale } from "./fencing.js";
+import { createFencing, createPrimaryCheck, nodeDatabaseUrl, stale } from "./fencing.js";
 import type { NodeRow } from "./registry.js";
 
 const row = (id: string, roles: NodeRow["roles"]): NodeRow => {
@@ -182,5 +182,88 @@ describe("createFencing", () => {
 
 		expect(fence).not.toHaveBeenCalled();
 		expect(rejoin).toHaveBeenCalledWith(expect.objectContaining({ id: "fsn-1" }), ["hel-1"]);
+	});
+});
+
+describe("createPrimaryCheck", () => {
+	const LOCAL = "postgres://u:p@postgres:5432/db";
+
+	const cluster = [row("hel-1", ["main"]), row("lau-1", ["failover"]), row("stl-1", ["api"])];
+
+	const checkWith = (
+		answers: Record<string, Partial<HostProbe>>,
+		nodes: NodeRow[] = cluster,
+		now?: () => number,
+	) => {
+		const asked = vi.fn(async (url: string) => {
+			const host = new URL(url).hostname;
+
+			return probe(url, answers[host] ?? { reachable: false, epoch: 0 });
+		});
+
+		const confirmed = createPrimaryCheck({
+			nodeId: "hel-1",
+			databaseUrl: LOCAL,
+			primaryUrl: async () => LOCAL,
+			nodes: async () => nodes,
+			probe: asked,
+			...(now ? { now } : {}),
+		});
+
+		return { confirmed, asked };
+	};
+
+	it("confirms a primary that its replicas follow", async () => {
+		const { confirmed } = checkWith({
+			postgres: { epoch: 2 },
+			"stl-1": { epoch: 2, recovery: true },
+		});
+
+		expect(await confirmed()).toBe(true);
+	});
+
+	it("refuses when a sub node's replica follows a newer primary", async () => {
+		const { confirmed } = checkWith({
+			postgres: { epoch: 1 },
+			"stl-1": { epoch: 2, recovery: true },
+		});
+
+		expect(await confirmed()).toBe(false);
+	});
+
+	it("refuses a primary that is read-only", async () => {
+		const { confirmed } = checkWith({
+			postgres: { readOnly: true },
+			"lau-1": { recovery: true },
+		});
+
+		expect(await confirmed()).toBe(false);
+	});
+
+	it("refuses when no other node answers and one could have voted for a failover", async () => {
+		const { confirmed } = checkWith({ postgres: {} });
+
+		expect(await confirmed()).toBe(false);
+	});
+
+	it("confirms without an answer when no node can vote for a failover", async () => {
+		expect(await checkWith({ postgres: {} }, cluster.slice(0, 1)).confirmed()).toBe(true);
+		expect(await checkWith({ postgres: {} }, cluster.slice(0, 2)).confirmed()).toBe(true);
+	});
+
+	it("reuses an answer for five seconds", async () => {
+		let at = 0;
+		const { confirmed, asked } = checkWith({ postgres: {} }, cluster.slice(0, 1), () => at);
+
+		await confirmed();
+		at = 4_999;
+		await confirmed();
+
+		expect(asked).toHaveBeenCalledTimes(1);
+
+		at = 5_000;
+		await confirmed();
+
+		expect(asked).toHaveBeenCalledTimes(2);
 	});
 });

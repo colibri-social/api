@@ -192,6 +192,14 @@ export const createContext = async (config: Config) => {
 		plcUrl: config.PLC_URL,
 	});
 
+	const clustered = Boolean(config.NODE_ID);
+
+	const primaryGate = {
+		confirmed: async (): Promise<boolean> => {
+			return !clustered;
+		},
+	};
+
 	let hostOAuth: HostOAuth | null = null;
 
 	const rateLimitKeys = new RateLimitKeys({
@@ -232,6 +240,8 @@ export const createContext = async (config: Config) => {
 				plcUrl: config.PLC_URL,
 				allowHttp: config.NODE_ENV !== "production",
 				handleOf: async (did) => (await identity.resolveDid(did)).handle ?? did,
+				mayRefresh: () => primaryGate.confirmed(),
+				log,
 				onLost: (community) => {
 					void credentials
 						.markNeedsReauth(community)
@@ -552,7 +562,8 @@ export const createContext = async (config: Config) => {
 	return {
 		nodeId,
 		drain: createDrainState(),
-		clustered: Boolean(config.NODE_ID),
+		clustered,
+		primaryGate,
 		registry: createRegistry(database),
 		clusterConfig: createConfigStore(database, secrets),
 		writeProxy: null as WriteProxy | null,

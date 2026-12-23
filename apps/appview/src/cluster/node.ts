@@ -24,7 +24,7 @@ import { ControlServer } from "./control-server.js";
 import { blocking, formatChecks } from "./db-status.js";
 import { checkSwitchover, type FailbackDeps, runFailback } from "./failback.js";
 import { askAlive, createFailoverWatch, FAILOVER_CHECK_MS, watchPrimary } from "./failover.js";
-import { createFencing, FENCE_CHECK_MS, nodeDatabaseUrl } from "./fencing.js";
+import { createFencing, createPrimaryCheck, FENCE_CHECK_MS, nodeDatabaseUrl } from "./fencing.js";
 import { createHandover, type DeferState, shouldDefer } from "./handover.js";
 import { resolveImage } from "./image-source.js";
 import { connectKuma, createKumaSync } from "./kuma.js";
@@ -528,6 +528,15 @@ export const startClusterNode = async (deps: ClusterNodeDeps): Promise<ClusterNo
 	handoverTimer?.unref?.();
 
 	const postgresUrl = ctx.database.dialect === "postgres" ? config.DATABASE_URL : null;
+
+	ctx.primaryGate.confirmed = postgresUrl
+		? createPrimaryCheck({
+				nodeId: ctx.nodeId,
+				databaseUrl: postgresUrl,
+				primaryUrl: () => ctx.database.primaryUrl(),
+				nodes: () => registry.list(),
+			})
+		: async () => true;
 
 	const databaseHosts = postgresUrl
 		? parsePostgresUrl(postgresUrl).hosts.map((entry) => entry.host)

@@ -5,12 +5,15 @@ import {
 	parsePostgresUrl,
 	pickPrimary,
 	probeHost,
+	writable,
 } from "@colibri-social/appview-db";
 import type { Logger } from "../logger.js";
-import { fenceHost } from "./failover.js";
+import { fenceHost, witnessesOf } from "./failover.js";
 import type { NodeRow } from "./registry.js";
 
 export const FENCE_CHECK_MS = 15_000;
+
+const PRIMARY_CHECK_TTL_MS = 5_000;
 
 const REJOIN_COOLDOWN_MS = 30 * 60_000;
 
@@ -25,6 +28,15 @@ export type FencingDeps = {
 	probe?: (url: string) => Promise<HostProbe>;
 	fence?: (url: string) => Promise<void>;
 	log: Pick<Logger, "info" | "warn" | "error">;
+	now?: () => number;
+};
+
+export type PrimaryCheckDeps = {
+	nodeId: string;
+	databaseUrl: string;
+	primaryUrl: () => Promise<string | null>;
+	nodes: () => Promise<NodeRow[]>;
+	probe?: (url: string) => Promise<HostProbe>;
 	now?: () => number;
 };
 
@@ -45,6 +57,48 @@ export const nodeDatabaseUrl = (databaseUrl: string, node: NodeRow): string => {
 		...parts,
 		hosts: [{ host: new URL(node.tailnetUrl).hostname, port: 5432 }],
 	});
+};
+
+export const createPrimaryCheck = (deps: PrimaryCheckDeps): (() => Promise<boolean>) => {
+	const now = deps.now ?? Date.now;
+	const probe = deps.probe ?? probeHost;
+	let latest: { at: number; answer: Promise<boolean> } | null = null;
+
+	const check = async (): Promise<boolean> => {
+		const url = await deps.primaryUrl();
+
+		if (!url) return false;
+
+		const nodes = await deps.nodes();
+
+		const peers = nodes
+			.filter(
+				(node) =>
+					node.id !== deps.nodeId && node.state !== "retired" && node.state !== "maintenance",
+			)
+			.map((node) => nodeDatabaseUrl(deps.databaseUrl, node))
+			.filter((peer) => hostOf(peer) !== hostOf(url));
+
+		const others = hostUrls(deps.databaseUrl).filter((other) => hostOf(other) !== hostOf(url));
+
+		const [current, ...answers] = await Promise.all(
+			[url, ...new Set([...peers, ...others])].map((one) => probe(one)),
+		);
+
+		if (!current || !writable(current)) return false;
+		if (answers.some((answer) => answer.reachable && answer.epoch > current.epoch)) return false;
+		if (witnessesOf(nodes, deps.nodeId).length === 0) return true;
+
+		return answers.some((answer) => answer.reachable && peers.includes(answer.url));
+	};
+
+	return () => {
+		if (!latest || now() - latest.at >= PRIMARY_CHECK_TTL_MS) {
+			latest = { at: now(), answer: check().catch(() => false) };
+		}
+
+		return latest.answer;
+	};
 };
 
 export const createFencing = (deps: FencingDeps) => {
