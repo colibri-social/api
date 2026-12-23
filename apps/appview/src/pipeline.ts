@@ -62,7 +62,6 @@ import { ChannelViews, type LatePreviewTarget, type MessageView } from "./views/
 import { CommunityViews } from "./views/community.js";
 import { ThreadViews } from "./views/thread.js";
 import { publishThreadToUser } from "./views/thread-follows.js";
-import type { ServerFrame } from "./ws/events.js";
 
 type ServableNotification = {
 	row: IndexedNotificationRow;
