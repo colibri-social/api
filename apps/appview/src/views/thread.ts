@@ -26,21 +26,15 @@ import {
 	extractMentionedRoles,
 	MENTION_ROLES_PERMISSION,
 } from "@colibri-social/notifications";
-import { movedInto, movedIntoMany } from "@colibri-social/projections";
+import { movedInto } from "@colibri-social/projections";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { BaseContext } from "../context-base.js";
 import { labelReads } from "../label-reads.js";
 import type { ChannelViews } from "./channel.js";
 import { CHANNEL_CHECK_CONCURRENCY } from "./channel-unread.js";
-import { followedThreads } from "./thread-follows.js";
-import {
-	channelStates,
-	messageCounts,
-	recentParticipants,
-	viewerCursors,
-	viewerMutes,
-} from "./thread-state.js";
-import { threadUnreadCandidates, unreadChecks } from "./unread-candidates.js";
+import type { ThreadAudience } from "./thread-audience.js";
+import { type ThreadFacts, threadFacts } from "./thread-facts.js";
+import { channelStates } from "./thread-state.js";
 
 export type ThreadView = social.colibri.beta.thread.defs.ThreadView;
 
@@ -49,6 +43,7 @@ export type ThreadRow = Schema["threads"]["$inferSelect"];
 export type ThreadViewOptions = {
 	anchorMessages?: boolean;
 	granted?: ReadonlySet<string>;
+	audience?: ThreadAudience;
 };
 
 export const toThreadState = (row: ThreadRow): ThreadState => {
@@ -132,6 +127,19 @@ export class ThreadViews {
 		}
 	}
 
+	private async anchorMessages(
+		rows: readonly ThreadRow[],
+		viewer: string,
+	): Promise<Map<string, ThreadView["anchorMessage"]>> {
+		const entries = await mapWithConcurrency(rows, CHANNEL_CHECK_CONCURRENCY, async (row) => {
+			const anchor = anchorOf(row);
+
+			return [row.space, anchor ? await this.anchorMessage(anchor, viewer) : undefined] as const;
+		});
+
+		return new Map(entries);
+	}
+
 	async views(
 		rows: ThreadRow[],
 		authz: ActorAuthz,
@@ -156,49 +164,20 @@ export class ThreadViews {
 
 		if (readable.length === 0) return [];
 
-		const spaces = readable.map((row) => row.space);
-		const sources = await this.channels.labelSources(authz.community);
-
-		const [
-			counts,
-			followed,
-			muted,
-			cursors,
-			lastMessages,
-			candidates,
-			movedInBySpace,
-			participants,
-		] = await Promise.all([
-			messageCounts(this.ctx, spaces),
-			followedThreads(this.ctx, viewer, sources, spaces),
-			viewerMutes(this.ctx, spaces, viewer),
-			viewerCursors(
-				this.ctx,
-				authz.community,
-				readable.map((row) => row.skey),
-				viewer,
-			),
-			this.channels.latestSummaries(spaces, authz.community, viewer, authz),
-			threadUnreadCandidates(this.ctx, viewer, readable, sources),
-			movedIntoMany(labelReads(this.ctx), spaces, sources),
-			recentParticipants(this.ctx, spaces),
+		const [facts, anchors] = await Promise.all([
+			options.audience
+				? options.audience.facts(viewer, authz).then((own) => {
+						return new Map(readable.map((row) => [row.space, own]));
+					})
+				: threadFacts(this.ctx, this.channels, readable, authz, viewer),
+			options.anchorMessages ? this.anchorMessages(readable, viewer) : new Map(),
 		]);
 
-		return mapWithConcurrency(readable, CHANNEL_CHECK_CONCURRENCY, async (row) => {
+		return readable.map((row) => {
 			const channel = channels.get(row.channel) as ChannelState;
 			const state = toThreadState(row);
-			const cursor = cursors.get(row.skey);
 			const anchor = anchorOf(row);
-			const movedIn = movedInBySpace.get(row.space) ?? [];
-			const checks = unreadChecks(candidates.get(row.space));
-
-			const [hasUnread, unreadMentions, anchorMessage] = await Promise.all([
-				checks.messages
-					? this.channels.hasUnreadMessages(row.space, viewer, sources, cursor)
-					: false,
-				checks.mentions ? this.channels.countUnreadMentions(row.space, viewer, sources, cursor) : 0,
-				options.anchorMessages && anchor ? this.anchorMessage(anchor, viewer) : undefined,
-			]);
+			const own = facts.get(row.space) as ThreadFacts;
 
 			return {
 				space: asSpaceRef(row.space),
@@ -213,14 +192,14 @@ export class ThreadViews {
 							cid: anchor.cid ?? undefined,
 						}
 					: undefined,
-				anchorMessage: anchorMessage ?? undefined,
+				anchorMessage: anchors.get(row.space),
 				createdBy: asDid(row.createdBy),
 				createdAt: asDatetime(row.createdAt),
 				lastActivityAt: asDatetime(row.lastActivityAt),
-				messageCount: (counts.get(row.space) ?? 0) + movedIn.length,
-				movedInCount: movedIn.length,
-				lastMessage: lastMessages.get(row.space),
-				participants: (participants.get(row.space) ?? []).map(asDid),
+				messageCount: own.messageCount,
+				movedInCount: own.movedInCount,
+				lastMessage: own.lastMessage,
+				participants: own.participants.map(asDid),
 				private: isPrivateThread(state),
 				visibleToRoles: row.visibleToRoles.map(asRecordKey),
 				visibleToMembers: row.visibleToMembers.map(asDid),
@@ -234,11 +213,11 @@ export class ThreadViews {
 					canClose: canCloseThread(authz, channel, state),
 					canDelete: canDeleteThread(authz, channel, state),
 					canLock: canLockThread(authz, channel),
-					following: followed.has(row.space),
-					muted: muted.has(row.space),
-					hasUnread,
-					unreadMentions,
-					cursor: cursor ? asTid(cursor) : undefined,
+					following: own.following,
+					muted: own.muted,
+					hasUnread: own.hasUnread,
+					unreadMentions: own.unreadMentions,
+					cursor: own.cursor ? asTid(own.cursor) : undefined,
 				},
 			} as ThreadView;
 		});

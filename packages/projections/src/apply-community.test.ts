@@ -8,6 +8,7 @@ import {
 	database,
 	deps,
 	jsonBlob,
+	MEMBER,
 	NOW,
 	openProjectionFixture,
 	PICTURE_CID,
@@ -384,6 +385,32 @@ describe("community projections", () => {
 			community: COMMUNITY,
 			collection: "social.colibri.beta.category",
 		});
+	});
+
+	it("announces a member who joins or leaves as an authz change", async () => {
+		const change = { community: COMMUNITY, collection: "social.colibri.beta.member" };
+
+		await applyChange(
+			deps,
+			put(SPACES.members, COMMUNITY, "social.colibri.beta.member", MEMBER, {
+				$type: "social.colibri.beta.member",
+				subject: MEMBER,
+				roles: [],
+				joinedAt: NOW,
+			}),
+		);
+
+		expect(authzChanges).toEqual([change]);
+
+		await applyChange(deps, {
+			space: SPACES.members,
+			author: COMMUNITY,
+			puts: [],
+			deletes: [{ collection: "social.colibri.beta.member", rkey: MEMBER }],
+		});
+
+		expect(await database.db.select().from(database.tables.members)).toEqual([]);
+		expect(authzChanges).toEqual([change, change]);
 	});
 });
 

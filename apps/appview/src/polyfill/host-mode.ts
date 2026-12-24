@@ -5,7 +5,7 @@ import {
 	type Queryable,
 	type Schema,
 } from "@colibri-social/appview-db";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 export type HostMode = PolyfillHostMode;
 
@@ -58,20 +58,6 @@ const actorMode = async ({ db, tables }: Tables, did: string): Promise<HostMode 
 	return row ? parseHostMode(row.mode) : null;
 };
 
-const repoMode = async (
-	{ db, tables }: Tables,
-	space: string,
-	author: string,
-): Promise<HostMode | null> => {
-	const [row] = await db
-		.select({ mode: tables.polyfillRepos.mode })
-		.from(tables.polyfillRepos)
-		.where(and(eq(tables.polyfillRepos.space, space), eq(tables.polyfillRepos.author, author)))
-		.limit(1);
-
-	return row ? parseHostMode(row.mode) : null;
-};
-
 const effectiveMode = (repo: string | null, actor: string | null): HostMode => {
 	if (repo !== null) return parseHostMode(repo);
 	if (actor !== null) return parseHostMode(actor);
@@ -84,11 +70,16 @@ export const repoHostMode = async (
 	space: string,
 	author: string,
 ): Promise<HostMode> => {
-	const repo = await repoMode(database, space, author);
+	const { db, tables } = database;
+	const { polyfillActors, polyfillRepos } = tables;
 
-	if (repo !== null) return repo;
+	const [row] = await db
+		.select({ repo: polyfillRepos.mode, actor: polyfillActors.mode })
+		.from(sql`(select 1) as target`)
+		.leftJoin(polyfillRepos, and(eq(polyfillRepos.space, space), eq(polyfillRepos.author, author)))
+		.leftJoin(polyfillActors, eq(polyfillActors.did, author));
 
-	return (await actorMode(database, author)) ?? "native";
+	return effectiveMode(row?.repo ?? null, row?.actor ?? null);
 };
 
 export const hostedAuthorsIn = async (

@@ -125,6 +125,14 @@ describe("space credentials", () => {
 		await expect(credentials.expiry(SPACE)).resolves.toEqual(credential.expiresAt);
 	});
 
+	it("keeps one key object for a credential it holds", async () => {
+		const credentials = credentialsFor(fakeSpaceHost(authorityKey).fetchImpl);
+		const minted = await credentials.acquire(SPACE);
+		const held = await credentials.acquire(SPACE);
+
+		expect(held.key).toBe(minted.key);
+	});
+
 	it("exchanges a delegation token for a credential bound to its own key", async () => {
 		const host = fakeSpaceHost(authorityKey);
 		const credential = await credentialsFor(host.fetchImpl).acquire(SPACE);

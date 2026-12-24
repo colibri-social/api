@@ -175,6 +175,20 @@ describe("message placement", () => {
 		expect((await placements())[0]?.placement).toBe(tidWithTimeOf(rev, rkey));
 	});
 
+	it("keeps a message's placement when the edit names its own time", async () => {
+		const rkey = tidAt("2026-08-22T12:00:00.000Z", "edited");
+		const rev = tidAt("2026-08-22T12:00:30.000Z", "rev");
+		const later = tidAt("2026-08-22T12:05:00.000Z", "later");
+		const edit = message(MEMBER, rkey, { rev: later, text: "edited" });
+
+		for (const entry of edit.puts) entry.value.updatedAt = "2026-08-22T12:05:00.000Z";
+
+		await applyChange(deps, message(MEMBER, rkey, { rev }));
+		await applyChange(deps, edit);
+
+		expect((await placements())[0]?.placement).toBe(tidWithTimeOf(rev, rkey));
+	});
+
 	it("takes the placement the community recorded for a message", async () => {
 		const rkey = tidAt("2026-08-22T12:00:00.000Z", "recorded");
 		const recorded = tidAt("2026-08-22T12:01:00.000Z", "placement");

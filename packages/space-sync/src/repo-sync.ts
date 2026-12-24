@@ -8,6 +8,7 @@ import {
 	setHashToBase64,
 	XrpcError,
 } from "@colibri-social/space";
+import { PutsByRecord } from "./puts-by-record.js";
 import type {
 	CommittedCursor,
 	RecordDelete,
@@ -233,7 +234,7 @@ export class RepoSync {
 		host: string,
 		cursor: RepoCursor,
 	): Promise<RepoSyncOutcome> {
-		const puts: RecordWrite[] = [];
+		const puts = new PutsByRecord();
 		const deletes: RecordDelete[] = [];
 		const ops: HashOp[] = [];
 		let rev = cursor.appliedRev;
@@ -251,9 +252,10 @@ export class RepoSync {
 				ops.push({ collection: op.collection, rkey: op.rkey, cid: op.cid, prev: op.prev });
 
 				if (op.cid === null) {
+					puts.undo(op);
 					deletes.push({ collection: op.collection, rkey: op.rkey });
 				} else if (op.value) {
-					puts.push({
+					puts.add({
 						collection: op.collection,
 						rkey: op.rkey,
 						cid: op.cid,
@@ -288,7 +290,7 @@ export class RepoSync {
 
 		rev = commit.commit.rev;
 
-		const change: RepoChange = { space, author, puts, deletes };
+		const change: RepoChange = { space, author, puts: puts.list(), deletes };
 
 		await this.deps.store.commit(change, {
 			space,

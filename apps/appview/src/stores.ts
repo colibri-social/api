@@ -2,11 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { anyOf, type Database, type Queryable } from "@colibri-social/appview-db";
 import { ExpiringMap } from "@colibri-social/community";
 import type { LinkEmbed } from "@colibri-social/embeds";
-import {
-	type CachedIdentity,
-	type IdentityStore,
-	mapWithConcurrency,
-} from "@colibri-social/identity";
+import type { CachedIdentity, IdentityStore } from "@colibri-social/identity";
 import { isChannelSpaceType, isThreadSpaceType, toJsonForm } from "@colibri-social/lexicons";
 import {
 	admittedKeyOf,
@@ -29,7 +25,7 @@ export type NotifyTokens = {
 	forget(space: string): void;
 };
 
-const IDENTITY_WRITE_CONCURRENCY = 8;
+const IDENTITY_WRITE_BATCH = 500;
 const EMPTY_SET_HASH = setHashToBase64(emptySetHash());
 
 export const drizzleIdentityStore = ({ db, tables }: Database): IdentityStore => {
@@ -60,21 +56,32 @@ export const drizzleIdentityStore = ({ db, tables }: Database): IdentityStore =>
 		save: async (entries) => {
 			if (entries.length === 0) return;
 
-			await mapWithConcurrency(entries, IDENTITY_WRITE_CONCURRENCY, async (entry) => {
-				const row = {
+			const rows = entries
+				.map((entry) => ({
 					did: entry.did,
 					handle: entry.handle,
 					handleVerified: entry.handleVerified,
 					pds: entry.pds,
 					signingKey: entry.signingKey,
 					fetchedAt: entry.fetchedAt.toISOString(),
-				};
+				}))
+				.sort((a, b) => (a.did < b.did ? -1 : 1));
 
+			for (let start = 0; start < rows.length; start += IDENTITY_WRITE_BATCH) {
 				await db
 					.insert(tables.identityCache)
-					.values(row)
-					.onConflictDoUpdate({ target: tables.identityCache.did, set: row });
-			});
+					.values(rows.slice(start, start + IDENTITY_WRITE_BATCH))
+					.onConflictDoUpdate({
+						target: tables.identityCache.did,
+						set: {
+							handle: sql`excluded.handle`,
+							handleVerified: sql`excluded.handle_verified`,
+							pds: sql`excluded.pds`,
+							signingKey: sql`excluded.signing_key`,
+							fetchedAt: sql`excluded.fetched_at`,
+						},
+					});
+			}
 		},
 	};
 };
@@ -460,6 +467,24 @@ export const drizzleSyncStore = (
 
 		commit: async (change, cursor) => {
 			await db.transaction(async (tx) => {
+				for (const entry of change.deletes) {
+					const [removed] = await tx
+						.delete(tables.records)
+						.where(
+							and(
+								eq(tables.records.space, change.space),
+								eq(tables.records.author, change.author),
+								eq(tables.records.collection, entry.collection),
+								eq(tables.records.rkey, entry.rkey),
+							),
+						)
+						.returning({ value: tables.records.value });
+
+					if (removed) entry.previous = removed.value as Record<string, unknown>;
+
+					await forgetRefusal(tx, change.space, change.author, entry);
+				}
+
 				for (const put of change.puts) {
 					const row = {
 						space: change.space,
@@ -483,24 +508,6 @@ export const drizzleSyncStore = (
 							],
 							set: row,
 						});
-				}
-
-				for (const entry of change.deletes) {
-					const [removed] = await tx
-						.delete(tables.records)
-						.where(
-							and(
-								eq(tables.records.space, change.space),
-								eq(tables.records.author, change.author),
-								eq(tables.records.collection, entry.collection),
-								eq(tables.records.rkey, entry.rkey),
-							),
-						)
-						.returning({ value: tables.records.value });
-
-					if (removed) entry.previous = removed.value as Record<string, unknown>;
-
-					await forgetRefusal(tx, change.space, change.author, entry);
 				}
 
 				await project(tx, change);

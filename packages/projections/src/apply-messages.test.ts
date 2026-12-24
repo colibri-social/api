@@ -382,6 +382,15 @@ describe("message edits written without updatedAt", () => {
 		expect(await storedUpdatedAt()).toBeNull();
 	});
 
+	it("sees the first of two versions that arrive in one change", async () => {
+		const first = messagePut({ text: "hello" });
+		const second = messagePut({ text: "hello there" }, EDIT_REV);
+
+		await applyChange(deps, { ...first, puts: [...first.puts, ...second.puts] });
+
+		expect(await storedUpdatedAt()).toBe(EDITED_AT);
+	});
+
 	it("keeps the updatedAt a client writes", async () => {
 		await applyChange(deps, messagePut({ text: "hello" }));
 		await applyChange(deps, messagePut({ text: "hello!", updatedAt: NOW }, EDIT_REV));

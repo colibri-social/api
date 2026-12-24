@@ -30,6 +30,7 @@ const HOST = "https://pds.test";
 const MESSAGE = "social.colibri.beta.message";
 const REV1 = "3mwcj3b6uak22";
 const REV2 = "3mwcj3b6uak23";
+const REV3 = "3mzzzzzzzzz22";
 const REV9 = "3mwcj3b6uak2z";
 
 type StoredRecord = {
@@ -53,8 +54,8 @@ const memoryStore = () => {
 		loadCursor: async (_space, author) => cursors.get(author) ?? null,
 		saveCursor: async (cursor) => void cursors.set(cursor.author, cursor),
 		commit: async (change, cursor) => {
-			for (const put of change.puts) records.set(key(put.collection, put.rkey), put);
 			for (const del of change.deletes) records.delete(key(del.collection, del.rkey));
+			for (const put of change.puts) records.set(key(put.collection, put.rkey), put);
 
 			cursors.set(cursor.author, { ...blank(cursor.author), ...cursor });
 		},
@@ -326,6 +327,52 @@ describe("incremental sync", () => {
 
 		return { store, stored, cursors, records };
 	};
+
+	const committedAfter = async (steps: { rev: string; op: "put" | "delete" }[]) => {
+		const { store, records } = await seed();
+		const [added] = await cidsFor([message("3b", "second")]);
+
+		if (!added) throw new Error("the record has no CID");
+
+		const isKept = steps.at(-1)?.op === "put";
+		const { commit } = await sign(isKept ? [...records, added] : records, REV3);
+		const { collection, rkey, cid, value } = added;
+
+		const ops = steps.map(({ rev, op }) => {
+			return op === "put"
+				? { rev, collection, rkey, cid, prev: null, value }
+				: { rev, collection, rkey, cid: null, prev: cid };
+		});
+
+		const { sync } = syncerFor({ ops, commit }, store);
+		const outcome = await sync.sync(SPACE, AUTHOR);
+
+		if (outcome.kind !== "advanced") throw new Error(`the sync ${outcome.kind}`);
+
+		return {
+			puts: outcome.change.puts.map((put) => put.rkey),
+			deletes: outcome.change.deletes.map((entry) => entry.rkey),
+		};
+	};
+
+	it("passes on only the deletion of a record that came and went", async () => {
+		const change = await committedAfter([
+			{ rev: REV2, op: "put" },
+			{ rev: REV3, op: "delete" },
+		]);
+
+		expect(change).toEqual({ puts: [], deletes: ["3b"] });
+	});
+
+	it("passes on both the deletion and the new version of a record that was created again", async () => {
+		const change = await committedAfter([
+			{ rev: REV1, op: "put" },
+			{ rev: REV2, op: "delete" },
+			{ rev: REV3, op: "put" },
+		]);
+
+		expect(change).toEqual({ puts: ["3b"], deletes: ["3b"] });
+	});
 
 	it("applies a create and agrees with the host's commit", async () => {
 		const { store, stored, cursors, records } = await seed();

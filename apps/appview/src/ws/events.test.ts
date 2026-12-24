@@ -1230,4 +1230,61 @@ describe("EventServer", () => {
 		desktop.close();
 		bob.close();
 	});
+
+	const subscribeToCommunity = async (token: string): Promise<WebSocket> => {
+		const viewer = connect(token);
+
+		await waitForOpen(viewer);
+
+		send(viewer, {
+			$type: "social.colibri.beta.sync.defs#subscribe",
+			communities: [COMMUNITY],
+		});
+
+		await nextFrameOfType(viewer, "subscribed");
+
+		return viewer;
+	};
+
+	const threadFrame = {
+		$type: "social.colibri.beta.sync.defs#threadEvent",
+		event: "update",
+	};
+
+	it("sends a frame to the other viewers when one of them fails", async () => {
+		const alice = await subscribeToCommunity("alice-token");
+		const bob = await subscribeToCommunity("bob-token");
+
+		await events.publishToCommunityViewers(COMMUNITY, async (did) => {
+			if (did === ALICE) throw new Error("no data for this viewer");
+
+			return threadFrame;
+		});
+
+		expect(await nextFrameOfType(bob, "threadEvent")).toMatchObject({ event: "update" });
+		expect(heldOfType(alice, "threadEvent")).toEqual([]);
+
+		alice.close();
+		bob.close();
+	});
+
+	it("sends no frame to a viewer who left while it was built", async () => {
+		const viewer = await subscribeToCommunity("alice-token");
+
+		await events.publishToCommunityViewers(COMMUNITY, async () => {
+			send(viewer, {
+				$type: "social.colibri.beta.sync.defs#unsubscribe",
+				communities: [COMMUNITY],
+			});
+
+			await new Promise((resolve) => setTimeout(resolve, 100));
+
+			return threadFrame;
+		});
+
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(heldOfType(viewer, "threadEvent")).toEqual([]);
+
+		viewer.close();
+	});
 });

@@ -95,6 +95,9 @@ export const createBaseContext = async (
 		handleTtlSeconds: config.HANDLE_CACHE_TTL_SECONDS,
 		negativeHandleTtlSeconds: config.HANDLE_NEGATIVE_CACHE_TTL_SECONDS,
 		handleConcurrency: config.IDENTITY_CONCURRENCY,
+		onStoreError: (operation, error, dids) => {
+			log.warn({ err: error, operation, dids }, "identity.cacheFailed");
+		},
 	});
 
 	const blocklist = createBlocklist({

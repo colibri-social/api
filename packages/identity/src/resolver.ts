@@ -1,12 +1,9 @@
-import {
-	getDidKeyFromMultibase,
-	getPds,
-	IdResolver,
-	parseToAtprotoDocument,
-} from "@atproto/identity";
+import { getPds, IdResolver } from "@atproto/identity";
 import { mapWithConcurrency } from "./concurrency.js";
 import { BackgroundRefreshCache, shareInFlightLookups } from "./did-cache.js";
 import { IdentityResolutionError, MissingKemKeyError, MissingPdsError } from "./errors.js";
+import { FailedLookups, isUnanswered } from "./failed-lookups.js";
+import { ParsedDocuments } from "./parsed-documents.js";
 
 export type AtprotoIdentity = {
 	did: string;
@@ -40,6 +37,7 @@ export type IdentityResolverOptions = {
 	negativeHandleTtlSeconds?: number;
 	handleConcurrency?: number;
 	fetch?: typeof globalThis.fetch;
+	onStoreError?: (operation: "load" | "save", error: unknown, dids: number) => void;
 };
 
 export type IdentityObserver = (identity: AtprotoIdentity) => void;
@@ -54,6 +52,7 @@ type ResolvedHandle = {
 	did: string;
 	handle: string | null;
 	verified: boolean;
+	unanswered: boolean;
 	pds: string | null;
 	signingKey: string | null;
 };
@@ -66,8 +65,11 @@ export class IdentityResolver {
 	private readonly negativeHandleTtlMs: number;
 	private readonly handleConcurrency: number;
 	private readonly revalidating = new Set<string>();
+	private readonly failedLookups: FailedLookups;
+	private readonly onStoreError: IdentityResolverOptions["onStoreError"];
 	private readonly handleDids = new Map<string, { did: string; at: number }>();
 	private readonly handleLookups = new Map<string, Promise<string>>();
+	private readonly documents = new ParsedDocuments();
 
 	constructor(options: IdentityResolverOptions) {
 		this.resolver = new IdResolver({
@@ -84,6 +86,8 @@ export class IdentityResolver {
 		this.negativeHandleTtlMs =
 			(options.negativeHandleTtlSeconds ?? DEFAULT_NEGATIVE_HANDLE_TTL_SECONDS) * 1000;
 
+		this.failedLookups = new FailedLookups(this.negativeHandleTtlMs);
+		this.onStoreError = options.onStoreError;
 		this.handleConcurrency = options.handleConcurrency ?? DEFAULT_HANDLE_CONCURRENCY;
 	}
 
@@ -171,7 +175,7 @@ export class IdentityResolver {
 
 		if (unique.length === 0) return out;
 
-		const cached = this.store ? await this.store.load(unique).catch(() => null) : null;
+		const cached = await this.loadStored(unique);
 		const misses: string[] = [];
 		const stale: string[] = [];
 
@@ -182,6 +186,12 @@ export class IdentityResolver {
 				out.set(did, row.handleVerified ? row.handle : null);
 
 				if (!this.isFresh(row)) stale.push(did);
+
+				continue;
+			}
+
+			if (this.failedLookups.has(did)) {
+				out.set(did, null);
 
 				continue;
 			}
@@ -199,7 +209,7 @@ export class IdentityResolver {
 
 		for (const entry of resolved) out.set(entry.did, entry.verified ? entry.handle : null);
 
-		void this.remember(resolved);
+		if (cached) void this.remember(resolved);
 
 		return out;
 	}
@@ -280,16 +290,7 @@ export class IdentityResolver {
 			throw new IdentityResolutionError(did, `could not resolve ${did}`, { cause });
 		});
 
-		const method = document?.verificationMethod?.find(
-			(entry) => entry.id === `#${fragment}` || entry.id === `${did}#${fragment}`,
-		);
-
-		if (!method?.publicKeyMultibase) return undefined;
-
-		return getDidKeyFromMultibase({
-			type: method.type,
-			publicKeyMultibase: method.publicKeyMultibase,
-		});
+		return document ? this.documents.key(document, did, fragment) : undefined;
 	}
 
 	private async atprotoDocument(did: string, forceRefresh: boolean) {
@@ -301,7 +302,7 @@ export class IdentityResolver {
 			throw new IdentityResolutionError(did, `could not resolve ${did}`);
 		}
 
-		return parseToAtprotoDocument(document);
+		return this.documents.atproto(document);
 	}
 
 	private async resolutionFailure(did: string, cause: unknown): Promise<IdentityResolutionError> {
@@ -313,13 +314,22 @@ export class IdentityResolver {
 	}
 
 	private async verifyHandle(did: string): Promise<ResolvedHandle> {
-		const identity = await this.resolveDid(did).catch(() => null);
+		let unanswered = false;
+
+		const identity = await this.resolveDid(did).catch((error: unknown) => {
+			unanswered = isUnanswered(error);
+
+			return null;
+		});
+
+		if (unanswered) this.failedLookups.add(did);
 
 		if (!identity?.handle) {
 			return {
 				did,
 				handle: null,
 				verified: false,
+				unanswered,
 				pds: identity?.pds ?? null,
 				signingKey: identity?.signingKey ?? null,
 			};
@@ -331,13 +341,16 @@ export class IdentityResolver {
 			did,
 			handle: identity.handle,
 			verified: claimed === did,
+			unanswered,
 			pds: identity.pds,
 			signingKey: identity.signingKey,
 		};
 	}
 
 	private revalidate(dids: readonly string[]): void {
-		const due = dids.filter((did) => !this.revalidating.has(did));
+		const due = dids.filter((did) => {
+			return !this.revalidating.has(did) && !this.failedLookups.has(did);
+		});
 
 		if (due.length === 0) return;
 
@@ -351,7 +364,19 @@ export class IdentityResolver {
 			});
 	}
 
-	private async remember(entries: readonly ResolvedHandle[]): Promise<void> {
+	private async loadStored(dids: readonly string[]): Promise<Map<string, CachedIdentity> | null> {
+		if (!this.store) return null;
+
+		return this.store.load(dids).catch((error: unknown) => {
+			this.onStoreError?.("load", error, dids.length);
+
+			return null;
+		});
+	}
+
+	private async remember(resolved: readonly ResolvedHandle[]): Promise<void> {
+		const entries = resolved.filter((entry) => !entry.unanswered);
+
 		if (!this.store || entries.length === 0) return;
 
 		const fetchedAt = new Date();
@@ -367,7 +392,7 @@ export class IdentityResolver {
 					fetchedAt,
 				})),
 			)
-			.catch(() => undefined);
+			.catch((error: unknown) => this.onStoreError?.("save", error, entries.length));
 	}
 
 	private isFresh(row: CachedIdentity): boolean {

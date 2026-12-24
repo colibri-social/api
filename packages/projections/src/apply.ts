@@ -10,6 +10,7 @@ import * as personal from "./mappers/personal.js";
 import * as placement from "./mappers/placement.js";
 import * as thread from "./mappers/thread.js";
 import { type ErasedProjector, erase, refusalFor } from "./projector.js";
+import { type StoredEntry, storedEntry } from "./stored.js";
 
 const ALL: ErasedProjector[] = [
 	erase(community.communityProfile),
@@ -80,25 +81,6 @@ export type SpaceChange = {
 	deletes: Array<{ collection: string; rkey: string }>;
 };
 
-const refusedBefore = async (deps: ProjectionDeps, ref: RecordRef): Promise<string | null> => {
-	const { refusedWrites } = deps.tables;
-
-	const [row] = await deps.db
-		.select({ reason: refusedWrites.reason })
-		.from(refusedWrites)
-		.where(
-			and(
-				eq(refusedWrites.space, ref.space.uri),
-				eq(refusedWrites.author, ref.author),
-				eq(refusedWrites.collection, ref.collection),
-				eq(refusedWrites.rkey, ref.rkey),
-			),
-		)
-		.limit(1);
-
-	return row?.reason ?? null;
-};
-
 const rememberRefusal = async (deps: ProjectionDeps, ref: RecordRef, reason: string) => {
 	await deps.db
 		.insert(deps.tables.refusedWrites)
@@ -111,24 +93,6 @@ const rememberRefusal = async (deps: ProjectionDeps, ref: RecordRef, reason: str
 			refusedAt: deps.now(),
 		})
 		.onConflictDoNothing();
-};
-
-const isProjected = async (
-	deps: ProjectionDeps,
-	projector: ErasedProjector,
-	ref: RecordRef,
-): Promise<boolean> => {
-	if (!projector.admission) return false;
-
-	const rows = deps.tables[projector.admission.rows];
-
-	const [row] = await deps.db
-		.select({ rkey: rows.rkey })
-		.from(rows)
-		.where(and(eq(rows.space, ref.space.uri), eq(rows.author, ref.author), eq(rows.rkey, ref.rkey)))
-		.limit(1);
-
-	return row !== undefined;
 };
 
 export const admittedKeyOf = (collection: string, rkey: string): string => {
@@ -201,12 +165,16 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 		return admission;
 	};
 
-	const burstRefusal = async (projector: ErasedProjector, ref: RecordRef) => {
+	const burstRefusal = async (
+		projector: ErasedProjector,
+		ref: RecordRef,
+		stored: StoredEntry | null,
+	) => {
 		const rows = projector.admission?.rows;
 		const windows = rows ? deps.burstLimits?.[rows] : undefined;
 
 		if (!rows || !windows || ref.author === ref.space.authority) return null;
-		if (await isProjected(deps, projector, ref)) return null;
+		if (stored?.message || stored?.reaction) return null;
 
 		const hit = await burstHit(deps, rows, ref, windows);
 
@@ -225,19 +193,17 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 		projector: ErasedProjector,
 		ref: RecordRef,
 		value: unknown,
+		stored: StoredEntry | null,
 	): Promise<string | null> => {
 		if (!projector.admission || !deps.admit) return null;
-
-		const earlier = await refusedBefore(deps, ref);
-
-		if (earlier) return earlier;
+		if (stored?.refusal) return stored.refusal;
 
 		const refusal = await admissionDecision(projector, ref, value);
 
-		if (!refusal) return burstRefusal(projector, ref);
+		if (!refusal) return burstRefusal(projector, ref, stored);
 		if (!refusal.final) return refusal.reason;
 		if (deps.admittedBefore?.(ref)) return null;
-		if (await isProjected(deps, projector, ref)) return refusal.reason;
+		if (stored?.message || stored?.reaction) return refusal.reason;
 
 		await rememberRefusal(deps, ref, refusal.reason);
 
@@ -258,8 +224,19 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 			...(entry.rev ? { rev: entry.rev } : {}),
 		};
 
-		const refusal =
-			refusalFor(projector, ref) ?? (await admissionRefusal(projector, ref, entry.value));
+		const misplaced = refusalFor(projector, ref);
+
+		if (misplaced) {
+			deps.onSkipped?.(ref, misplaced);
+
+			continue;
+		}
+
+		const stored = projector.admission
+			? await storedEntry(deps, projector.admission.rows, ref)
+			: null;
+
+		const refusal = await admissionRefusal(projector, ref, entry.value, stored);
 
 		if (refusal) {
 			deps.onSkipped?.(ref, refusal);
@@ -267,7 +244,7 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 			continue;
 		}
 
-		const outcome = await projector.apply(deps, ref, entry.value);
+		const outcome = await projector.apply({ ...deps, stored }, ref, entry.value);
 
 		if (!outcome.applied) {
 			deps.onSkipped?.(ref, outcome.reason);

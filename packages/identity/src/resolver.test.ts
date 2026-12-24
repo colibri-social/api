@@ -36,10 +36,14 @@ const cached = (overrides: Partial<CachedIdentity> = {}): CachedIdentity => {
 	};
 };
 
-const resolver = (identityStore: IdentityStore) => {
+const notFound: typeof fetch = async () => {
+	return new Response(null, { status: 404 });
+};
+
+const resolver = (identityStore: IdentityStore, fetch = globalThis.fetch) => {
 	return new IdentityResolver({
 		plcUrl: "http://plc.invalid",
-		fetch: globalThis.fetch,
+		fetch,
 		staleSeconds: 3600,
 		maxSeconds: 86_400,
 		store: identityStore,
@@ -71,7 +75,7 @@ describe("resolveVerifiedHandles", () => {
 		const stale = new Date(Date.now() - 600 * 1000);
 		const { store: impl, saved } = store([cached({ handleVerified: false, fetchedAt: stale })]);
 
-		const resolved = await resolver(impl).resolveVerifiedHandles([DID]);
+		const resolved = await resolver(impl, notFound).resolveVerifiedHandles([DID]);
 
 		expect(resolved.get(DID)).toBeNull();
 		await vi.waitFor(() => expect(saved).toHaveLength(1));
@@ -90,7 +94,7 @@ describe("resolveVerifiedHandles", () => {
 	it("serves a stale handle at once and writes the re-resolved entry back", async () => {
 		const stale = new Date(Date.now() - 7200 * 1000);
 		const { store: impl, saved } = store([cached({ fetchedAt: stale })]);
-		const identities = resolver(impl);
+		const identities = resolver(impl, notFound);
 
 		const first = await identities.resolveVerifiedHandles([DID]);
 		const second = await identities.resolveVerifiedHandles([DID]);
@@ -105,7 +109,7 @@ describe("resolveVerifiedHandles", () => {
 	it("treats an entry that was never verified as a miss", async () => {
 		const { store: impl, saved } = store([cached({ handleVerified: null })]);
 
-		await resolver(impl).resolveVerifiedHandles([DID]);
+		await resolver(impl, notFound).resolveVerifiedHandles([DID]);
 
 		await vi.waitFor(() => expect(saved).toHaveLength(1));
 	});
@@ -357,6 +361,36 @@ describe("signingKeyFor", () => {
 
 		await expect(resolve.kemKeyFor(did)).resolves.toBe(kem);
 		expect(served).toBe(2);
+	});
+
+	it("returns the new keys once a changed document is fetched", async () => {
+		const [oldKey, newKey, oldKem, newKem] = await Promise.all(
+			Array.from({ length: 4 }, async () => (await P256Keypair.create()).did()),
+		);
+
+		let current = { atproto: oldKey, atproto_kem: oldKem };
+
+		const did = await serveDocument((id) => ({
+			id,
+			verificationMethod: Object.entries(current).map(([fragment, key]) => ({
+				id: `${id}#${fragment}`,
+				type: "Multikey",
+				controller: id,
+				publicKeyMultibase: key?.replace("did:key:", ""),
+			})),
+		}));
+
+		const resolve = resolver(store([]).store);
+
+		await expect(resolve.signingKeyFor(did, false)).resolves.toBe(oldKey);
+		await expect(resolve.kemKeyFor(did)).resolves.toBe(oldKem);
+
+		current = { atproto: newKey, atproto_kem: newKem };
+
+		await expect(resolve.signingKeyFor(did, false)).resolves.toBe(oldKey);
+		await expect(resolve.signingKeyFor(did, true)).resolves.toBe(newKey);
+		await expect(resolve.signingKeyFor(did, false)).resolves.toBe(newKey);
+		await expect(resolve.kemKeyFor(did)).resolves.toBe(newKem);
 	});
 
 	it("reports an account without a published KEM key", async () => {

@@ -7,7 +7,7 @@ import {
 	preferencesSpace,
 	social,
 } from "@colibri-social/lexicons";
-import { and, asc, count, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import type { BaseContext } from "../context-base.js";
 import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
@@ -28,15 +28,6 @@ const invitationNotFound = () => {
 
 const forbidden = (message: string) => {
 	return new InvalidRequestError(message, "Forbidden");
-};
-
-export const countMembers = async (ctx: BaseContext, community: string): Promise<number> => {
-	const [row] = await ctx.database.db
-		.select({ value: count() })
-		.from(ctx.database.tables.members)
-		.where(eq(ctx.database.tables.members.community, community));
-
-	return row?.value ?? 0;
 };
 
 const resolveCommunityDid = async (
@@ -101,7 +92,7 @@ export const handleGetCommunity = async (
 
 	const row = await requireCommunity(ctx, did);
 	const authz = await ctx.loader.authz(did, callerDid);
-	const total = await countMembers(ctx, did);
+	const total = await ctx.loader.memberCount(did);
 	const community = await communities.community(row, authz, total);
 	const access = await ctx.spaceCredentials.expiry(preferencesSpace(callerDid)).catch(() => null);
 
@@ -191,7 +182,7 @@ export const handleGetInvitation = async (
 		? await ctx.loader.authz(row.community, callerDid)
 		: anonymousAuthz("", row.community);
 
-	const total = await countMembers(ctx, row.community);
+	const total = await ctx.loader.memberCount(row.community);
 
 	return {
 		invitation: invitationView(row),

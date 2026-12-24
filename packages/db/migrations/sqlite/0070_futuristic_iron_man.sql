@@ -1,0 +1,1 @@
+CREATE INDEX `spaces_authority_type_idx` ON `spaces` (`authority`,`space_type`);

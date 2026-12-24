@@ -1,18 +1,11 @@
 import type { Database } from "@colibri-social/appview-db";
 import { and, desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
 import { groupBySpace, type MessageRow } from "./channel-moves.js";
+import { forEachValue } from "./wanted-values.js";
 
 export type RecentAuthor = {
 	space: string;
 	author: string;
-};
-
-const wantedSpaces = ({ dialect }: Database, spaces: readonly string[]) => {
-	const unique = [...new Set(spaces)];
-
-	if (dialect === "postgres") return sql`unnest(${sql.param(unique)}::text[]) as wanted(space)`;
-
-	return sql`(select value as space from json_each(${JSON.stringify(unique)})) as wanted`;
 };
 
 const amongNewest = ({ tables }: Database, perSpace: number) => {
@@ -20,13 +13,13 @@ const amongNewest = ({ tables }: Database, perSpace: number) => {
 
 	const oldestWanted = sql`(
 		select newer.placement from ${messages} as newer
-		where newer.space = wanted.space
+		where newer.space = wanted.value
 		order by newer.placement desc
 		limit 1 offset ${perSpace - 1}
 	)`;
 
 	return and(
-		eq(messages.space, sql`wanted.space`),
+		eq(messages.space, sql`wanted.value`),
 		gte(messages.placement, sql`coalesce(${oldestWanted}, '')`),
 	);
 };
@@ -42,7 +35,7 @@ export const newestMessages = async (
 
 	const rows = await database.db
 		.select(getTableColumns(messages))
-		.from(wantedSpaces(database, spaces))
+		.from(forEachValue(database, spaces))
 		.innerJoin(messages, amongNewest(database, perSpace))
 		.orderBy(desc(messages.placement));
 
@@ -60,7 +53,7 @@ export const newestAuthors = async (
 
 	return database.db
 		.select({ space: messages.space, author: messages.author })
-		.from(wantedSpaces(database, spaces))
+		.from(forEachValue(database, spaces))
 		.innerJoin(messages, amongNewest(database, perSpace))
 		.orderBy(desc(messages.placement));
 };

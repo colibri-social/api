@@ -15,7 +15,6 @@ import { route } from "../route.js";
 import { ActorViews } from "../views/actor.js";
 import { type CommunityView, CommunityViews } from "../views/community.js";
 import { toGifView } from "../views/gif.js";
-import { countMembers } from "./community.js";
 import type { RouteDeps } from "./types.js";
 
 type Preferences = social.colibri.beta.actor.defs.Preferences;
@@ -251,7 +250,7 @@ export const handleListCommunities = async (
 					if (!row) return null;
 
 					const authz = await ctx.loader.authz(did, callerDid);
-					const total = await countMembers(ctx, did);
+					const total = await ctx.loader.memberCount(did);
 
 					return await communities.community(row, authz, total);
 				}),
@@ -345,7 +344,7 @@ const handleGetDeletionStatus = async (
 		if (!row) continue;
 
 		const authz = await ctx.loader.authz(did, callerDid);
-		const total = await countMembers(ctx, did);
+		const total = await ctx.loader.memberCount(did);
 
 		soleOwned.push(await communities.community(row, authz, total));
 	}

@@ -361,6 +361,10 @@ const commitWrites = async (
 					after: null,
 				});
 
+				planned.puts = planned.puts.filter((put) => {
+					return put.collection !== write.collection || put.rkey !== rkey;
+				});
+
 				planned.deletes.push({ collection: write.collection, rkey, previous: existing.value });
 				planned.results.push({});
 

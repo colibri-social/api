@@ -112,6 +112,7 @@ let releasePreview: () => void;
 let instantPreview: boolean;
 let threadWrites: { community: string; space: string; record: Record<string, unknown> }[];
 let bus: EventBus<EventMessage>;
+let delivering: Promise<void> | undefined;
 const busErrors: unknown[] = [];
 let voicePresence: Map<string, string>;
 let queuedDeliveries: { recipient: string; method: string; body: Record<string, unknown> }[];
@@ -450,7 +451,14 @@ beforeEach(async () => {
 		error: (fields: { err?: unknown }) => busErrors.push(fields.err),
 	});
 
-	bus.subscribe(eventDelivery({ ctx, events, authz: () => {} }));
+	const deliver = eventDelivery({ ctx, events, authz: () => {} });
+
+	bus.subscribe((delivery) => {
+		delivering = deliver(delivery);
+
+		return delivering;
+	});
+
 	(ctx as { announce: AppContext["announce"] }).announce = busAnnouncer(bus);
 
 	disconnect = connectPipeline({ ctx });
@@ -458,8 +466,9 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	stalledIndexing.enabled = false;
-	disconnect();
+	await disconnect();
 	await bus.close();
+	await delivering;
 	await database.destroy();
 	expect(busErrors.splice(0)).toEqual([]);
 });
@@ -2063,7 +2072,14 @@ describe("voice channel pushes", () => {
 
 describe("connectPipeline placement records", () => {
 	const reconnect = (hosted: boolean) => {
-		const writes: { community: string; space: string; collection: string; rkey?: string }[] = [];
+		const writes: {
+			community: string;
+			space: string;
+			collection: string;
+			rkey?: string;
+			mirror?: boolean;
+		}[] = [];
+
 		const checked: string[] = [];
 
 		disconnect();
@@ -2082,8 +2098,9 @@ describe("connectPipeline placement records", () => {
 					put: async (
 						community: string,
 						write: { space: string; collection: string; rkey?: string },
+						options: { mirror?: boolean },
 					) => {
-						writes.push({ community, ...write });
+						writes.push({ community, ...write, ...options });
 
 						return { uri: "", rkey: write.rkey ?? "" };
 					},
@@ -2113,6 +2130,7 @@ describe("connectPipeline placement records", () => {
 						$type: COLLECTIONS.messagePlacement,
 						subject: { did: AUTHOR, rkey },
 					},
+					mirror: false,
 				}),
 			]),
 		);

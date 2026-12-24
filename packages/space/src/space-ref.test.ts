@@ -1,3 +1,4 @@
+import { SpaceRef } from "@atproto/syntax";
 import { describe, expect, it } from "vitest";
 import { SpaceRefError } from "./errors.js";
 import {
@@ -18,6 +19,15 @@ const CHANNEL = "social.colibri.beta.channel.text";
 const SKEY = "3lkabcdefgh2k";
 
 describe("space references", () => {
+	it("returns a separate object for each parse of the same reference", () => {
+		const reference = spaceRef(COMMUNITY, CHANNEL, SKEY);
+		const first = parseSpaceRef(reference);
+
+		first.authority = AUTHOR;
+
+		expect(parseSpaceRef(reference).authority).toBe(COMMUNITY);
+	});
+
 	it("builds a space reference from its three parts", () => {
 		expect(spaceRef(COMMUNITY, CHANNEL, SKEY)).toBe(`at:space/${COMMUNITY}/${CHANNEL}/${SKEY}`);
 	});
@@ -59,6 +69,27 @@ describe("space record references", () => {
 		expect(spaceRecordUri(space, AUTHOR, "social.colibri.beta.message", "3lxyz")).toBe(
 			`at:space/${COMMUNITY}/${CHANNEL}/${SKEY}/${AUTHOR}/social.colibri.beta.message/3lxyz`,
 		);
+	});
+
+	it.each([
+		["a did:plc author", AUTHOR, "3lxyz"],
+		["a did:web author with a port", "did:web:localhost%3A3000", "self"],
+		["a key with every allowed character", AUTHOR, "aZ09._:~-"],
+	] as const)("matches the atproto library for %s", (_name, author, rkey) => {
+		const collection = "social.colibri.beta.message";
+
+		expect(spaceRecordUri(space, author, collection, rkey)).toBe(
+			new SpaceRef(COMMUNITY, CHANNEL, SKEY).recordUri(author, collection, rkey).toString(),
+		);
+	});
+
+	it.each([
+		["an author that is not a DID", "nobody", "social.colibri.beta.message", "3lxyz"],
+		["a collection that is not an NSID", AUTHOR, "message", "3lxyz"],
+		["a key with a slash", AUTHOR, "social.colibri.beta.message", "a/b"],
+		["an empty key", AUTHOR, "social.colibri.beta.message", ""],
+	])("refuses %s", (_name, author, collection, rkey) => {
+		expect(() => spaceRecordUri(space, author, collection, rkey)).toThrow();
 	});
 
 	it("round trips a record reference", () => {

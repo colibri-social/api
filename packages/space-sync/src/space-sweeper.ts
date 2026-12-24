@@ -14,6 +14,7 @@ import type { SweptRepo } from "./types.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_CONCURRENT_SWEEPS = 8;
+const SWEEPS_PER_PASS = 4;
 
 const isKnownEmpty = (cursor: SweptRepo) => {
 	return cursor.state === "active" && cursor.appliedRev === null && cursor.hasEmptySet;
@@ -64,23 +65,19 @@ export class SpaceSweeper {
 
 			const spaces = await this.context.options.store.listSpaces();
 
-			for (const space of spaces) {
-				if (this.context.isPaused()) break;
-				if (this.parts.registrations.isDormant(space.uri)) continue;
-				if (!this.parts.activity.sweepDue(space.uri)) continue;
+			const queue = spaces.values();
 
-				if (!(await this.sweepEligible(space.uri))) {
-					this.context.log("sweep.idle", { space: space.uri }, "debug");
+			const work = async (): Promise<void> => {
+				for (const { uri } of queue) {
+					if (this.context.isPaused()) return;
 
-					continue;
+					await this.sweepIfDue(uri).catch((error: unknown) => {
+						this.context.log("sweep.failed", { space: uri, error });
+					});
 				}
+			};
 
-				await this.sweepSpace(space.uri).catch(async (error) => {
-					if (await this.parts.registrations.park(space.uri, error)) return;
-
-					this.context.log("sweep.failed", { space: space.uri, error });
-				});
-			}
+			await Promise.all(Array.from({ length: SWEEPS_PER_PASS }, work));
 		} catch (error) {
 			this.context.log("sweep.aborted", { error });
 		} finally {
@@ -90,6 +87,25 @@ export class SpaceSweeper {
 
 	sweepSpace(space: string, options: PushOptions = {}): Promise<void> {
 		return this.slots.run(space, options);
+	}
+
+	private async sweepIfDue(space: string): Promise<void> {
+		if (this.parts.registrations.isDormant(space)) return;
+		if (!this.parts.activity.sweepDue(space)) return;
+
+		if (!(await this.sweepEligible(space))) {
+			this.context.log("sweep.idle", { space }, "debug");
+
+			return;
+		}
+
+		try {
+			await this.sweepSpace(space);
+		} catch (error) {
+			if (await this.parts.registrations.park(space, error)) return;
+
+			throw error;
+		}
 	}
 
 	private async sweepNow(space: string, options: PushOptions): Promise<void> {

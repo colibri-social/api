@@ -62,6 +62,7 @@ export class SpaceCredentials {
 	private readonly storage: CredentialStorage;
 	private readonly renewBeforeMs: number;
 	private readonly inFlight = new Map<string, Promise<SpaceCredential>>();
+	private readonly keys = new WeakMap<StoredCredential, SpaceKey>();
 
 	constructor(private readonly options: SpaceCredentialsOptions) {
 		this.storage = options.storage ?? inMemoryCredentialStorage();
@@ -119,10 +120,22 @@ export class SpaceCredentials {
 	private async held(stored: StoredCredential): Promise<SpaceCredential> {
 		return {
 			credential: stored.credential,
-			key: await SpaceKey.fromExported(stored.privateKey),
+			key: await this.keyOf(stored),
 			expiresAt: stored.expiresAt,
 			spaceRev: null,
 		};
+	}
+
+	private async keyOf(stored: StoredCredential): Promise<SpaceKey> {
+		const known = this.keys.get(stored);
+
+		if (known) return known;
+
+		const key = await SpaceKey.fromExported(stored.privateKey);
+
+		this.keys.set(stored, key);
+
+		return key;
 	}
 
 	private outlives(stored: StoredCredential, error: unknown): boolean {
@@ -204,12 +217,16 @@ export class SpaceCredentials {
 
 		const expiresAt = expiryOf(space, response.credential);
 
-		await this.storage.save(space, {
+		const stored = {
 			credential: response.credential,
 			privateKey: await key.export(),
 			keyDid: key.did,
 			expiresAt,
-		});
+		};
+
+		this.keys.set(stored, key);
+
+		await this.storage.save(space, stored);
 
 		return {
 			credential: response.credential,

@@ -15,6 +15,7 @@ import type { OpenRenewals } from "./open-renewals.js";
 import { ActorViews } from "./views/actor.js";
 import { ChannelViews } from "./views/channel.js";
 import { ThreadViews } from "./views/thread.js";
+import { ThreadAudience } from "./views/thread-audience.js";
 import type { VoiceCommand } from "./voice-calls.js";
 import type { EventServer } from "./ws/events.js";
 
@@ -63,9 +64,11 @@ export const eventDelivery = ({
 			return;
 		}
 
+		const audience = row ? new ThreadAudience(ctx, channels, actors, row) : undefined;
+
 		await events.publishToCommunityViewers(community, async (did) => {
 			const view = row
-				? await threads.view(row, await ctx.loader.authz(community, did), did)
+				? await threads.view(row, await ctx.loader.authz(community, did), did, { audience })
 				: null;
 
 			if (!view && whenHidden === "skip") {

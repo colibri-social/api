@@ -386,6 +386,24 @@ describe("applyWrites", () => {
 		expect(published[1]?.deletes[0]?.previous?.text).toBe("one");
 	});
 
+	it("shows nothing of a message that one batch creates and deletes", async () => {
+		await adoptMember();
+
+		const rkey = nextTid();
+
+		await write([
+			message("gone", rkey),
+			message("stays"),
+			{ kind: "delete", collection: COLLECTIONS.message, rkey },
+		]);
+
+		const rows = await database.db.select().from(database.tables.messages);
+
+		expect(rows.map((row) => row.text)).toEqual(["stays"]);
+		expect(published[0]?.puts.map((put) => put.value.text)).toEqual(["stays"]);
+		expect(published[0]?.deletes.map((entry) => entry.rkey)).toEqual([rkey]);
+	});
+
 	it("serves the user's own records back", async () => {
 		await adoptMember();
 

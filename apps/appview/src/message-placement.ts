@@ -15,10 +15,12 @@ export const recordPlacement = async (ctx: BaseContext, message: NewMessage): Pr
 	if (await recordedPlacement(ctx.database, message)) return;
 	if (!(await ctx.credentials.has(message.community))) return;
 
-	await ctx.writer.put(message.community, {
+	const write = {
 		space: message.space,
 		collection: COLLECTIONS.messagePlacement,
 		rkey: message.placement,
 		record: placementRecord(message),
-	});
+	};
+
+	await ctx.writer.put(message.community, write, { mirror: false });
 };

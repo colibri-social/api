@@ -1,17 +1,66 @@
+diff --git a/dist/hmac.js b/dist/hmac.js
+index 6c9f19de12822597245da72d77c1c1bd16c8ef98..dc093bf794e1f5ac26156df41c17544240ab7568 100644
+--- a/dist/hmac.js
++++ b/dist/hmac.js
+@@ -1,14 +1,30 @@
+-import { expand, extract } from '@noble/hashes/hkdf';
+-import { hmac } from '@noble/hashes/hmac';
+-import { sha256 } from '@noble/hashes/sha256';
++import { createHmac } from 'node:crypto';
++const HASH_BYTES = 32;
++const hmac = (key, ...parts) => {
++    const mac = createHmac('sha256', key);
++    for (const part of parts)
++        mac.update(part);
++    return new Uint8Array(mac.digest());
++};
+ export const hmacSha256 = (key, data) => {
+-    return hmac(sha256, key, data);
++    return hmac(key, data);
+ };
+ // The two halves of HKDF, per RFC 5869 §2.2 and §2.3.
+ export const hkdfExtractSha256 = (salt, ikm) => {
+-    return extract(sha256, ikm, salt);
++    return hmac(salt ?? new Uint8Array(HASH_BYTES), ikm);
+ };
+-export const hkdfExpandSha256 = (prk, info, length) => {
+-    return expand(sha256, prk, info, length);
++export const hkdfExpandSha256 = (prk, info, length = HASH_BYTES) => {
++    if (length > 255 * HASH_BYTES) {
++        throw new Error('Length should be <= 255*HashLen');
++    }
++    const suffix = info ?? new Uint8Array(0);
++    const blocks = Math.ceil(length / HASH_BYTES);
++    const output = new Uint8Array(blocks * HASH_BYTES);
++    let previous = new Uint8Array(0);
++    for (let block = 0; block < blocks; block++) {
++        previous = hmac(prk, previous, suffix, Uint8Array.of(block + 1));
++        output.set(previous, block * HASH_BYTES);
++    }
++    return output.slice(0, length);
+ };
+-//# sourceMappingURL=hmac.js.map
+\ No newline at end of file
++//# sourceMappingURL=hmac.js.map
 diff --git a/dist/native.js b/dist/native.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..873461fa743ff1eca98c3a12b5751790f4fd9b44
+index 0000000000000000000000000000000000000000..9cb8178367c943cf285d7eee97dc7e52702c6239
 --- /dev/null
 +++ b/dist/native.js
-@@ -0,0 +1,48 @@
-+import { createPublicKey, ECDH, verify } from 'node:crypto';
+@@ -0,0 +1,74 @@
++import { createPrivateKey, createPublicKey, ECDH, sign, verify } from 'node:crypto';
 +const isCompressed = (bytes) => bytes.length === 33 && (bytes[0] === 2 || bytes[0] === 3);
 +const isUncompressed = (bytes) => bytes.length === 65 && bytes[0] === 4;
 +const ZERO = Buffer.alloc(32);
-+export const nativeCurve = ({ name, spkiPrefix, order, halfOrder }) => {
++const toScalar = (value) => {
++    const hex = value.toString(16).padStart(64, '0');
++    return Buffer.from(hex, 'hex');
++};
++export const nativeCurve = ({ name, jwkName, spkiPrefix, order, halfOrder }) => {
 +    const prefix = Buffer.from(spkiPrefix, 'hex');
 +    const curveOrder = Buffer.from(order, 'hex');
 +    const highestS = Buffer.from(halfOrder, 'hex');
++    const orderValue = BigInt(`0x${order}`);
 +    const inRange = (scalar) => Buffer.compare(scalar, ZERO) > 0 && Buffer.compare(scalar, curveOrder) < 0;
 +    const assertPubkeyFormat = (bytes) => {
 +        if (!isCompressed(bytes) && !isUncompressed(bytes)) {
@@ -50,7 +99,28 @@ index 0000000000000000000000000000000000000000..873461fa743ff1eca98c3a12b5751790
 +            return false;
 +        }
 +    };
-+    return { assertPubkeyFormat, convert, canVerify, verifySig };
++    const toPrivateKeyObject = (privateKey, publicKey) => {
++        const point = Buffer.from(convert(publicKey, 'uncompressed'));
++        return createPrivateKey({
++            key: {
++                kty: 'EC',
++                crv: jwkName,
++                x: point.toString('base64url', 1, 33),
++                y: point.toString('base64url', 33, 65),
++                d: Buffer.from(privateKey).toString('base64url'),
++            },
++            format: 'jwk',
++        });
++    };
++    const signLowS = (keyObject, data) => {
++        const sig = sign('sha256', data, { key: keyObject, dsaEncoding: 'ieee-p1363' });
++        const s = sig.subarray(32);
++        if (Buffer.compare(s, highestS) > 0) {
++            toScalar(orderValue - BigInt(`0x${s.toString('hex')}`)).copy(sig, 32);
++        }
++        return new Uint8Array(sig);
++    };
++    return { assertPubkeyFormat, convert, canVerify, verifySig, toPrivateKeyObject, signLowS };
 +};
 diff --git a/dist/p256/encoding.js b/dist/p256/encoding.js
 index 75926fd9d79af9b113931f0a590850be3713df56..c987458411b27226e92da0e1333e8618233d8df8 100644
@@ -75,13 +145,13 @@ index 75926fd9d79af9b113931f0a590850be3713df56..c987458411b27226e92da0e1333e8618
  //# sourceMappingURL=encoding.js.map
 \ No newline at end of file
 diff --git a/dist/p256/keypair.js b/dist/p256/keypair.js
-index d9075e0b538cc11676c3b60629a2b3f1401cae65..bd6d2b8693ac736929a1c3a1804aa8bb103a4e72 100644
+index d9075e0b538cc11676c3b60629a2b3f1401cae65..1b28334d49f7a2e8c568966cf2cdbd35b8412a98 100644
 --- a/dist/p256/keypair.js
 +++ b/dist/p256/keypair.js
-@@ -1,14 +1,21 @@
+@@ -1,14 +1,20 @@
 +import { createECDH } from 'node:crypto';
  import { p256 } from '@noble/curves/p256';
- import { sha256 } from '@noble/hashes/sha256';
+-import { sha256 } from '@noble/hashes/sha256';
  import { fromString as ui8FromString, toString as ui8ToString, } from 'uint8arrays';
  import { P256_JWT_ALG } from '../const.js';
  import * as did from '../did.js';
@@ -101,7 +171,24 @@ index d9075e0b538cc11676c3b60629a2b3f1401cae65..bd6d2b8693ac736929a1c3a1804aa8bb
      }
      static async create(opts) {
          const { exportable = false } = opts || {};
-@@ -40,8 +47,8 @@ export class P256Keypair {
+@@ -27,21 +33,20 @@ export class P256Keypair {
+         return ui8ToString(this.publicKey, encoding);
+     }
+     did() {
+-        return did.formatDidKey(this.jwtAlg, this.publicKey);
++        this.didKey ??= did.formatDidKey(this.jwtAlg, this.publicKey);
++        return this.didKey;
+     }
+     async sign(msg) {
+-        const msgHash = await sha256(msg);
+-        // return raw 64 byte sig not DER-encoded
+-        const sig = await p256.sign(msgHash, this.privateKey, { lowS: true });
+-        return sig.toCompactRawBytes();
++        this.signingKey ??= native.toPrivateKeyObject(this.privateKey, this.publicKey);
++        return native.signLowS(this.signingKey, msg);
+     }
+     /**
+      * Elliptic-curve Diffie-Hellman with another P-256 public key (compressed or
       * uncompressed). Returns the 32-byte x-coordinate of the shared point.
       */
      ecdh(publicKey) {
@@ -114,13 +201,14 @@ index d9075e0b538cc11676c3b60629a2b3f1401cae65..bd6d2b8693ac736929a1c3a1804aa8bb
          if (!this.exportable) {
 diff --git a/dist/p256/native.js b/dist/p256/native.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..e655d489861b82c91627e371f22a07c8119de616
+index 0000000000000000000000000000000000000000..dd348da0cb9270106b8bad66ba9c84a0911830e4
 --- /dev/null
 +++ b/dist/p256/native.js
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,8 @@
 +import { nativeCurve } from '../native.js';
 +export const native = nativeCurve({
 +    name: 'prime256v1',
++    jwkName: 'P-256',
 +    spkiPrefix: '3039301306072a8648ce3d020106082a8648ce3d030107032200',
 +    order: 'ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551',
 +    halfOrder: '7fffffff800000007fffffffffffffffde737d56d38bcf4279dce5617e3192a8',

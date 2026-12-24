@@ -1,16 +1,21 @@
 import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { SPACE_TYPES } from "@colibri-social/lexicons";
 import { tryParseSpaceRef } from "@colibri-social/space";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import {
-	type ActorAuthz,
-	BASELINE_PERMISSIONS,
-	type CategoryScope,
-	type ChannelState,
-	type RoleState,
-	type ThreadState,
-} from "./authz.js";
+import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { ActorAuthzReader } from "./actor-authz.js";
+import type { ActorAuthz, CategoryScope, ChannelState, RoleState, ThreadState } from "./authz.js";
 import { LoaderCache, type LoaderCacheOptions } from "./loader-cache.js";
+import {
+	baselineWithout,
+	offeredDefaultsKey,
+	parseOffered,
+	toCategoryScope,
+	toChannelState,
+	toRole,
+	toThread,
+} from "./loader-rows.js";
+
+export { offeredDefaultsKey, toCategoryScope, toChannelState } from "./loader-rows.js";
 
 export type CommunityRow = Awaited<ReturnType<CommunityLoader["community"]>>;
 
@@ -20,95 +25,18 @@ export type LoaderDeps = {
 	cache?: LoaderCacheOptions;
 };
 
-const toRole = (row: Schema["roles"]["$inferSelect"]): RoleState => {
-	return {
-		rkey: row.rkey,
-		name: row.name,
-		permissions: row.permissions,
-		position: row.position,
-		hoisted: row.hoisted,
-		mentionable: row.mentionable,
-		protected: row.protected,
-		isDefault: row.isDefault,
-		channelOverrides: row.channelOverrides,
-	};
-};
-
-export const offeredDefaultsKey = (community: string): string => {
-	return `defaultRolePermissions:${community}`;
-};
-
-const parseOffered = (value: string): string[] => {
-	try {
-		const parsed: unknown = JSON.parse(value);
-
-		return Array.isArray(parsed) ? parsed.filter((key) => typeof key === "string") : [];
-	} catch {
-		return [];
-	}
-};
-
-export const toCategoryScope = (
-	row: Pick<
-		Schema["categories"]["$inferSelect"],
-		| "ownerOnly"
-		| "allowedRoles"
-		| "allowedMembers"
-		| "visibleToRoles"
-		| "visibleToMembers"
-		| "permissionOverrides"
-	>,
-): CategoryScope => {
-	return {
-		overrides: row.permissionOverrides ?? null,
-		ownerOnly: row.ownerOnly,
-		allowedRoles: row.allowedRoles ?? [],
-		allowedMembers: row.allowedMembers ?? [],
-		visibleToRoles: row.visibleToRoles ?? [],
-		visibleToMembers: row.visibleToMembers ?? [],
-	};
-};
-
-export const toChannelState = (
-	row: Schema["channels"]["$inferSelect"],
-	category?: CategoryScope | null,
-): ChannelState => {
-	return {
-		space: row.space,
-		skey: row.skey,
-		voice: row.spaceType === SPACE_TYPES.channelVoice,
-		overrides: row.permissionOverrides ?? null,
-		ownerOnly: row.ownerOnly,
-		allowedRoles: row.allowedRoles,
-		allowedMembers: row.allowedMembers,
-		visibleToRoles: row.visibleToRoles,
-		visibleToMembers: row.visibleToMembers,
-		category: category ?? null,
-	};
-};
-
-const toThread = (row: Schema["threads"]["$inferSelect"]): ThreadState => {
-	return {
-		space: row.space,
-		skey: row.skey,
-		channel: row.channel,
-		createdBy: row.createdBy,
-		visibleToRoles: row.visibleToRoles,
-		visibleToMembers: row.visibleToMembers,
-		closedAt: row.closedAt,
-		locked: row.locked,
-	};
-};
-
 const communityOfSpace = (space: string): string | null => {
 	return tryParseSpaceRef(space)?.authority ?? null;
 };
 
 export class CommunityLoader {
 	private readonly cache: LoaderCache | null;
+	private readonly actors: ActorAuthzReader;
 
 	constructor(private readonly deps: LoaderDeps) {
 		this.cache = deps.cache ? new LoaderCache(deps.cache) : null;
+
+		this.actors = new ActorAuthzReader(deps, (community) => this.baseline(community));
 	}
 
 	invalidate(community: string): void {
@@ -235,6 +163,17 @@ export class CommunityLoader {
 		return { channel: await this.channel(thread.channel), thread };
 	}
 
+	memberCount(community: string): Promise<number> {
+		return this.cached(community, "memberCount", async () => {
+			const [row] = await this.deps.db
+				.select({ value: count() })
+				.from(this.deps.tables.members)
+				.where(eq(this.deps.tables.members.community, community));
+
+			return row?.value ?? 0;
+		});
+	}
+
 	roles(community: string): Promise<RoleState[]> {
 		return this.cached(community, "roles", async () => {
 			const rows = await this.deps.db
@@ -260,9 +199,7 @@ export class CommunityLoader {
 	}
 
 	async baseline(community: string): Promise<string[]> {
-		const offered = (await this.offeredDefaults(community)) ?? [];
-
-		return BASELINE_PERMISSIONS.filter((permission) => !offered.includes(permission));
+		return baselineWithout((await this.offeredDefaults(community)) ?? []);
 	}
 
 	isBanned(community: string, actor: string): Promise<boolean> {
@@ -291,60 +228,6 @@ export class CommunityLoader {
 			return { actor, community, isOwner: true, isBanned: false, member: null, roles: [] };
 		}
 
-		return this.cached(community, `authz ${actor}`, () => this.loadAuthz(community, actor));
-	}
-
-	private async loadAuthz(community: string, actor: string): Promise<ActorAuthz> {
-		const [[memberRow], banned, baseline] = await Promise.all([
-			this.deps.db
-				.select()
-				.from(this.deps.tables.members)
-				.where(
-					and(
-						eq(this.deps.tables.members.community, community),
-						eq(this.deps.tables.members.did, actor),
-					),
-				)
-				.limit(1),
-			this.isBanned(community, actor),
-			this.baseline(community),
-		]);
-
-		if (!memberRow) {
-			return { actor, community, isOwner: false, isBanned: banned, member: null, roles: [] };
-		}
-
-		const held = memberRow.roles;
-		const roles = held.length === 0 ? [] : await this.rolesByKey(community, held);
-
-		return {
-			actor,
-			community,
-			isOwner: false,
-			isBanned: banned,
-			member: {
-				did: memberRow.did,
-				roles: held,
-				joinedAt: memberRow.joinedAt,
-				nickname: memberRow.nickname,
-			},
-			roles,
-			baseline,
-		};
-	}
-
-	private async rolesByKey(community: string, rkeys: string[]): Promise<RoleState[]> {
-		const rows = await this.deps.db
-			.select()
-			.from(this.deps.tables.roles)
-			.where(
-				and(
-					eq(this.deps.tables.roles.community, community),
-					inArray(this.deps.tables.roles.rkey, rkeys),
-				),
-			)
-			.orderBy(desc(this.deps.tables.roles.position));
-
-		return rows.map(toRole);
+		return this.cached(community, `authz ${actor}`, () => this.actors.load(community, actor));
 	}
 }

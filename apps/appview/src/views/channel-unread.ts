@@ -2,7 +2,13 @@ import type { Schema } from "@colibri-social/appview-db";
 import { canRead, toChannelState } from "@colibri-social/community";
 import { mapWithConcurrency } from "@colibri-social/identity";
 import { asSpaceRef, asTid } from "@colibri-social/lexicons";
-import { hiddenFrom, messageLabels, messageRefKey, movedOutOf } from "@colibri-social/projections";
+import {
+	hiddenFrom,
+	type MessageRef,
+	messageLabels,
+	messageRefKey,
+	movedOutOf,
+} from "@colibri-social/projections";
 import { and, asc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import type { BaseContext } from "../context-base.js";
 import { labelReads } from "../label-reads.js";
@@ -13,6 +19,7 @@ import { type UnreadCandidate, unreadCandidates, unreadChecks } from "./unread-c
 
 type ChannelRow = Schema["channels"]["$inferSelect"];
 
+const UNREAD_PEEK = 5;
 const UNREAD_SCAN_BATCH = 100;
 const UNREAD_SCAN_BATCHES_MAX = 10;
 export const CHANNEL_CHECK_CONCURRENCY = 8;
@@ -61,10 +68,9 @@ export const hasUnreadMessages = async (
 
 	const table = ctx.database.tables.messages;
 	const gone = await movedOutOf(labelReads(ctx), space, sources);
-	let after = cursor;
 
-	for (let batch = 0; batch < UNREAD_SCAN_BATCHES_MAX; batch += 1) {
-		const rows = await ctx.database.db
+	const messagesAfter = (after: string | undefined, limit: number) => {
+		return ctx.database.db
 			.select({ author: table.author, rkey: table.rkey, placement: table.placement })
 			.from(table)
 			.where(
@@ -73,19 +79,30 @@ export const hasUnreadMessages = async (
 					: and(eq(table.space, space), ne(table.author, did)),
 			)
 			.orderBy(asc(table.placement))
-			.limit(UNREAD_SCAN_BATCH);
+			.limit(limit);
+	};
 
-		if (rows.length === 0) return false;
-
+	const anyVisible = async (rows: readonly MessageRef[]): Promise<boolean> => {
 		const hidden = hiddenFrom(await messageLabels(ctx.database, space, sources, rows));
 
-		const unread = rows.some((row) => {
+		return rows.some((row) => {
 			const key = messageRefKey(row.author, row.rkey);
 
 			return !hidden.has(key) && !gone.has(key);
 		});
+	};
 
-		if (unread) return true;
+	const first = await messagesAfter(cursor, UNREAD_PEEK);
+
+	if (await anyVisible(first)) return true;
+	if (first.length < UNREAD_PEEK) return false;
+
+	let after = cursor;
+
+	for (let batch = 0; batch < UNREAD_SCAN_BATCHES_MAX; batch += 1) {
+		const rows = await messagesAfter(after, UNREAD_SCAN_BATCH);
+
+		if (await anyVisible(rows)) return true;
 		if (rows.length < UNREAD_SCAN_BATCH) return false;
 
 		after = rows.at(-1)?.placement;
