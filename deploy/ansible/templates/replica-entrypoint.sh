@@ -18,6 +18,12 @@ if [ -n "${PRIMARY_HOST:-}" ] && [ ! -s "$PGDATA/PG_VERSION" ]; then
 		sleep 2
 	done
 
+	psql -d "$source dbname=postgres" -v ON_ERROR_STOP=1 -v slot="$REPLICATION_SLOT" -At <<-'SQL'
+		select 'dropped invalid slot', slot_name, pg_drop_replication_slot(slot_name)
+		from pg_replication_slots
+		where slot_name = :'slot' and wal_status = 'lost' and not active;
+	SQL
+
 	if ! gosu postgres pg_basebackup --checkpoint=fast -d "$source" -D "$PGDATA" -R -X stream -C -S "$REPLICATION_SLOT"; then
 		find "$PGDATA" -mindepth 1 -delete
 		gosu postgres pg_basebackup --checkpoint=fast -d "$source" -D "$PGDATA" -R -X stream -S "$REPLICATION_SLOT"
@@ -61,6 +67,7 @@ exec docker-entrypoint.sh postgres "$@" \
 	-c wal_level=replica \
 	-c hot_standby=on \
 	-c wal_keep_size="${WAL_KEEP_SIZE:-2GB}" \
+	-c max_slot_wal_keep_size="${MAX_SLOT_WAL_KEEP_SIZE:-32GB}" \
 	-c max_connections="${MAX_CONNECTIONS:-300}" \
 	-c max_wal_senders=16 \
 	-c max_replication_slots=16
