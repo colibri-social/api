@@ -2,6 +2,7 @@ import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { SPACE_TYPES } from "@colibri-social/lexicons";
 import { tryParseSpaceRef } from "@colibri-social/space";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
+import { ActorAuthzReader, toRole } from "./actor-authz.js";
 import {
 	type ActorAuthz,
 	BASELINE_PERMISSIONS,
@@ -18,20 +19,6 @@ export type LoaderDeps = {
 	db: Queryable;
 	tables: Schema;
 	cache?: LoaderCacheOptions;
-};
-
-const toRole = (row: Schema["roles"]["$inferSelect"]): RoleState => {
-	return {
-		rkey: row.rkey,
-		name: row.name,
-		permissions: row.permissions,
-		position: row.position,
-		hoisted: row.hoisted,
-		mentionable: row.mentionable,
-		protected: row.protected,
-		isDefault: row.isDefault,
-		channelOverrides: row.channelOverrides,
-	};
 };
 
 export const offeredDefaultsKey = (community: string): string => {
@@ -106,9 +93,12 @@ const communityOfSpace = (space: string): string | null => {
 
 export class CommunityLoader {
 	private readonly cache: LoaderCache | null;
+	private readonly actors: ActorAuthzReader;
 
 	constructor(private readonly deps: LoaderDeps) {
 		this.cache = deps.cache ? new LoaderCache(deps.cache) : null;
+
+		this.actors = new ActorAuthzReader(deps, (community) => this.baseline(community));
 	}
 
 	invalidate(community: string): void {
@@ -302,60 +292,6 @@ export class CommunityLoader {
 			return { actor, community, isOwner: true, isBanned: false, member: null, roles: [] };
 		}
 
-		return this.cached(community, `authz ${actor}`, () => this.loadAuthz(community, actor));
-	}
-
-	private async loadAuthz(community: string, actor: string): Promise<ActorAuthz> {
-		const [[memberRow], banned, baseline] = await Promise.all([
-			this.deps.db
-				.select()
-				.from(this.deps.tables.members)
-				.where(
-					and(
-						eq(this.deps.tables.members.community, community),
-						eq(this.deps.tables.members.did, actor),
-					),
-				)
-				.limit(1),
-			this.isBanned(community, actor),
-			this.baseline(community),
-		]);
-
-		if (!memberRow) {
-			return { actor, community, isOwner: false, isBanned: banned, member: null, roles: [] };
-		}
-
-		const held = memberRow.roles;
-		const roles = held.length === 0 ? [] : await this.rolesByKey(community, held);
-
-		return {
-			actor,
-			community,
-			isOwner: false,
-			isBanned: banned,
-			member: {
-				did: memberRow.did,
-				roles: held,
-				joinedAt: memberRow.joinedAt,
-				nickname: memberRow.nickname,
-			},
-			roles,
-			baseline,
-		};
-	}
-
-	private async rolesByKey(community: string, rkeys: string[]): Promise<RoleState[]> {
-		const rows = await this.deps.db
-			.select()
-			.from(this.deps.tables.roles)
-			.where(
-				and(
-					eq(this.deps.tables.roles.community, community),
-					inArray(this.deps.tables.roles.rkey, rkeys),
-				),
-			)
-			.orderBy(desc(this.deps.tables.roles.position));
-
-		return rows.map(toRole);
+		return this.cached(community, `authz ${actor}`, () => this.actors.load(community, actor));
 	}
 }

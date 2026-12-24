@@ -65,8 +65,8 @@ export class TopicIndex<T> {
 		return [...(this.bySubscriber.get(subscriber) ?? [])];
 	}
 
-	subscribersOf(topic: Topic): Iterable<T> {
-		return this.byTopic.get(topic) ?? [];
+	subscribersOf(topic: Topic): ReadonlySet<T> {
+		return this.byTopic.get(topic) ?? new Set();
 	}
 
 	get size(): number {

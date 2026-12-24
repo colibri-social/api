@@ -15,7 +15,9 @@ export const THREAD = threadSpace(COMMUNITY, THREAD_SKEY);
 export const NOW = "2026-08-23T00:00:00.000Z";
 
 export let database: TestDatabase;
-let ctx: AppContext;
+export let ctx: AppContext;
+export let actors: ActorViews;
+export let channels: ChannelViews;
 export let threads: ThreadViews;
 
 export const authz = (): ActorAuthz => {
@@ -66,7 +68,7 @@ export const openThreadFixture = async () => {
 
 	ctx = {
 		database,
-		config: { PUBLIC_URL: "https://appview.test" },
+		config: { PUBLIC_URL: "https://appview.test", SIGNING_KEY: "a".repeat(64) },
 		loader: new CommunityLoader({ db: database.db, tables: database.tables }),
 		linkEmbeds: {
 			peek: () => undefined,
@@ -87,7 +89,9 @@ export const openThreadFixture = async () => {
 		log: { warn: () => {}, info: () => {} },
 	} as unknown as AppContext;
 
-	threads = new ThreadViews(ctx, new ChannelViews(ctx, new ActorViews(ctx)));
+	actors = new ActorViews(ctx);
+	channels = new ChannelViews(ctx, actors);
+	threads = new ThreadViews(ctx, channels);
 
 	await database.db.insert(database.tables.communities).values({
 		did: COMMUNITY,
