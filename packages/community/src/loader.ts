@@ -2,16 +2,20 @@ import type { Queryable, Schema } from "@colibri-social/appview-db";
 import { SPACE_TYPES } from "@colibri-social/lexicons";
 import { tryParseSpaceRef } from "@colibri-social/space";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
-import { ActorAuthzReader, toRole } from "./actor-authz.js";
-import {
-	type ActorAuthz,
-	BASELINE_PERMISSIONS,
-	type CategoryScope,
-	type ChannelState,
-	type RoleState,
-	type ThreadState,
-} from "./authz.js";
+import { ActorAuthzReader } from "./actor-authz.js";
+import type { ActorAuthz, CategoryScope, ChannelState, RoleState, ThreadState } from "./authz.js";
 import { LoaderCache, type LoaderCacheOptions } from "./loader-cache.js";
+import {
+	baselineWithout,
+	offeredDefaultsKey,
+	parseOffered,
+	toCategoryScope,
+	toChannelState,
+	toRole,
+	toThread,
+} from "./loader-rows.js";
+
+export { offeredDefaultsKey, toCategoryScope, toChannelState } from "./loader-rows.js";
 
 export type CommunityRow = Awaited<ReturnType<CommunityLoader["community"]>>;
 
@@ -19,72 +23,6 @@ export type LoaderDeps = {
 	db: Queryable;
 	tables: Schema;
 	cache?: LoaderCacheOptions;
-};
-
-export const offeredDefaultsKey = (community: string): string => {
-	return `defaultRolePermissions:${community}`;
-};
-
-const parseOffered = (value: string): string[] => {
-	try {
-		const parsed: unknown = JSON.parse(value);
-
-		return Array.isArray(parsed) ? parsed.filter((key) => typeof key === "string") : [];
-	} catch {
-		return [];
-	}
-};
-
-export const toCategoryScope = (
-	row: Pick<
-		Schema["categories"]["$inferSelect"],
-		| "ownerOnly"
-		| "allowedRoles"
-		| "allowedMembers"
-		| "visibleToRoles"
-		| "visibleToMembers"
-		| "permissionOverrides"
-	>,
-): CategoryScope => {
-	return {
-		overrides: row.permissionOverrides ?? null,
-		ownerOnly: row.ownerOnly,
-		allowedRoles: row.allowedRoles ?? [],
-		allowedMembers: row.allowedMembers ?? [],
-		visibleToRoles: row.visibleToRoles ?? [],
-		visibleToMembers: row.visibleToMembers ?? [],
-	};
-};
-
-export const toChannelState = (
-	row: Schema["channels"]["$inferSelect"],
-	category?: CategoryScope | null,
-): ChannelState => {
-	return {
-		space: row.space,
-		skey: row.skey,
-		voice: row.spaceType === SPACE_TYPES.channelVoice,
-		overrides: row.permissionOverrides ?? null,
-		ownerOnly: row.ownerOnly,
-		allowedRoles: row.allowedRoles,
-		allowedMembers: row.allowedMembers,
-		visibleToRoles: row.visibleToRoles,
-		visibleToMembers: row.visibleToMembers,
-		category: category ?? null,
-	};
-};
-
-const toThread = (row: Schema["threads"]["$inferSelect"]): ThreadState => {
-	return {
-		space: row.space,
-		skey: row.skey,
-		channel: row.channel,
-		createdBy: row.createdBy,
-		visibleToRoles: row.visibleToRoles,
-		visibleToMembers: row.visibleToMembers,
-		closedAt: row.closedAt,
-		locked: row.locked,
-	};
 };
 
 const communityOfSpace = (space: string): string | null => {
@@ -261,9 +199,7 @@ export class CommunityLoader {
 	}
 
 	async baseline(community: string): Promise<string[]> {
-		const offered = (await this.offeredDefaults(community)) ?? [];
-
-		return BASELINE_PERMISSIONS.filter((permission) => !offered.includes(permission));
+		return baselineWithout((await this.offeredDefaults(community)) ?? []);
 	}
 
 	isBanned(community: string, actor: string): Promise<boolean> {

@@ -1,24 +1,11 @@
 import { anyOf, type Queryable, type Schema } from "@colibri-social/appview-db";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { ActorAuthz, RoleState } from "./authz.js";
+import { toRole } from "./loader-rows.js";
 
 type Batch = {
 	actors: Set<string>;
 	loaded: Promise<Map<string, ActorAuthz>>;
-};
-
-export const toRole = (row: Schema["roles"]["$inferSelect"]): RoleState => {
-	return {
-		rkey: row.rkey,
-		name: row.name,
-		permissions: row.permissions,
-		position: row.position,
-		hoisted: row.hoisted,
-		mentionable: row.mentionable,
-		protected: row.protected,
-		isDefault: row.isDefault,
-		channelOverrides: row.channelOverrides,
-	};
 };
 
 export class ActorAuthzReader {

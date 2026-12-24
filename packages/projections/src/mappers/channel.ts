@@ -11,13 +11,7 @@ import { sameSpaceRecordPointer, tidTime } from "@colibri-social/space";
 import { and, eq, lt, ne } from "drizzle-orm";
 import { messageAdmissionNeeds } from "../admission-needs.js";
 import type { ProjectionDeps, RecordRef } from "../context.js";
-import {
-	placedBelow,
-	receivedPlacement,
-	recordedPlacement,
-	settleReplies,
-	storedPlacement,
-} from "../placement.js";
+import { placedBelow, receivedPlacement, settleReplies, storedPlacement } from "../placement.js";
 import { communityOf, type Projector } from "../projector.js";
 
 type Attribution = social.colibri.beta.bridge.defs.Attribution;
@@ -87,32 +81,16 @@ export const messageTimeRefusal = (
 	return null;
 };
 
-const holdsMessage = async (deps: ProjectionDeps, ref: RecordRef): Promise<boolean> => {
-	const [row] = await deps.db
-		.select({ rkey: deps.tables.messages.rkey })
-		.from(deps.tables.messages)
-		.where(
-			and(
-				eq(deps.tables.messages.space, ref.space.uri),
-				eq(deps.tables.messages.author, ref.author),
-				eq(deps.tables.messages.rkey, ref.rkey),
-			),
-		)
-		.limit(1);
-
-	return row !== undefined;
-};
-
-const messageRefusal = async (
+const messageRefusal = (
 	deps: ProjectionDeps,
 	ref: RecordRef,
 	value: MessageTimeValue,
-): Promise<string | null> => {
+): string | null => {
 	const refusal = messageTimeRefusal(deps, ref, value);
 
 	if (refusal !== STALE_CREATE_REFUSAL) return refusal;
 
-	return (await holdsMessage(deps, ref)) ? null : refusal;
+	return deps.stored?.message ? null : refusal;
 };
 
 const earlierOf = (first: string, second: string) => {
@@ -155,42 +133,13 @@ const commitTime = (rev: string | undefined, now: string): string => {
 	return time === null ? now : earlierOf(new Date(time).toISOString(), now);
 };
 
-const storedMessage = async (deps: ProjectionDeps, ref: RecordRef) => {
-	const [row] = await deps.db
-		.select({
-			text: deps.tables.messages.text,
-			facets: deps.tables.messages.facets,
-			attachments: deps.tables.messages.attachments,
-			forward: deps.tables.messages.forward,
-			suppressedEmbeds: deps.tables.messages.suppressedEmbeds,
-			updatedAt: deps.tables.messages.updatedAt,
-		})
-		.from(deps.tables.messages)
-		.where(
-			and(
-				eq(deps.tables.messages.space, ref.space.uri),
-				eq(deps.tables.messages.author, ref.author),
-				eq(deps.tables.messages.rkey, ref.rkey),
-			),
-		)
-		.limit(1);
-
-	return row ?? null;
-};
-
 const placementFor = async (
 	deps: ProjectionDeps,
 	ref: RecordRef,
 	value: MessageTimeValue,
 	parent: { did: string; rkey: string } | null,
 ): Promise<string> => {
-	const recorded = await recordedPlacement(deps, {
-		space: ref.space.uri,
-		author: ref.author,
-		rkey: ref.rkey,
-	});
-
-	if (recorded) return recorded;
+	if (deps.stored?.recordedPlacement) return deps.stored.recordedPlacement;
 
 	const received = isBridgeImport(ref, value) ? ref.rkey : receivedPlacement(ref.rkey, ref.rev);
 
@@ -221,7 +170,7 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 			suppressedEmbeds: value.suppressedEmbeds ? [...value.suppressedEmbeds] : null,
 		};
 
-		const stored = value.updatedAt ? null : await storedMessage(deps, ref);
+		const stored = deps.stored?.message ?? null;
 
 		const updatedAt =
 			value.updatedAt ??
@@ -239,8 +188,7 @@ export const message: Projector<social.colibri.beta.message.Main> = {
 		);
 
 		const subject = { space: ref.space.uri, author: ref.author, rkey: ref.rkey };
-		const held = await storedPlacement(deps, subject);
-
+		const held = stored?.placement;
 		const placement = held ?? (await placementFor(deps, ref, value, parent));
 
 		const row = {
@@ -415,20 +363,9 @@ export const reaction: Projector<social.colibri.beta.reaction.Main> = {
 	spaceTypes: [SPACE_TYPES.channelText, SPACE_TYPES.channelVoice, SPACE_TYPES.channelThread],
 	schema: social.colibri.beta.reaction,
 	put: async (deps, ref, value) => {
-		const { reactions } = deps.tables;
 		const row = reactionRow(ref, value);
 
-		const [previous] = await deps.db
-			.select()
-			.from(reactions)
-			.where(
-				and(
-					eq(reactions.space, ref.space.uri),
-					eq(reactions.author, ref.author),
-					eq(reactions.rkey, ref.rkey),
-				),
-			)
-			.limit(1);
+		const previous = deps.stored?.reaction;
 
 		await upsertReaction(deps, row);
 
