@@ -828,6 +828,57 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 			await publishThreadToUser(ctx, threads, change.space, change.author);
 		}
 
+		for (const entry of change.deletes) {
+			if (entry.collection === COLLECTIONS.message) {
+				if (!announcedByBridgeRoute(change, entry.previous)) {
+					ctx.announce.toChannel(change.space, messageDeleted(change, entry.rkey));
+				}
+
+				void retractMessageNotifications(change.space, change.author, entry.rkey).catch((error) =>
+					ctx.log.warn({ error }, "notifications.retractFailed"),
+				);
+			}
+
+			if (
+				entry.collection === COLLECTIONS.reaction &&
+				entry.previous &&
+				!announcedByBridgeRoute(change, entry.previous)
+			) {
+				ctx.announce.toChannel(
+					change.space,
+					reactionFrame("delete", change, entry.previous, entry.rkey),
+				);
+			}
+
+			if (space.community && entry.collection === COLLECTIONS.channel) {
+				ctx.announce.channelChanged(space.community, change.space, "delete");
+			}
+
+			if (space.community && entry.collection === COLLECTIONS.thread) {
+				const frame = threadEvent("delete", space.community, {
+					space: change.space,
+				});
+
+				ctx.announce.toCommunity(space.community, frame);
+				ctx.announce.toBridges(space.community, frame);
+			}
+
+			if (space.community && entry.collection === COLLECTIONS.category) {
+				ctx.announce.toCommunity(
+					space.community,
+					categoryEvent("delete", space.community, entry.rkey),
+				);
+			}
+
+			if (space.community && entry.collection === COLLECTIONS.role) {
+				ctx.announce.toCommunity(space.community, roleEvent("delete", space.community, entry.rkey));
+			}
+
+			if (space.community && entry.collection === COLLECTIONS.member) {
+				ctx.announce.toCommunity(space.community, memberGoneEvent(space.community, entry.rkey));
+			}
+		}
+
 		let publishedMessages = 0;
 
 		for (const put of change.puts) {
@@ -984,57 +1035,6 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 
 			if (space.community && put.collection === COLLECTIONS.member) {
 				await publishMember(space.community, put.rkey);
-			}
-		}
-
-		for (const entry of change.deletes) {
-			if (entry.collection === COLLECTIONS.message) {
-				if (!announcedByBridgeRoute(change, entry.previous)) {
-					ctx.announce.toChannel(change.space, messageDeleted(change, entry.rkey));
-				}
-
-				void retractMessageNotifications(change.space, change.author, entry.rkey).catch((error) =>
-					ctx.log.warn({ error }, "notifications.retractFailed"),
-				);
-			}
-
-			if (
-				entry.collection === COLLECTIONS.reaction &&
-				entry.previous &&
-				!announcedByBridgeRoute(change, entry.previous)
-			) {
-				ctx.announce.toChannel(
-					change.space,
-					reactionFrame("delete", change, entry.previous, entry.rkey),
-				);
-			}
-
-			if (space.community && entry.collection === COLLECTIONS.channel) {
-				ctx.announce.channelChanged(space.community, change.space, "delete");
-			}
-
-			if (space.community && entry.collection === COLLECTIONS.thread) {
-				const frame = threadEvent("delete", space.community, {
-					space: change.space,
-				});
-
-				ctx.announce.toCommunity(space.community, frame);
-				ctx.announce.toBridges(space.community, frame);
-			}
-
-			if (space.community && entry.collection === COLLECTIONS.category) {
-				ctx.announce.toCommunity(
-					space.community,
-					categoryEvent("delete", space.community, entry.rkey),
-				);
-			}
-
-			if (space.community && entry.collection === COLLECTIONS.role) {
-				ctx.announce.toCommunity(space.community, roleEvent("delete", space.community, entry.rkey));
-			}
-
-			if (space.community && entry.collection === COLLECTIONS.member) {
-				ctx.announce.toCommunity(space.community, memberGoneEvent(space.community, entry.rkey));
 			}
 		}
 

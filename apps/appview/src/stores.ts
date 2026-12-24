@@ -467,6 +467,24 @@ export const drizzleSyncStore = (
 
 		commit: async (change, cursor) => {
 			await db.transaction(async (tx) => {
+				for (const entry of change.deletes) {
+					const [removed] = await tx
+						.delete(tables.records)
+						.where(
+							and(
+								eq(tables.records.space, change.space),
+								eq(tables.records.author, change.author),
+								eq(tables.records.collection, entry.collection),
+								eq(tables.records.rkey, entry.rkey),
+							),
+						)
+						.returning({ value: tables.records.value });
+
+					if (removed) entry.previous = removed.value as Record<string, unknown>;
+
+					await forgetRefusal(tx, change.space, change.author, entry);
+				}
+
 				for (const put of change.puts) {
 					const row = {
 						space: change.space,
@@ -490,24 +508,6 @@ export const drizzleSyncStore = (
 							],
 							set: row,
 						});
-				}
-
-				for (const entry of change.deletes) {
-					const [removed] = await tx
-						.delete(tables.records)
-						.where(
-							and(
-								eq(tables.records.space, change.space),
-								eq(tables.records.author, change.author),
-								eq(tables.records.collection, entry.collection),
-								eq(tables.records.rkey, entry.rkey),
-							),
-						)
-						.returning({ value: tables.records.value });
-
-					if (removed) entry.previous = removed.value as Record<string, unknown>;
-
-					await forgetRefusal(tx, change.space, change.author, entry);
 				}
 
 				await project(tx, change);

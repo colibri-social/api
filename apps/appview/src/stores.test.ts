@@ -178,6 +178,20 @@ describe("commit", () => {
 		});
 	});
 
+	it("keeps a record that was deleted and created again in one change", async () => {
+		await store.commit(change([message("3mry5ybrkzc22", "hello")]), cursor("rev1"));
+
+		const again = change(
+			[message("3mry5ybrkzc22", "again")],
+			[{ collection: COLLECTIONS.message, rkey: "3mry5ybrkzc22" }],
+		);
+
+		await store.commit(again, cursor("rev2"));
+
+		expect(await storedRecords()).toHaveLength(1);
+		expect((await storedMessages()).map((row) => row.text)).toEqual(["again"]);
+	});
+
 	it("leaves neither records nor the cursor behind when projection fails", async () => {
 		await store.commit(change([message("3mry5ybrkzc22", "hello")]), cursor("rev1"));
 
