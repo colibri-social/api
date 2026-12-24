@@ -9,6 +9,7 @@ import {
 	SpaceRef,
 } from "@atproto/syntax";
 import { SpaceRefError } from "./errors.js";
+import { RecentMap } from "./recent-map.js";
 
 export type SpaceRefString = string;
 export type SpaceRecordUri = string;
@@ -44,11 +45,19 @@ export type ParsedSpaceRecord = ParsedSpaceRef & {
 	rkey: string;
 };
 
+const PARSED_REFS_PER_GENERATION = 10_000;
+
+const parsedRefs = new RecentMap<string, ParsedSpaceRef>(PARSED_REFS_PER_GENERATION);
+
 export const spaceRef = (authority: string, spaceType: string, skey: string): SpaceRefString => {
 	return new SpaceRef(asDid(authority), asNsid(spaceType), asRecordKey(skey)).toString();
 };
 
 export const parseSpaceRef = (value: string): ParsedSpaceRef => {
+	const known = parsedRefs.get(value);
+
+	if (known) return { ...known };
+
 	let parsed: SpaceRef;
 
 	try {
@@ -57,12 +66,16 @@ export const parseSpaceRef = (value: string): ParsedSpaceRef => {
 		throw new SpaceRefError(value);
 	}
 
-	return {
+	const ref = {
 		authority: parsed.spaceDid,
 		spaceType: parsed.spaceType,
 		skey: parsed.skey,
 		uri: parsed.toString(),
 	};
+
+	parsedRefs.set(ref.uri, ref);
+
+	return { ...ref };
 };
 
 export const tryParseSpaceRef = (value: string): ParsedSpaceRef | null => {
@@ -79,11 +92,9 @@ export const spaceRecordUri = (
 	collection: string,
 	rkey: string,
 ): SpaceRecordUri => {
-	const { authority, spaceType, skey } = parseSpaceRef(space);
+	const { uri } = parseSpaceRef(space);
 
-	return new SpaceRef(asDid(authority), asNsid(spaceType), asRecordKey(skey))
-		.recordUri(asDid(author), asNsid(collection), asRecordKey(rkey))
-		.toString();
+	return `${uri}/${asDid(author)}/${asNsid(collection)}/${asRecordKey(rkey)}`;
 };
 
 export const parseSpaceRecordUri = (value: string): ParsedSpaceRecord => {

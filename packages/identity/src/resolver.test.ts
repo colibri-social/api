@@ -363,6 +363,36 @@ describe("signingKeyFor", () => {
 		expect(served).toBe(2);
 	});
 
+	it("returns the new keys once a changed document is fetched", async () => {
+		const [oldKey, newKey, oldKem, newKem] = await Promise.all(
+			Array.from({ length: 4 }, async () => (await P256Keypair.create()).did()),
+		);
+
+		let current = { atproto: oldKey, atproto_kem: oldKem };
+
+		const did = await serveDocument((id) => ({
+			id,
+			verificationMethod: Object.entries(current).map(([fragment, key]) => ({
+				id: `${id}#${fragment}`,
+				type: "Multikey",
+				controller: id,
+				publicKeyMultibase: key?.replace("did:key:", ""),
+			})),
+		}));
+
+		const resolve = resolver(store([]).store);
+
+		await expect(resolve.signingKeyFor(did, false)).resolves.toBe(oldKey);
+		await expect(resolve.kemKeyFor(did)).resolves.toBe(oldKem);
+
+		current = { atproto: newKey, atproto_kem: newKem };
+
+		await expect(resolve.signingKeyFor(did, false)).resolves.toBe(oldKey);
+		await expect(resolve.signingKeyFor(did, true)).resolves.toBe(newKey);
+		await expect(resolve.signingKeyFor(did, false)).resolves.toBe(newKey);
+		await expect(resolve.kemKeyFor(did)).resolves.toBe(newKem);
+	});
+
 	it("reports an account without a published KEM key", async () => {
 		const did = await serveDocument((id) => ({
 			id,

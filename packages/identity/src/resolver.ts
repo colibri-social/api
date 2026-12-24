@@ -1,13 +1,9 @@
-import {
-	getDidKeyFromMultibase,
-	getPds,
-	IdResolver,
-	parseToAtprotoDocument,
-} from "@atproto/identity";
+import { getPds, IdResolver } from "@atproto/identity";
 import { mapWithConcurrency } from "./concurrency.js";
 import { BackgroundRefreshCache, shareInFlightLookups } from "./did-cache.js";
 import { IdentityResolutionError, MissingKemKeyError, MissingPdsError } from "./errors.js";
 import { FailedLookups, isUnanswered } from "./failed-lookups.js";
+import { ParsedDocuments } from "./parsed-documents.js";
 
 export type AtprotoIdentity = {
 	did: string;
@@ -73,6 +69,7 @@ export class IdentityResolver {
 	private readonly onStoreError: IdentityResolverOptions["onStoreError"];
 	private readonly handleDids = new Map<string, { did: string; at: number }>();
 	private readonly handleLookups = new Map<string, Promise<string>>();
+	private readonly documents = new ParsedDocuments();
 
 	constructor(options: IdentityResolverOptions) {
 		this.resolver = new IdResolver({
@@ -293,16 +290,7 @@ export class IdentityResolver {
 			throw new IdentityResolutionError(did, `could not resolve ${did}`, { cause });
 		});
 
-		const method = document?.verificationMethod?.find(
-			(entry) => entry.id === `#${fragment}` || entry.id === `${did}#${fragment}`,
-		);
-
-		if (!method?.publicKeyMultibase) return undefined;
-
-		return getDidKeyFromMultibase({
-			type: method.type,
-			publicKeyMultibase: method.publicKeyMultibase,
-		});
+		return document ? this.documents.key(document, did, fragment) : undefined;
 	}
 
 	private async atprotoDocument(did: string, forceRefresh: boolean) {
@@ -314,7 +302,7 @@ export class IdentityResolver {
 			throw new IdentityResolutionError(did, `could not resolve ${did}`);
 		}
 
-		return parseToAtprotoDocument(document);
+		return this.documents.atproto(document);
 	}
 
 	private async resolutionFailure(did: string, cause: unknown): Promise<IdentityResolutionError> {
