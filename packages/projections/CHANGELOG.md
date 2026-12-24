@@ -1,5 +1,13 @@
 # @colibri-social/projections
 
+## 1.19.19
+
+### Patch Changes
+
+- c1fa335: Reads the database less often when storing a message or reaction
+- Updated dependencies [48024db]
+  - @colibri-social/space@0.13.8
+
 ## 1.19.18
 
 ### Patch Changes

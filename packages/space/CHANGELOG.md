@@ -1,5 +1,11 @@
 # @colibri-social/space
 
+## 0.13.8
+
+### Patch Changes
+
+- 48024db: Caches parsed DID documents, credential keys and Space references
+
 ## 0.13.7
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # @colibri-social/space-sync
 
+## 0.10.17
+
+### Patch Changes
+
+- c077e55: Keeps a message hidden when it was sent and deleted before the sync read it, and keeps a record that was deleted and created again
+- e2c7b1f: Check several channels at once after a restart, so missed messages show up sooner
+- Updated dependencies [48024db]
+  - @colibri-social/space@0.13.8
+
 ## 0.10.16
 
 ### Patch Changes

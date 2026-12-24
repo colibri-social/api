@@ -1,5 +1,16 @@
 # @colibri-social/community
 
+## 2.21.29
+
+### Patch Changes
+
+- c1fa335: Reads the database less often when storing a message or reaction
+- a6825b8: Loads thread updates for all viewers of a community together, and keeps sending them when one viewer fails
+- Updated dependencies [48024db]
+- Updated dependencies [c1fa335]
+  - @colibri-social/space@0.13.8
+  - @colibri-social/projections@1.19.19
+
 ## 2.21.28
 
 ### Patch Changes
