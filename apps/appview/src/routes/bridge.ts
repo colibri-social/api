@@ -43,7 +43,8 @@ import { type ChannelView, CommunityViews } from "../views/community.js";
 import { anchorOf, ThreadViews } from "../views/thread.js";
 import { RetryLaterError } from "../xrpc-errors.js";
 import { credentialsUnavailable } from "./failures.js";
-import { announceThread, announceThreadDeleted, threadRecord } from "./thread-write.js";
+import { announceThread, threadRecord } from "./thread-shared.js";
+import { announceThreadDeleted } from "./thread-write.js";
 import type { RouteDeps } from "./types.js";
 
 type RegistrationView = social.colibri.beta.bridge.defs.RegistrationView;
