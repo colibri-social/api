@@ -1,5 +1,11 @@
 # @colibri-social/identity
 
+## 0.6.5
+
+### Patch Changes
+
+- 48024db: Caches parsed DID documents, credential keys and Space references
+
 ## 0.6.4
 
 ### Patch Changes

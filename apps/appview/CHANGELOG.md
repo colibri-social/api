@@ -1,5 +1,35 @@
 # @colibri-social/appview
 
+## 2.49.26
+
+### Patch Changes
+
+- c077e55: Keeps a message hidden when it was sent and deleted before the sync read it, and keeps a record that was deleted and created again
+- 82306c9: Limits the WAL that the primary keeps for an offline replica to 32 GB, so its disk no longer fills up. A replica past the limit can be copied again after its data folder is emptied
+- cf0b436: Store the position of new messages with fewer database writes
+- 48024db: Caches parsed DID documents, credential keys and Space references
+- f363daf: Check for unread messages faster in busy channels
+- 0917f92: Load communities faster by keeping their member count in memory
+- 08124b9: Signs requests to Space hosts faster
+- 32b1da8: Updates move a repository checkout on the server up to the commit the new image was built from, so its compose file and scripts match the image
+- c1fa335: Reads the database less often when storing a message or reaction
+- 81ceabc: Keep handles visible when the database or the DID directory is briefly unavailable
+- 77442a6: Load the channel order of a community faster
+- a6825b8: Loads thread updates for all viewers of a community together, and keeps sending them when one viewer fails
+- bb8a40f: Fixes moving messages that were already moved. They can go on to another channel or thread, or back to where they came from
+- Updated dependencies [c077e55]
+- Updated dependencies [48024db]
+- Updated dependencies [e2c7b1f]
+- Updated dependencies [c1fa335]
+- Updated dependencies [a6825b8]
+  - @colibri-social/space-sync@0.10.17
+  - @colibri-social/identity@0.6.5
+  - @colibri-social/space@0.13.8
+  - @colibri-social/community@2.21.29
+  - @colibri-social/projections@1.19.19
+  - @colibri-social/blobs@0.5.11
+  - @colibri-social/notifications@1.13.26
+
 ## 2.49.25
 
 ### Patch Changes
