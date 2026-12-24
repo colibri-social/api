@@ -22,7 +22,8 @@ import { ActorViews } from "../views/actor.js";
 import { ChannelViews } from "../views/channel.js";
 import { ThreadViews } from "../views/thread.js";
 import type { ServerFrame } from "../ws/events.js";
-import { moveMessages, repointThread } from "./thread-write.js";
+import { moveMessages } from "./thread-move.js";
+import { repointThread } from "./thread-write.js";
 
 const COMMUNITY = "did:plc:2hnjxkqm6bpuvvpjbztkxxxx";
 const MOVER = "did:plc:7fkdlwjqmzcuvvpjbztkmmmm";
@@ -30,6 +31,7 @@ const AUTHOR = "did:plc:7fkdlwjqmzcuvvpjbztkaaaa";
 const NOW = "2026-08-23T00:00:00.000Z";
 const SOURCE = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannelsrc00");
 const DESTINATION = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchanneldst00");
+const THIRD = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannelthr00");
 const THREAD = threadSpace(COMMUNITY, "3lkthreaddst000");
 
 type Published = { space: string; frame: ServerFrame };
@@ -83,9 +85,9 @@ const putChannel = (space: string, skey: string) => {
 	});
 };
 
-const putMessage = async (rkey: string) => {
+const putMessage = async (rkey: string, space = SOURCE) => {
 	await database.db.insert(database.tables.messages).values({
-		space: SOURCE,
+		space,
 		author: AUTHOR,
 		rkey,
 		placement: rkey,
@@ -97,8 +99,60 @@ const putMessage = async (rkey: string) => {
 	});
 };
 
-const move = (rkeys: string[], destination = DESTINATION) => {
-	const writer = fakeWriter();
+const putMoved = async (rkey: string, destination: string) => {
+	await database.db.insert(database.tables.labels).values({
+		space: SOURCE,
+		src: COMMUNITY,
+		rkey: nextTid(),
+		subjectDid: AUTHOR,
+		subjectCollection: COLLECTIONS.message,
+		subjectRkey: rkey,
+		val: LABEL_VALUES.moved,
+		negated: false,
+		destination,
+		batch: nextTid(),
+		createdAt: NOW,
+	});
+};
+
+const storingWriter = (): CommunityWriter => {
+	return {
+		put: async (community: string, write: RecordWrite) => {
+			const rkey = write.rkey ?? nextTid();
+
+			const record = write.record as {
+				val: string;
+				neg?: boolean;
+				destination?: string;
+				batch?: string;
+				subject: { did: string; collection: string; rkey: string };
+			};
+
+			await database.db.insert(database.tables.labels).values({
+				space: write.space,
+				src: community,
+				rkey,
+				subjectDid: record.subject.did,
+				subjectCollection: record.subject.collection,
+				subjectRkey: record.subject.rkey,
+				val: record.val,
+				negated: record.neg ?? false,
+				destination: record.destination ?? null,
+				batch: record.batch ?? null,
+				createdAt: NOW,
+			});
+
+			return { uri: `at://${community}/${write.collection}/${rkey}`, rkey };
+		},
+	} as unknown as CommunityWriter;
+};
+
+const move = (
+	rkeys: string[],
+	destination = DESTINATION,
+	source = SOURCE,
+	writer = fakeWriter(),
+) => {
 	const channels = new ChannelViews(ctx, new ActorViews(ctx));
 
 	const membership = new Membership({
@@ -120,7 +174,7 @@ const move = (rkeys: string[], destination = DESTINATION) => {
 		{ ctx, channels, threads: new ThreadViews(ctx, channels), moderation },
 		MOVER,
 		{
-			source: SOURCE,
+			source,
 			destination,
 			subjects: rkeys.map((rkey) => ({ did: AUTHOR, collection: COLLECTIONS.message, rkey })),
 		} as Parameters<typeof moveMessages>[2],
@@ -196,6 +250,7 @@ beforeEach(async () => {
 
 	await putChannel(SOURCE, "3lkchannelsrc00");
 	await putChannel(DESTINATION, "3lkchanneldst00");
+	await putChannel(THIRD, "3lkchannelthr00");
 });
 
 afterEach(async () => {
@@ -255,6 +310,142 @@ describe("moving messages", () => {
 				record: expect.objectContaining({ val: LABEL_VALUES.moved, destination: DESTINATION }),
 			}),
 		]);
+	});
+});
+
+describe("moving messages that were moved before", () => {
+	const labelWrites = () => {
+		return writes.filter((write) => write.collection === COLLECTIONS.label);
+	};
+
+	const messageFrames = () => {
+		return published
+			.filter(({ frame }) => frame.$type.endsWith("#messageEvent"))
+			.map(({ space, frame }) => [space, (frame as { event?: string }).event]);
+	};
+
+	it("moves on from the place that shows the message", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putMoved(rkey, DESTINATION);
+
+		const result = await move([rkey], THIRD, DESTINATION);
+
+		expect(result.count).toBe(1);
+
+		expect(labelWrites()).toEqual([
+			expect.objectContaining({
+				space: SOURCE,
+				record: expect.objectContaining({ val: LABEL_VALUES.moved, destination: THIRD }),
+			}),
+		]);
+
+		expect(messageFrames()).toEqual([
+			[DESTINATION, "delete"],
+			[THIRD, "create"],
+		]);
+	});
+
+	it("undoes the move when the message goes back home", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putMoved(rkey, DESTINATION);
+		await move([rkey], SOURCE, DESTINATION);
+
+		expect(labelWrites()).toEqual([
+			expect.objectContaining({
+				space: SOURCE,
+				record: expect.objectContaining({ val: LABEL_VALUES.moved, neg: true }),
+			}),
+		]);
+
+		expect(messageFrames()).toEqual([
+			[DESTINATION, "delete"],
+			[SOURCE, "create"],
+		]);
+	});
+
+	it("still undoes a move addressed to the home alone", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putMoved(rkey, DESTINATION);
+		await move([rkey], SOURCE, SOURCE);
+
+		expect(messageFrames()).toEqual([
+			[DESTINATION, "delete"],
+			[SOURCE, "create"],
+		]);
+	});
+
+	it("moves native and moved-in messages together", async () => {
+		const arrived = nextTid();
+		const native = nextTid();
+
+		await putMessage(arrived);
+		await putMoved(arrived, DESTINATION);
+		await putMessage(native, DESTINATION);
+
+		const result = await move([arrived, native], THIRD, DESTINATION);
+
+		expect(result.count).toBe(2);
+		expect(labelWrites().map((write) => write.space)).toEqual([SOURCE, DESTINATION]);
+	});
+
+	it("shows the message in one place only after every move", async () => {
+		const rkey = nextTid();
+		const newer = nextTid();
+		const channels = new ChannelViews(ctx, new ActorViews(ctx));
+		const writer = storingWriter();
+
+		const shownIn = async (space: string) => {
+			const page = await channels.messages(space, null, { limit: 10 });
+
+			return page.messages.map((message) => message.rkey);
+		};
+
+		await putMessage(rkey);
+		await putMessage(newer);
+
+		await move([rkey], DESTINATION, SOURCE, writer);
+		await move([rkey], THIRD, DESTINATION, writer);
+
+		expect(await shownIn(SOURCE)).toEqual([newer]);
+		expect(await shownIn(DESTINATION)).toEqual([]);
+		expect(await shownIn(THIRD)).toEqual([rkey]);
+
+		await move([rkey], DESTINATION, THIRD, writer);
+
+		expect(await shownIn(DESTINATION)).toEqual([rkey]);
+		expect(await shownIn(THIRD)).toEqual([]);
+
+		await move([rkey], SOURCE, DESTINATION, writer);
+
+		expect(await shownIn(SOURCE)).toEqual([newer, rkey]);
+		expect(await shownIn(DESTINATION)).toEqual([]);
+
+		await move([rkey], THIRD, SOURCE, writer);
+
+		expect(await shownIn(SOURCE)).toEqual([newer]);
+		expect(await shownIn(THIRD)).toEqual([rkey]);
+	});
+
+	it("rejects a message that already left the source", async () => {
+		const gone = nextTid();
+		const native = nextTid();
+
+		await putMessage(gone);
+		await putMoved(gone, DESTINATION);
+		await putMessage(native);
+
+		await expect(move([native, gone], THIRD)).rejects.toMatchObject({
+			customErrorName: "MessageNotFound",
+		});
+
+		expect(writes).toEqual([]);
+		expect(published).toEqual([]);
 	});
 });
 
@@ -406,6 +597,17 @@ describe("moving a bridged thread to another channel", () => {
 		await putMessage(rkey);
 		await putThread(rkey);
 		await move([rkey]);
+
+		expectCompleteMove();
+	});
+
+	it("keeps the thread with its message on a second move", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putMoved(rkey, THIRD);
+		await putThread(rkey);
+		await move([rkey], DESTINATION, THIRD);
 
 		expectCompleteMove();
 	});

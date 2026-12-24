@@ -1,9 +1,15 @@
 import { COLLECTIONS, LABEL_VALUES } from "@colibri-social/lexicons";
-import { honoredLabelers, messageRefKey, movedDestinations } from "@colibri-social/projections";
+import {
+	honoredLabelers,
+	messageRefKey,
+	movedDestinations,
+	movedInto,
+} from "@colibri-social/projections";
 import { parseSpaceRef } from "@colibri-social/space";
 import { labelEvent } from "./announce.js";
 import type { BaseContext } from "./context-base.js";
 import { labelReads } from "./label-reads.js";
+import { fetchMessagesByKey, fetchMoved } from "./views/channel-moves.js";
 
 type LabelSubject = { did: string; collection: string; rkey: string };
 
@@ -29,6 +35,35 @@ export const messagePlace = async (
 	const destinations = await destinationsFrom(ctx, space);
 
 	return destinations.get(messageRefKey(message.did, message.rkey)) ?? space;
+};
+
+export const messageHomes = async (
+	ctx: BaseContext,
+	community: string,
+	space: string,
+	messages: readonly { did: string; rkey: string }[],
+): Promise<Map<string, string>> => {
+	const keys = messages.map(({ did, rkey }) => ({ author: did, rkey }));
+	const wanted = new Set(keys.map((key) => messageRefKey(key.author, key.rkey)));
+
+	const [native, gone, moved] = await Promise.all([
+		fetchMessagesByKey(ctx.database, space, keys),
+		movedDestinations(ctx.database, space, [community]),
+		movedInto(ctx.database, space, [community]),
+	]);
+
+	const arrived = await fetchMoved(
+		ctx.database,
+		moved.filter((entry) => wanted.has(messageRefKey(entry.author, entry.rkey))),
+	);
+
+	const homes = new Map(arrived.map((row) => [messageRefKey(row.author, row.rkey), row.space]));
+
+	for (const key of native.keys()) {
+		if (!gone.has(key)) homes.set(key, space);
+	}
+
+	return homes;
 };
 
 export const announceLabels = async (
