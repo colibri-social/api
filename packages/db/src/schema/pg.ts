@@ -545,6 +545,7 @@ export const threads = pgTable(
 			.$defaultFn(() => []),
 		closedAt: timestamp("closed_at"),
 		locked: flag("locked").notNull().default(false),
+		lockedAt: timestamp("locked_at"),
 		lastActivityAt: timestamp("last_activity_at").notNull(),
 		indexedAt: timestamp("indexed_at").notNull(),
 	},

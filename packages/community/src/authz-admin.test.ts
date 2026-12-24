@@ -69,6 +69,7 @@ const privateThread: ThreadState = {
 	visibleToMembers: [],
 	closedAt: null,
 	locked: false,
+	lockedAt: null,
 };
 
 describe("administrator permission", () => {

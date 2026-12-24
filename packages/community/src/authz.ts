@@ -60,6 +60,7 @@ export type ThreadState = {
 	visibleToMembers: string[];
 	closedAt: string | null;
 	locked: boolean;
+	lockedAt: string | null;
 };
 
 export type ActorAuthz = {

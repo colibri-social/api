@@ -63,6 +63,11 @@
 						"type": "boolean",
 						"description": "Whether only members who may manage threads can write in this thread. Absent means unlocked."
 					},
+					"lockedAt": {
+						"type": "string",
+						"format": "datetime",
+						"description": "When the thread was locked. Absent on an unlocked thread. Writes dated before it are still accepted from members who could post before the lock."
+					},
 					"bridged": {
 						"type": "ref",
 						"ref": "social.colibri.beta.bridge.defs#attribution",

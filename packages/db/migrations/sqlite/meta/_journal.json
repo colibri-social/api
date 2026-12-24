@@ -498,6 +498,13 @@
 			"when": 1798059192776,
 			"tag": "0070_futuristic_iron_man",
 			"breakpoints": true
+		},
+		{
+			"idx": 71,
+			"version": "6",
+			"when": 1798133583624,
+			"tag": "0071_uneven_rafael_vega",
+			"breakpoints": true
 		}
 	]
 }

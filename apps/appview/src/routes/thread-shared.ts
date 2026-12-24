@@ -24,6 +24,7 @@ export const threadRecord = (
 		visibleToMembers: string[];
 		closedAt: string | null;
 		locked: boolean;
+		lockedAt: string | null;
 		bridged?: Record<string, unknown>;
 	},
 ) => {
@@ -47,6 +48,7 @@ export const threadRecord = (
 		...(row.visibleToMembers.length ? { visibleToMembers: row.visibleToMembers } : {}),
 		...(row.closedAt ? { closedAt: row.closedAt } : {}),
 		...(row.locked ? { locked: true } : {}),
+		...(row.locked && row.lockedAt ? { lockedAt: row.lockedAt } : {}),
 		...(row.bridged ? { bridged: row.bridged } : {}),
 	};
 };

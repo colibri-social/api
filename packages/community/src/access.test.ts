@@ -304,6 +304,7 @@ describe("space access decisions", () => {
 			visibleToMembers: [],
 			closedAt: null,
 			locked: false,
+			lockedAt: null,
 			...overrides,
 		};
 	};
@@ -510,6 +511,7 @@ describe("write access decisions", () => {
 			visibleToMembers: [],
 			closedAt: null,
 			locked: false,
+			lockedAt: null,
 			...overrides,
 		};
 	};
@@ -669,6 +671,7 @@ describe("reaction write decisions", () => {
 			visibleToMembers: [],
 			closedAt: null,
 			locked: false,
+			lockedAt: null,
 			...overrides,
 		};
 	};
@@ -760,6 +763,7 @@ describe("thread opener rights", () => {
 			visibleToMembers: [],
 			closedAt: null,
 			locked: false,
+			lockedAt: null,
 			...overrides,
 		};
 	};

@@ -957,6 +957,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 							visibleToMembers: [],
 							closedAt: null,
 							locked: false,
+							lockedAt: null,
 							bridged,
 						}),
 					});
@@ -1004,6 +1005,7 @@ export const registerBridgeRoutes = ({ server, ctx, auth }: RouteDeps): void => 
 							visibleToMembers: existing.visibleToMembers,
 							closedAt: existing.closedAt,
 							locked: existing.locked,
+							lockedAt: existing.lockedAt,
 							bridged: record.bridged as Record<string, unknown>,
 						}),
 					}),

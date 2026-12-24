@@ -12,7 +12,7 @@ import {
 	type RecordRef,
 	type SpaceChange,
 } from "@colibri-social/projections";
-import { tidAt } from "@colibri-social/space";
+import { tidAt, tidTime } from "@colibri-social/space";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { admitCommunityWrites } from "./admission.js";
 
@@ -23,6 +23,9 @@ const SPACES = communitySpaces(COMMUNITY);
 const CHANNEL = channelSpace(COMMUNITY, SPACE_TYPES.channelText, "3lkchannel001");
 const THREAD = threadSpace(COMMUNITY, "3lkthread0001");
 const NOW = "2026-09-24T00:00:00.000Z";
+const LOCKED_AT = "2026-09-20T00:00:00.000Z";
+const BEFORE_LOCK = tidAt("2026-09-19T00:00:00.000Z", "before");
+const AFTER_LOCK = tidAt("2026-09-21T00:00:00.000Z", "after");
 const PICTURE_CID = "bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiibsojllbf5xhqzy6a";
 
 let database: TestDatabase;
@@ -98,6 +101,23 @@ const moderationRecord = (rkey: string, action: "ban" | "unban", subject: string
 
 const message = (author: string, rkey: string, text = "hello") => {
 	return put(CHANNEL, author, "social.colibri.beta.message", rkey, { text, createdAt: NOW });
+};
+
+const threadRecord = (value: Record<string, unknown> = {}) => {
+	return put(THREAD, COMMUNITY, "social.colibri.beta.thread", SELF, {
+		name: "a thread",
+		channel: CHANNEL,
+		createdBy: MEMBER,
+		createdAt: NOW,
+		...value,
+	});
+};
+
+const threadMessage = (author: string, rkey: string, createdRkey = rkey) => {
+	return put(THREAD, author, "social.colibri.beta.message", rkey, {
+		text: "in the thread",
+		createdAt: new Date(tidTime(createdRkey) ?? 0).toISOString(),
+	});
 };
 
 const picture = {
@@ -353,6 +373,83 @@ describe("admitCommunityWrites", () => {
 		await synced(channelRecord());
 
 		expect(await messageAuthors()).toEqual([MEMBER]);
+	});
+
+	it("projects a member's message dated before the lock on a resync", async () => {
+		await registerSpace(THREAD, SPACE_TYPES.channelThread, "3lkthread0001");
+		await synced(channelRecord());
+		await synced(memberRecord(MEMBER));
+		await synced(threadRecord({ locked: true, lockedAt: LOCKED_AT }));
+		await synced(threadMessage(MEMBER, BEFORE_LOCK));
+
+		expect(await messageAuthors()).toEqual([MEMBER]);
+		expect(await refusedRkeys()).toEqual([]);
+	});
+
+	it("projects a locked thread's earlier messages once its channel record arrives", async () => {
+		await registerSpace(THREAD, SPACE_TYPES.channelThread, "3lkthread0001");
+		await synced(memberRecord(MEMBER));
+		await synced(threadRecord({ locked: true, lockedAt: LOCKED_AT }));
+		await synced(threadMessage(MEMBER, BEFORE_LOCK));
+
+		expect(await messageAuthors()).toEqual([]);
+
+		await synced(channelRecord());
+
+		expect(await messageAuthors()).toEqual([MEMBER]);
+	});
+
+	it("refuses a resynced message dated after the lock", async () => {
+		await registerSpace(THREAD, SPACE_TYPES.channelThread, "3lkthread0001");
+		await synced(channelRecord());
+		await synced(memberRecord(MEMBER));
+		await synced(threadRecord({ locked: true, lockedAt: LOCKED_AT }));
+		await synced(threadMessage(MEMBER, AFTER_LOCK));
+		await synced(threadMessage(MEMBER, BEFORE_LOCK, AFTER_LOCK));
+
+		expect(await messageAuthors()).toEqual([]);
+		expect((await refusedRkeys()).sort()).toEqual([AFTER_LOCK, BEFORE_LOCK].sort());
+	});
+
+	it("refuses a resynced message in a thread locked without a date", async () => {
+		await registerSpace(THREAD, SPACE_TYPES.channelThread, "3lkthread0001");
+		await synced(channelRecord());
+		await synced(memberRecord(MEMBER));
+		await synced(threadRecord({ locked: true }));
+		await synced(threadMessage(MEMBER, BEFORE_LOCK));
+
+		expect(await messageAuthors()).toEqual([]);
+	});
+
+	it("refuses a member's new message in a locked thread whatever its dates", async () => {
+		await registerSpace(THREAD, SPACE_TYPES.channelThread, "3lkthread0001");
+		await synced(channelRecord());
+		await synced(memberRecord(MEMBER));
+		await synced(threadRecord({ locked: true, lockedAt: LOCKED_AT }));
+
+		const created = threadMessage(MEMBER, BEFORE_LOCK);
+
+		await synced({
+			...created,
+			puts: created.puts.map((entry) => ({ ...entry, rev: BEFORE_LOCK })),
+		});
+
+		expect(await messageAuthors()).toEqual([]);
+		expect(await refusedRkeys()).toEqual([BEFORE_LOCK]);
+
+		await applyChange(deps, channelRecord({ description: "replays the thread" }));
+
+		expect(await messageAuthors()).toEqual([]);
+	});
+
+	it("keeps a locked thread refusing members who could not post in it unlocked", async () => {
+		await registerSpace(THREAD, SPACE_TYPES.channelThread, "3lkthread0001");
+		await synced(readOnly());
+		await synced(memberRecord(MEMBER));
+		await synced(threadRecord({ locked: true, lockedAt: LOCKED_AT }));
+		await synced(threadMessage(MEMBER, BEFORE_LOCK));
+
+		expect(await messageAuthors()).toEqual([]);
 	});
 
 	it("projects a refused message once its author is unbanned", async () => {

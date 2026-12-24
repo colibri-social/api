@@ -56,6 +56,7 @@ export const toThreadState = (row: ThreadRow): ThreadState => {
 		visibleToMembers: row.visibleToMembers,
 		closedAt: row.closedAt,
 		locked: row.locked,
+		lockedAt: row.lockedAt,
 	};
 };
 
