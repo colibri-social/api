@@ -1,5 +1,14 @@
 # @colibri-social/community
 
+## 2.21.30
+
+### Patch Changes
+
+- cd89b6e: Fixes threads on moved messages. You can start a thread on a moved message, every thread that sits with a message moves along with it, and a thread that was moved on its own stays where it is
+- Updated dependencies [a59f424]
+  - @colibri-social/lexicons@2.53.2
+  - @colibri-social/projections@1.19.20
+
 ## 2.21.29
 
 ### Patch Changes

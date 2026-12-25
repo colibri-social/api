@@ -1,5 +1,20 @@
 # @colibri-social/appview
 
+## 2.49.27
+
+### Patch Changes
+
+- 7911626: Fixes the member list failing to load in a new Space. The Space now shows up for its creator once they are listed as a member
+- cd89b6e: Fixes threads on moved messages. You can start a thread on a moved message, every thread that sits with a message moves along with it, and a thread that was moved on its own stays where it is
+- d46b6f6: Channel and thread previews skip hidden messages for moderators who turned hidden messages off
+- a59f424: Group bridge history imports into one event per channel every few seconds
+- Updated dependencies [cd89b6e]
+- Updated dependencies [a59f424]
+  - @colibri-social/community@2.21.30
+  - @colibri-social/lexicons@2.53.2
+  - @colibri-social/notifications@1.13.27
+  - @colibri-social/projections@1.19.20
+
 ## 2.49.26
 
 ### Patch Changes
