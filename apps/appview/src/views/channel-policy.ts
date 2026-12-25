@@ -1,5 +1,6 @@
 import { type ActorAuthz, has } from "@colibri-social/community";
 import { parseSpaceRef } from "@colibri-social/space";
+import { and, eq } from "drizzle-orm";
 import type { BaseContext } from "../context-base.js";
 import type { ActorViews } from "./actor.js";
 import type { ReadPolicy } from "./channel.js";
@@ -37,4 +38,40 @@ export const readPolicy = async (
 		sources: [...new Set([...(row?.labelers ?? []), community])],
 		seesHidden: viewerAuthz ? await seesHidden(ctx, viewerAuthz, space) : false,
 	};
+};
+
+export const hidesModerated = async (
+	ctx: BaseContext,
+	viewer: string,
+	community: string,
+): Promise<boolean> => {
+	const { db, tables } = ctx.database;
+	const { actorSettings, spaceModerations } = tables;
+
+	const [[override], [settings]] = await Promise.all([
+		db
+			.select({ hides: spaceModerations.hideModeratedMessages })
+			.from(spaceModerations)
+			.where(and(eq(spaceModerations.did, viewer), eq(spaceModerations.community, community)))
+			.limit(1),
+		db
+			.select({ client: actorSettings.clientPreferences })
+			.from(actorSettings)
+			.where(eq(actorSettings.did, viewer))
+			.limit(1),
+	]);
+
+	return override?.hides ?? settings?.client?.hideModeratedMessages ?? false;
+};
+
+export const previewsHidden = async (
+	ctx: BaseContext,
+	space: string,
+	viewer: string,
+	authz: ActorAuthz,
+	hides = () => hidesModerated(ctx, viewer, authz.community),
+): Promise<boolean> => {
+	const { seesHidden } = await readPolicy(ctx, space, viewer, authz);
+
+	return seesHidden && !(await hides());
 };

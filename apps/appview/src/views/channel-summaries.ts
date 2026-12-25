@@ -40,7 +40,7 @@ import {
 	movedInMany,
 	placementRefKey,
 } from "./channel-moves.js";
-import { type ChannelDeps, readPolicy } from "./channel-policy.js";
+import { type ChannelDeps, hidesModerated, previewsHidden } from "./channel-policy.js";
 import { newestMessages } from "./newest-messages.js";
 
 const SUMMARY_CONCURRENCY = 8;
@@ -102,7 +102,7 @@ const latestVisible = async (
 	ctx: BaseContext,
 	space: string,
 	viewer: string,
-	authz: ActorAuthz,
+	showsHidden: (space: string) => Promise<boolean>,
 	sources: readonly string[],
 	{ gone, arrived }: MovedAround,
 	first: FirstLook,
@@ -123,7 +123,7 @@ const latestVisible = async (
 			}),
 		);
 
-		const showsAll = withheld.size > 0 && (await readPolicy(ctx, space, viewer, authz)).seesHidden;
+		const showsAll = withheld.size > 0 && (await showsHidden(space));
 
 		return rows
 			.filter((row) => showsAll || !withheld.has(row))
@@ -188,12 +188,24 @@ export const latestSummaries = async (
 		sources,
 	);
 
+	let hides: Promise<boolean> | undefined;
+
+	const viewerHides = () => {
+		hides ??= hidesModerated(ctx, viewer, community);
+
+		return hides;
+	};
+
+	const showsHidden = (space: string) => {
+		return previewsHidden(ctx, space, viewer, authz, viewerHides);
+	};
+
 	const found = await mapWithConcurrency(spaces, SUMMARY_CONCURRENCY, async (space) => {
 		const message = await latestVisible(
 			ctx,
 			space,
 			viewer,
-			authz,
+			showsHidden,
 			sources,
 			{
 				gone: goneBySpace.get(space) ?? new Set(),

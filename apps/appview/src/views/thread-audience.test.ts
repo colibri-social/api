@@ -116,6 +116,14 @@ const authzOf = (did: string): ActorAuthz => {
 	};
 };
 
+const hideModerated = (did: string) => {
+	return database.db.insert(database.tables.spaceModerations).values({
+		did,
+		community: COMMUNITY,
+		hideModeratedMessages: true,
+	});
+};
+
 const viewsOneByOne = (row: ThreadRow) => {
 	return Promise.all(VIEWERS.map((did) => threads.view(row, authzOf(did), did)));
 };
@@ -215,6 +223,48 @@ describe("ThreadAudience", () => {
 
 		expect(together).toEqual(await viewsOneByOne(await threadRow()));
 		expect(seeing).toEqual([CAUGHT_UP, MODERATOR]);
+	});
+
+	it("keeps moderators with opposite settings apart, whoever comes first", async () => {
+		const shown = await post(NEW_HERE);
+		const hidden = await post(CAUGHT_UP);
+		const other = viewer("j");
+
+		await label(THREAD, CAUGHT_UP, hidden, LABEL_VALUES.hidden);
+		await hideModerated(other);
+
+		const row = await threadRow();
+
+		const previewsFor = async (dids: string[]) => {
+			const audience = new ThreadAudience(ctx, channels, actors, row);
+			const rkeys: Record<string, string | undefined> = {};
+
+			for (const did of dids) {
+				const moderator = { ...authz(), actor: did };
+				const view = await threads.view(row, moderator, did, { audience });
+
+				rkeys[did] = view?.lastMessage?.rkey;
+			}
+
+			return rkeys;
+		};
+
+		const expected = { [MODERATOR]: hidden, [other]: shown };
+
+		expect(await previewsFor([MODERATOR, other])).toEqual(expected);
+		expect(await previewsFor([other, MODERATOR])).toEqual(expected);
+	});
+
+	it("shows a moderator who hides hidden messages their own one", async () => {
+		const hidden = await post(MODERATOR);
+
+		await label(THREAD, MODERATOR, hidden, LABEL_VALUES.hidden);
+		await hideModerated(MODERATOR);
+
+		const together = await viewsTogether(await threadRow());
+
+		expect(together).toEqual(await viewsOneByOne(await threadRow()));
+		expect(together[VIEWERS.indexOf(MODERATOR)]?.lastMessage?.rkey).toBe(hidden);
 	});
 
 	it("looks past more hidden messages than it reads at first", async () => {

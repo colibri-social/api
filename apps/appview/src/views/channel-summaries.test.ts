@@ -271,6 +271,95 @@ describe("ChannelViews.summaries", () => {
 		expect(forAuthor?.rkey).toBe(hidden);
 	});
 
+	describe("for a moderator", () => {
+		const ROLE = "3lkmoderator00";
+
+		const hideEverywhere = (hideModeratedMessages: boolean) => {
+			return database.db
+				.insert(database.tables.actorSettings)
+				.values({ did: AUTHOR_B, clientPreferences: { hideModeratedMessages } });
+		};
+
+		const hideInSpace = (hideModeratedMessages: boolean) => {
+			return database.db
+				.insert(database.tables.spaceModerations)
+				.values({ did: AUTHOR_B, community: COMMUNITY, hideModeratedMessages });
+		};
+
+		const withholdLatest = async (author = AUTHOR_A) => {
+			const visible = nextTid();
+			const hidden = nextTid();
+
+			await putMessage(visible);
+			await putMessage(hidden, { author });
+			await putLabel(hidden, "hidden", { subjectDid: author });
+
+			return { visible, hidden };
+		};
+
+		const previewed = async () => {
+			const [summary] = await summariesFor(AUTHOR_B);
+
+			return summary?.rkey;
+		};
+
+		beforeEach(async () => {
+			await database.db.insert(database.tables.roles).values({
+				community: COMMUNITY,
+				rkey: ROLE,
+				name: "Moderator",
+				position: 1,
+				permissions: ["label.apply"],
+				channelOverrides: [],
+				protected: false,
+			});
+
+			await database.db
+				.update(database.tables.members)
+				.set({ roles: [ROLE] })
+				.where(eq(database.tables.members.did, AUTHOR_B));
+		});
+
+		it("shows a withheld message by default", async () => {
+			const { hidden } = await withholdLatest();
+
+			expect(await previewed()).toBe(hidden);
+		});
+
+		it("skips a withheld message when they hide them everywhere", async () => {
+			const { visible } = await withholdLatest();
+
+			await hideEverywhere(true);
+
+			expect(await previewed()).toBe(visible);
+		});
+
+		it("skips a withheld message when they hide them in this Space", async () => {
+			const { visible } = await withholdLatest();
+
+			await hideInSpace(true);
+
+			expect(await previewed()).toBe(visible);
+		});
+
+		it("lets the Space setting win over the global one", async () => {
+			const { hidden } = await withholdLatest();
+
+			await hideEverywhere(true);
+			await hideInSpace(false);
+
+			expect(await previewed()).toBe(hidden);
+		});
+
+		it("still shows their own withheld message when they hide them", async () => {
+			const { hidden } = await withholdLatest(AUTHOR_B);
+
+			await hideEverywhere(true);
+
+			expect(await previewed()).toBe(hidden);
+		});
+	});
+
 	it("finds the latest visible message below a long run of withheld ones", async () => {
 		const visible = nextTid();
 

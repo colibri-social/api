@@ -165,6 +165,21 @@ describe("ThreadViews last message", () => {
 		expect(view?.lastMessage?.rkey).toBe(hidden);
 	});
 
+	it("skips a withheld message for a moderator who hides them", async () => {
+		const { visible } = await withholdLatest();
+		const moderator = { ...reader(), isOwner: true };
+
+		await database.db.insert(database.tables.spaceModerations).values({
+			did: READER,
+			community: COMMUNITY,
+			hideModeratedMessages: true,
+		});
+
+		const view = await threads.view((await threads.row(THREAD))!, moderator, READER);
+
+		expect(view?.lastMessage?.rkey).toBe(visible);
+	});
+
 	it("skips a withheld message", async () => {
 		const { visible } = await withholdLatest();
 

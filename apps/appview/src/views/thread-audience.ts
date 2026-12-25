@@ -7,7 +7,7 @@ import type { BaseContext } from "../context-base.js";
 import { labelReads } from "../label-reads.js";
 import type { ActorViews } from "./actor.js";
 import type { ChannelSummary, ChannelViews } from "./channel.js";
-import { readPolicy } from "./channel-policy.js";
+import { previewsHidden } from "./channel-policy.js";
 import { loadMovedAround, newestVisible } from "./newest-visible.js";
 import type { ThreadRow } from "./thread.js";
 import type { ThreadFacts } from "./thread-facts.js";
@@ -137,9 +137,7 @@ export class ThreadAudience {
 
 		if (withheldFrom.size === 0) return "everyone";
 
-		const { seesHidden } = await readPolicy(this.ctx, this.row.space, viewer, authz);
-
-		if (seesHidden) return "moderators";
+		if (await previewsHidden(this.ctx, this.row.space, viewer, authz)) return "moderators";
 
 		return withheldFrom.has(viewer) ? viewer : "everyone";
 	}
