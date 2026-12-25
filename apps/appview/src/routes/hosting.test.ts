@@ -576,14 +576,25 @@ describe("finishing a sign-in", () => {
 				},
 			},
 			provisioner: {
-				adoptAuthorized: async (_host: unknown, request: { did: string }) => ({
-					did: request.did,
-					handle: "nightowls.example.com",
-					spaces: communitySpaces(request.did),
-					ownerRole: "3lkowner000000",
-					memberRole: "3lkmembers0000",
-					channels: { text: "at://text", voice: "at://voice" },
-				}),
+				adoptAuthorized: async (_host: unknown, request: { did: string }) => {
+					communities.add(request.did);
+
+					await database.db.insert(database.tables.members).values({
+						community: request.did,
+						did: OWNER,
+						roles: [],
+						joinedAt: new Date().toISOString(),
+					});
+
+					return {
+						did: request.did,
+						handle: "nightowls.example.com",
+						spaces: communitySpaces(request.did),
+						ownerRole: "3lkowner000000",
+						memberRole: "3lkmembers0000",
+						channels: { text: "at://text", voice: "at://voice" },
+					};
+				},
 			},
 		} as unknown as AppContext;
 

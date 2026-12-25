@@ -215,6 +215,13 @@ const leftOver = (adopted: string[]) => {
 					host: "https://pds.example.com",
 				});
 
+				await database.db.insert(database.tables.members).values({
+					community: request.did,
+					did: OWNER,
+					roles: [],
+					joinedAt: new Date().toISOString(),
+				});
+
 				return {
 					did: request.did,
 					handle: "nightowls.example.com",
