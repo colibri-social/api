@@ -6,6 +6,7 @@ WORKDIR /app
 
 FROM base AS deps
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
+COPY patches/ patches/
 COPY apps/bridge/package.json apps/bridge/
 COPY packages/bridge-core/package.json packages/bridge-core/
 COPY packages/bridge-discord/package.json packages/bridge-discord/
