@@ -89,6 +89,7 @@ export const reopenThread = async (ctx: BaseContext, row: ThreadRow): Promise<vo
 			visibleToMembers: row.visibleToMembers,
 			closedAt: null,
 			locked: row.locked,
+			lockedAt: row.lockedAt,
 			bridged: await storedBridged(ctx, row),
 		}),
 	});
@@ -205,6 +206,7 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 						visibleToMembers: input.body.visibleToMembers ? [...input.body.visibleToMembers] : [],
 						closedAt: null,
 						locked: false,
+						lockedAt: null,
 					}),
 				});
 
@@ -267,6 +269,12 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 						: null
 					: existing.closedAt;
 
+				const lockedAt = changesLock
+					? locked
+						? new Date().toISOString()
+						: null
+					: existing.lockedAt;
+
 				await ctx.writer.put(existing.community, {
 					space: existing.space,
 					collection: COLLECTIONS.thread,
@@ -281,6 +289,7 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 						visibleToMembers,
 						closedAt,
 						locked: locked ?? existing.locked,
+						lockedAt,
 						bridged: await storedBridged(ctx, existing),
 					}),
 				});
@@ -422,6 +431,7 @@ export const repointThread = async (
 			visibleToMembers: existing.visibleToMembers,
 			closedAt: existing.closedAt,
 			locked: existing.locked,
+			lockedAt: existing.lockedAt,
 			bridged: await storedBridged(ctx, existing),
 		}),
 	});

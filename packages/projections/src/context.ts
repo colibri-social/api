@@ -31,6 +31,7 @@ export type AdmissionNeed = "attach";
 export type AdmissionRefusal = {
 	reason: string;
 	final: boolean;
+	lockedAt?: string;
 };
 
 export type Admit = (

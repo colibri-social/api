@@ -1,4 +1,5 @@
 import { COLLECTIONS } from "@colibri-social/lexicons";
+import { tidTime } from "@colibri-social/space";
 import { and, eq, inArray, notExists, type SQL, sql } from "drizzle-orm";
 import { burstHit, burstRefusalReason } from "./burst.js";
 import type { AdmissionRefusal, ProjectionDeps, RecordRef } from "./context.js";
@@ -93,6 +94,15 @@ const rememberRefusal = async (deps: ProjectionDeps, ref: RecordRef, reason: str
 			refusedAt: deps.now(),
 		})
 		.onConflictDoNothing();
+};
+
+const datedBefore = (ref: RecordRef, value: unknown, lockedAt: string): boolean => {
+	const lock = Date.parse(lockedAt);
+	const keyTime = tidTime(ref.rkey);
+	const createdAt = (value as { createdAt?: unknown } | null)?.createdAt;
+	const created = typeof createdAt === "string" ? Date.parse(createdAt) : Number.NaN;
+
+	return keyTime !== null && keyTime < lock && created < lock;
 };
 
 export const admittedKeyOf = (collection: string, rkey: string): string => {
@@ -201,6 +211,18 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 		const refusal = await admissionDecision(projector, ref, value);
 
 		if (!refusal) return burstRefusal(projector, ref, stored);
+
+		// A resynced or replayed write carries no rev, so its own dates say whether it predates the lock.
+		if (
+			refusal.lockedAt &&
+			!ref.rev &&
+			datedBefore(ref, value, refusal.lockedAt) &&
+			!stored?.message &&
+			!stored?.reaction
+		) {
+			return burstRefusal(projector, ref, stored);
+		}
+
 		if (!refusal.final) return refusal.reason;
 		if (deps.admittedBefore?.(ref)) return null;
 		if (stored?.message || stored?.reaction) return refusal.reason;
@@ -254,7 +276,11 @@ export const applyChange = async (deps: ProjectionDeps, change: SpaceChange): Pr
 
 		announceAuthzChange(deps, ref);
 
-		if (deps.admit) await replayRefused(deps, replayScopeFor(ref, entry.value));
+		if (deps.admit) {
+			await replayRefused(deps, replayScopeFor(ref, entry.value));
+
+			for (const scope of await threadScopesOf(deps, ref)) await replayRefused(deps, scope);
+		}
 	}
 };
 
@@ -278,6 +304,20 @@ const replayScopeFor = (ref: RecordRef, value: Record<string, unknown>): ReplayS
 		default:
 			return null;
 	}
+};
+
+// A thread's writes are judged against its channel, so they wait for the channel record too.
+const threadScopesOf = async (deps: ProjectionDeps, ref: RecordRef): Promise<ReplayScope[]> => {
+	if (ref.collection !== COLLECTIONS.channel) return [];
+
+	const { threads } = deps.tables;
+
+	const rows = await deps.db
+		.select({ space: threads.space })
+		.from(threads)
+		.where(eq(threads.channel, ref.space.uri));
+
+	return rows.map((row) => ({ space: row.space }));
 };
 
 const scopeFilter = (deps: ProjectionDeps, scope: ReplayScope): SQL | undefined => {
