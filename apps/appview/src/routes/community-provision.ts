@@ -16,6 +16,7 @@ import { actorBlocked } from "../blocklist/blocklist.js";
 import type { AppContext } from "../context.js";
 import { backfillDefaultRole } from "../heal.js";
 import type { CommunityView, CommunityViews } from "../views/community.js";
+import { awaitCommunityProjection, type ProjectionWaitOptions } from "./community-projection.js";
 
 const refuseBlockedHost = async (ctx: AppContext, did: string): Promise<void> => {
 	if (await actorBlocked(ctx, did, "community")) {
@@ -109,6 +110,7 @@ export const announceCommunityCreated = async (
 	creator: string,
 	provisioned: ProvisionedCommunity,
 	input: ProvisionedInput,
+	wait?: ProjectionWaitOptions,
 ): Promise<{ community: CommunityView }> => {
 	const body = await provisionedView(
 		communities,
@@ -117,6 +119,8 @@ export const announceCommunityCreated = async (
 		input,
 		ctx.config.APPVIEW_DID,
 	);
+
+	await awaitCommunityProjection(ctx, provisioned.did, creator, wait);
 
 	ctx.announce.toUser(creator, communityCreatedEvent(body.community));
 

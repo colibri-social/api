@@ -12,7 +12,11 @@ import type { AppContext } from "../context.js";
 import { ActorViews } from "../views/actor.js";
 import { CommunityViews } from "../views/community.js";
 import type { ServerFrame } from "../ws/events.js";
-import { handleAdoptCommunity, handleCreateCommunity } from "./community-provision.js";
+import {
+	announceCommunityCreated,
+	handleAdoptCommunity,
+	handleCreateCommunity,
+} from "./community-provision.js";
 
 const NOW = "2026-08-23T00:00:00.000Z";
 const APPVIEW = "did:web:appview.test";
@@ -50,6 +54,66 @@ const provisioned = (did: string) => {
 	};
 };
 
+const insertCommunity = async () => {
+	const spaces = communitySpaces(BYO);
+
+	await database.db.insert(database.tables.communities).values({
+		did: BYO,
+		handle: null,
+		name: "Already Here",
+		description: null,
+		managingApp: APPVIEW,
+		pictureCid: null,
+		bannerCid: null,
+		requiresApproval: false,
+		linkEmbeds: true,
+		labelers: [],
+		migratedFrom: null,
+		profileSpace: spaces.profile,
+		configSpace: spaces.configuration,
+		membersSpace: spaces.members,
+		moderationSpace: spaces.moderation,
+		indexedAt: NOW,
+	});
+};
+
+const insertCreator = async () => {
+	await database.db.insert(database.tables.members).values({
+		community: BYO,
+		did: CALLER,
+		roles: [],
+		joinedAt: NOW,
+	});
+};
+
+const project = async () => {
+	await insertCommunity();
+	await insertCreator();
+};
+
+const announceWith = (onSleep: (count: number) => Promise<void>) => {
+	let clock = 0;
+	let slept = 0;
+
+	return announceCommunityCreated(
+		ctx,
+		new CommunityViews(ctx, new ActorViews(ctx)),
+		CALLER,
+		provisioned(BYO),
+		{ name: "Fresh" },
+		{
+			timeoutMs: 1_000,
+			pollMs: 100,
+			now: () => clock,
+			sleep: async (ms) => {
+				clock += ms;
+				slept += 1;
+				await onSleep(slept);
+			},
+		},
+	);
+};
+
 beforeEach(async () => {
 	database = await openTestDatabase();
 	adoptions = [];
@@ -59,6 +123,7 @@ beforeEach(async () => {
 
 	adopt = async (request) => {
 		adoptions.push(request);
+		await project();
 
 		return provisioned(request.did);
 	};
@@ -74,6 +139,7 @@ beforeEach(async () => {
 
 	ctx = {
 		announce,
+		log: { info: () => {} },
 		config: { PUBLIC_URL: "https://appview.test", APPVIEW_DID: APPVIEW },
 		database,
 		loader,
@@ -85,7 +151,11 @@ beforeEach(async () => {
 		},
 		provisioner: {
 			adopt: (request: { did: string; pdsEndpoint: string; creator: string }) => adopt(request),
-			create: async () => provisioned(BYO),
+			create: async () => {
+				await project();
+
+				return provisioned(BYO);
+			},
 		},
 		identity: {
 			resolveDid: async () => {
@@ -159,6 +229,26 @@ describe("community.adopt", () => {
 		]);
 	});
 
+	it("announces the Space only once its creator is listed as a member", async () => {
+		const announcedAt: number[] = [];
+
+		await announceWith(async (count) => {
+			announcedAt.push(toUser.length);
+
+			if (count === 1) await insertCommunity();
+			if (count === 3) await insertCreator();
+		});
+
+		expect(announcedAt).toEqual([0, 0, 0]);
+		expect(toUser).toHaveLength(1);
+	});
+
+	it("still announces the Space when the creator isn't listed in time", async () => {
+		await announceWith(async () => {});
+
+		expect(toUser).toHaveLength(1);
+	});
+
 	it("records the offered defaults, so members get no baseline past the default role", async () => {
 		await call();
 
@@ -167,26 +257,7 @@ describe("community.adopt", () => {
 	});
 
 	it("refuses a DID that is already a community here, without touching the PDS", async () => {
-		const spaces = communitySpaces(BYO);
-
-		await database.db.insert(database.tables.communities).values({
-			did: BYO,
-			handle: null,
-			name: "Already Here",
-			description: null,
-			managingApp: APPVIEW,
-			pictureCid: null,
-			bannerCid: null,
-			requiresApproval: false,
-			linkEmbeds: true,
-			labelers: [],
-			migratedFrom: null,
-			profileSpace: spaces.profile,
-			configSpace: spaces.configuration,
-			membersSpace: spaces.members,
-			moderationSpace: spaces.moderation,
-			indexedAt: NOW,
-		});
+		await insertCommunity();
 
 		await expect(call()).rejects.toMatchObject({ customErrorName: "AlreadyExists" });
 		expect(adoptions).toEqual([]);

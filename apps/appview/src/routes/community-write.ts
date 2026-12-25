@@ -28,7 +28,6 @@ import {
 	handleTransferOwnership,
 	joinCommunityAndAnnounce,
 } from "./community-membership.js";
-import { awaitCommunityProjection } from "./community-projection.js";
 import {
 	handleAdoptCommunity,
 	handleCreateCommunity,
@@ -235,8 +234,6 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 				input.body,
 			);
 
-			await awaitCommunityProjection(ctx, body.community.did, caller.credentials.did);
-
 			return { encoding: "application/json" as const, body };
 		},
 	});
@@ -364,8 +361,6 @@ export const registerCommunityWriteRoutes = ({ server, ctx, auth }: RouteDeps): 
 		auth: auth.required,
 		handler: async ({ input, auth: caller }) => {
 			const body = await handleAdoptCommunity(ctx, communities, caller.credentials.did, input.body);
-
-			await awaitCommunityProjection(ctx, body.community.did, caller.credentials.did);
 
 			return { encoding: "application/json" as const, body };
 		},
