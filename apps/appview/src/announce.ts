@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import type { EventBus } from "./bus.js";
 import type { ClusterOrder, OrderResult } from "./cluster/orders.js";
 import type { BaseContext } from "./context-base.js";
+import type { HistoryRange } from "./history-changes.js";
 import type { CommunityView } from "./views/community.js";
 import type { ThreadRow, ThreadViews } from "./views/thread.js";
 import type { VoiceCommand } from "./voice-calls.js";
@@ -35,6 +36,7 @@ export type EventMessage =
 			message: MessageView;
 			imported?: boolean;
 	  }
+	| ({ t: "history"; space: string } & HistoryRange)
 	| { t: "thread"; recipe: ThreadRecipe }
 	| { t: "user"; did: string; frame: ServerFrame }
 	| { t: "bridges"; community: string; frame: ServerFrame }
@@ -62,12 +64,8 @@ export type Announcer = {
 		frame: ServerFrame,
 	): Promise<void>;
 	toChannel(space: string, frame: ServerFrame, except?: string): void;
-	message(
-		space: string,
-		event: "create" | "update",
-		message: MessageView,
-		options?: { imported?: boolean },
-	): void;
+	message(space: string, event: "create" | "update", message: MessageView): void;
+	historyChanged(space: string, range: HistoryRange): void;
 	thread(recipe: ThreadRecipe): void;
 	toBridges(community: string, frame: ServerFrame): void;
 	toUser(did: string, frame: ServerFrame): void;
@@ -87,6 +85,7 @@ export const silentAnnouncer: Announcer = {
 	toCommunityPermission: async () => {},
 	toChannel: () => {},
 	message: () => {},
+	historyChanged: () => {},
 	thread: () => {},
 	toBridges: () => {},
 	toUser: () => {},
@@ -110,14 +109,11 @@ export const busAnnouncer = (bus: Pick<EventBus<EventMessage>, "publish">): Anno
 		toChannel: (space, frame, except) => {
 			bus.publish({ t: "channel", space, frame, ...(except ? { except } : {}) });
 		},
-		message: (space, event, message, options) => {
-			bus.publish({
-				t: "message",
-				space,
-				event,
-				message,
-				...(options?.imported ? { imported: true } : {}),
-			});
+		message: (space, event, message) => {
+			bus.publish({ t: "message", space, event, message });
+		},
+		historyChanged: (space, { oldest, newest }) => {
+			bus.publish({ t: "history", space, oldest, newest });
 		},
 		thread: (recipe) => bus.publish({ t: "thread", recipe }),
 		toBridges: (community, frame) => bus.publish({ t: "bridges", community, frame }),
@@ -315,6 +311,15 @@ export const seenEvent = (
 		...(where.clearedAt ? { clearedAt: where.clearedAt } : {}),
 		...(where.channel ? { channel: where.channel } : {}),
 		...(where.message ? { message: { did: where.message.did, rkey: where.message.rkey } } : {}),
+	};
+};
+
+export const historyEvent = (channel: string, { oldest, newest }: HistoryRange): ServerFrame => {
+	return {
+		$type: "social.colibri.beta.sync.defs#historyEvent",
+		channel,
+		oldest,
+		newest,
 	};
 };
 

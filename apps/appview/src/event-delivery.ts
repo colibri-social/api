@@ -1,6 +1,7 @@
 import type { AuthzChange } from "@colibri-social/projections";
 import {
 	type EventMessage,
+	historyEvent,
 	messageEvent,
 	type ThreadRecipe,
 	threadEvent,
@@ -31,8 +32,15 @@ export type DeliveryDeps = {
 	cluster?: (order: ClusterOrder) => Promise<void>;
 };
 
+const READS_DATABASE: ReadonlySet<EventMessage["t"]> = new Set([
+	"thread",
+	"history",
+	"communityPermission",
+	"blocklist",
+]);
+
 const readsDatabase = (message: EventMessage): boolean => {
-	return message.t === "thread" || message.t === "communityPermission" || message.t === "blocklist";
+	return READS_DATABASE.has(message.t);
 };
 
 export const eventDelivery = ({
@@ -131,6 +139,10 @@ export const eventDelivery = ({
 					),
 					...(message.imported ? { imported: true } : {}),
 				}));
+
+				return;
+			case "history":
+				events.publishToChannel(message.space, historyEvent(message.space, message));
 
 				return;
 			case "thread":

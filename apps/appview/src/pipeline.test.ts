@@ -958,7 +958,7 @@ describe("connectPipeline", () => {
 		expect(kinds).not.toContain("mention");
 	});
 
-	it("streams a message a bridge imported from earlier history without notifying", async () => {
+	it("reports a message a bridge imported as changed history without notifying", async () => {
 		const mentioned = "did:plc:mentionedmentionedment";
 
 		await database.db.insert(database.tables.members).values([
@@ -999,18 +999,20 @@ describe("connectPipeline", () => {
 		});
 
 		emit(messageChange(live));
-		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(2));
+		await vi.waitFor(() => expect(framesOfType("messageEvent")).toHaveLength(1));
 
-		const frames = framesOfType("messageEvent").map(
-			(entry) => entry.frame as unknown as { message: { rkey: string }; imported?: boolean },
-		);
+		disconnect();
+		await vi.waitFor(() => expect(framesOfType("historyEvent")).toHaveLength(1));
 
-		expect(frames.map((frame) => [frame.message.rkey, frame.imported])).toEqual(
-			expect.arrayContaining([
-				[imported, true],
-				[live, undefined],
-			]),
-		);
+		expect(framesOfType("historyEvent")[0]?.frame).toMatchObject({
+			channel: SPACE,
+			oldest: imported,
+			newest: imported,
+		});
+
+		expect(framesOfType("messageEvent").map((entry) => entry.frame)).toEqual([
+			expect.objectContaining({ message: expect.objectContaining({ rkey: live }) }),
+		]);
 
 		const kinds = (await notificationsFor(mentioned)).map((row) => row.kind);
 

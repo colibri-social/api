@@ -266,6 +266,31 @@ const messageEvent = /*#__PURE__*/ l.typedObject<MessageEvent>($nsid, "messageEv
 
 export { messageEvent };
 
+/** A bridge imported earlier messages into a subscribed channel. The imported messages don't get a messageEvent each. Clients that hold part of the range fetch it again with listMessages, without marking the channel unread. A long import sends several of these. */
+type HistoryEvent = { $type?: "social.colibri.beta.sync.defs#historyEvent";
+
+  /**
+   * The channel or thread it happened in.
+   */
+  "channel":l.SpaceRefString;
+
+  /**
+   * The lowest record key among the imported messages.
+   */
+  "oldest":l.TidString;
+
+  /**
+   * The highest record key among the imported messages.
+   */
+  "newest":l.TidString };
+
+export type { HistoryEvent };
+
+/** A bridge imported earlier messages into a subscribed channel. The imported messages don't get a messageEvent each. Clients that hold part of the range fetch it again with listMessages, without marking the channel unread. A long import sends several of these. */
+const historyEvent = /*#__PURE__*/ l.typedObject<HistoryEvent>($nsid, "historyEvent", /*#__PURE__*/ l.object({"channel":/*#__PURE__*/ l.string({"format":"space-ref"}),"oldest":/*#__PURE__*/ l.string({"format":"tid"}),"newest":/*#__PURE__*/ l.string({"format":"tid"})}));
+
+export { historyEvent };
+
 /** A reaction was added or removed in a subscribed channel. */
 type ReactionEvent = { $type?: "social.colibri.beta.sync.defs#reactionEvent";
 

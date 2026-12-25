@@ -87,6 +87,33 @@ describe("eventDelivery", () => {
 		]);
 	});
 
+	it("waits for the replica before reporting changed history", async () => {
+		const { deliver, sent, waitForReplay } = harness();
+
+		await deliver(
+			remote({
+				t: "history",
+				space: SPACE,
+				oldest: "3lkmessage0000",
+				newest: "3lkmessage0009",
+			}),
+		);
+
+		expect(waitForReplay).toHaveBeenCalled();
+
+		expect(sent).toEqual([
+			{
+				space: SPACE,
+				frame: {
+					$type: "social.colibri.beta.sync.defs#historyEvent",
+					channel: SPACE,
+					oldest: "3lkmessage0000",
+					newest: "3lkmessage0009",
+				},
+			},
+		]);
+	});
+
 	it("does not wait for the replica on frames that need no database", async () => {
 		const { deliver, waitForReplay } = harness();
 

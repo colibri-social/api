@@ -49,6 +49,7 @@ import type { BaseContext } from "./context-base.js";
 import { republishWhenPreviewsSettle } from "./embed-republish.js";
 import { ensureEmojiTracked } from "./emoji/backfill.js";
 import { announceLibrary } from "./emoji/library.js";
+import { createHistoryChanges } from "./history-changes.js";
 import { announceLabels, messagePlace } from "./message-place.js";
 import { recordPlacement } from "./message-placement.js";
 import { count, observe, record } from "./metrics.js";
@@ -212,6 +213,10 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 	const channels = new ChannelViews(ctx, actors);
 	const communities = new CommunityViews(ctx, actors);
 	const threads = new ThreadViews(ctx, channels);
+
+	const historyChanges = createHistoryChanges((space, range) =>
+		ctx.announce.historyChanged(space, range),
+	);
 
 	const reconcileDeletedCommunity = async (community: string): Promise<void> => {
 		if (!(await ctx.loader.community(community))) return;
@@ -684,7 +689,6 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 		author: string,
 		rkey: string,
 		options: {
-			imported?: boolean;
 			announced?: boolean;
 			readingSpace?: string;
 		} = {},
@@ -703,9 +707,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 		if (!message) return undefined;
 
 		if (!options.announced) {
-			ctx.announce.message(place, message.updatedAt ? "update" : "create", message, {
-				imported: options.imported ?? false,
-			});
+			ctx.announce.message(place, message.updatedAt ? "update" : "create", message);
 		}
 
 		if (late) {
@@ -902,14 +904,19 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 				const backdated =
 					put.recovered === true && recoveredLongAgo(ctx.projections.now(), put.rkey);
 
+				if (imported) {
+					if (!backdated) historyChanges.add(change.space, put.rkey);
+
+					continue;
+				}
+
 				const published = await publishMessage(change.space, change.author, put.rkey, {
-					imported,
 					announced: backdated || announcedByBridgeRoute(change, put.value),
 				});
 
 				publishedMessages += 1;
 
-				if (imported || backdated) continue;
+				if (backdated) continue;
 
 				const wasEdited = published ? Boolean(published.updatedAt) : Boolean(put.value.updatedAt);
 
@@ -1047,6 +1054,7 @@ export const connectPipeline = ({ ctx: shared }: Deps): (() => Promise<void>) =>
 		unsubscribeFailed();
 		stopQueue();
 		push.close();
+		historyChanges.close();
 		await Promise.all(running);
 	};
 };
