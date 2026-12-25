@@ -15,6 +15,8 @@ export type MessageRow = Schema["messages"]["$inferSelect"];
 
 export type MessageKey = { author: string; rkey: string };
 
+export type PlacedMessageKey = MessageKey & { space: string };
+
 export type Placed = { row: MessageRow; key: string };
 
 export type MovedIn = { rows: MessageRow[]; placements: Map<string, string> };

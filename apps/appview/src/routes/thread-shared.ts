@@ -1,8 +1,10 @@
 import { InvalidRequestError } from "@atproto/xrpc-server";
 import { CHANNEL_SPACE_TYPES, COLLECTIONS, SELF, spaceTypeOf } from "@colibri-social/lexicons";
+import { parseSpaceRef } from "@colibri-social/space";
 import { and, eq } from "drizzle-orm";
 import type { ThreadRecipe } from "../announce.js";
 import type { BaseContext } from "../context-base.js";
+import { messagePlace } from "../message-place.js";
 import type { anchorOf, ThreadRow } from "../views/thread.js";
 
 export const forbidden = (message: string) => {
@@ -90,6 +92,27 @@ export const messageExists = async (
 		.limit(1);
 
 	return row !== undefined;
+};
+
+export const requireAnchorIn = async (
+	ctx: BaseContext,
+	channel: string,
+	anchor: { space: string; did: string; rkey: string },
+): Promise<void> => {
+	if (parseSpaceRef(anchor.space).authority !== parseSpaceRef(channel).authority) {
+		throw invalidRequest("the anchor message belongs to another community");
+	}
+
+	if (!(await messageExists(ctx, anchor.space, anchor.did, anchor.rkey))) {
+		throw new InvalidRequestError(
+			`no message ${anchor.rkey} by ${anchor.did} in ${anchor.space}`,
+			"MessageNotFound",
+		);
+	}
+
+	if ((await messagePlace(ctx, anchor.space, anchor)) !== channel) {
+		throw invalidRequest("the anchor message is not in that channel");
+	}
 };
 
 export const announceThread = async (

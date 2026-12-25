@@ -31,6 +31,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import type { BaseContext } from "../context-base.js";
 import { labelReads } from "../label-reads.js";
 import type { ChannelViews } from "./channel.js";
+import type { PlacedMessageKey } from "./channel-moves.js";
 import { CHANNEL_CHECK_CONCURRENCY } from "./channel-unread.js";
 import type { ThreadAudience } from "./thread-audience.js";
 import { type ThreadFacts, threadFacts } from "./thread-facts.js";
@@ -85,20 +86,23 @@ export class ThreadViews {
 			.orderBy(desc(table.lastActivityAt));
 	}
 
-	async anchoredIn(space: string, keys: Array<{ author: string; rkey: string }>) {
+	async anchoredIn(keys: readonly PlacedMessageKey[]): Promise<ThreadRow[]> {
 		if (keys.length === 0) return [];
 
 		const table = this.ctx.database.tables.threads;
+		const spaces = [...new Set(keys.map((key) => key.space))];
 		const rkeys = [...new Set(keys.map((key) => key.rkey))];
 
 		const rows = await this.ctx.database.db
 			.select()
 			.from(table)
-			.where(and(eq(table.anchorSpace, space), inArray(table.anchorRkey, rkeys)));
+			.where(and(inArray(table.anchorSpace, spaces), inArray(table.anchorRkey, rkeys)));
 
-		const wanted = new Set(keys.map((key) => `${key.author} ${key.rkey}`));
+		const wanted = new Set(keys.map((key) => `${key.space} ${key.author} ${key.rkey}`));
 
-		return rows.filter((row) => wanted.has(`${row.anchorAuthor} ${row.anchorRkey}`));
+		return rows.filter((row) => {
+			return wanted.has(`${row.anchorSpace} ${row.anchorAuthor} ${row.anchorRkey}`);
+		});
 	}
 
 	private async anchorMessage(

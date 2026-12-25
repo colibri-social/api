@@ -15,6 +15,7 @@ import {
 	threadSpace,
 } from "@colibri-social/lexicons";
 import { nextTid } from "@colibri-social/space";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Announcer, messageEvent, silentAnnouncer, type ThreadRecipe } from "../announce.js";
 import type { AppContext } from "../context.js";
@@ -23,6 +24,7 @@ import { ChannelViews } from "../views/channel.js";
 import { ThreadViews } from "../views/thread.js";
 import type { ServerFrame } from "../ws/events.js";
 import { moveMessages } from "./thread-move.js";
+import { requireAnchorIn } from "./thread-shared.js";
 import { repointThread } from "./thread-write.js";
 
 const COMMUNITY = "did:plc:2hnjxkqm6bpuvvpjbztkxxxx";
@@ -147,12 +149,7 @@ const storingWriter = (): CommunityWriter => {
 	} as unknown as CommunityWriter;
 };
 
-const move = (
-	rkeys: string[],
-	destination = DESTINATION,
-	source = SOURCE,
-	writer = fakeWriter(),
-) => {
+const move = (rkeys: string[], destination = DESTINATION, source = SOURCE, writer = ctx.writer) => {
 	const channels = new ChannelViews(ctx, new ActorViews(ctx));
 
 	const membership = new Membership({
@@ -498,11 +495,11 @@ describe("moving messages into a thread", () => {
 describe("moving a bridged thread to another channel", () => {
 	const BRIDGED = { connector: "discord", id: "123" };
 
-	const putThread = async (anchorRkey: string) => {
+	const putThread = async (anchorRkey: string, channel = SOURCE) => {
 		await database.db.insert(database.tables.threads).values({
 			space: THREAD,
 			community: COMMUNITY,
-			channel: SOURCE,
+			channel,
 			skey: "3lkthreaddst000",
 			name: "side conversation",
 			anchorSpace: SOURCE,
@@ -561,11 +558,15 @@ describe("moving a bridged thread to another channel", () => {
 			put: async (_community: string, write: RecordWrite) => {
 				writes.push(write);
 
-				if (write.collection !== COLLECTIONS.thread) return;
+				if (write.collection === COLLECTIONS.thread) {
+					await database.db
+						.update(database.tables.threads)
+						.set({ channel: String(write.record.channel) });
+				}
 
-				await database.db
-					.update(database.tables.threads)
-					.set({ channel: String(write.record.channel) });
+				const rkey = write.rkey ?? nextTid();
+
+				return { uri: `at://${COMMUNITY}/${write.collection}/${rkey}`, rkey };
 			},
 		} as unknown as CommunityWriter;
 	});
@@ -606,9 +607,223 @@ describe("moving a bridged thread to another channel", () => {
 
 		await putMessage(rkey);
 		await putMoved(rkey, THIRD);
-		await putThread(rkey);
+		await putThread(rkey, THIRD);
 		await move([rkey], DESTINATION, THIRD);
 
 		expectCompleteMove();
+	});
+});
+
+describe("threads on moved messages", () => {
+	const SECOND_THREAD = threadSpace(COMMUNITY, "3lkthreadsecond");
+
+	const putThread = async (
+		overrides: Partial<typeof database.tables.threads.$inferInsert> = {},
+	) => {
+		await database.db.insert(database.tables.threads).values({
+			space: THREAD,
+			community: COMMUNITY,
+			channel: SOURCE,
+			skey: "3lkthreaddst000",
+			name: "side conversation",
+			createdBy: AUTHOR,
+			createdAt: NOW,
+			visibleToRoles: [],
+			visibleToMembers: [],
+			lastActivityAt: NOW,
+			indexedAt: NOW,
+			...overrides,
+		});
+	};
+
+	const anchoredTo = (rkey: string) => {
+		return { anchorSpace: SOURCE, anchorAuthor: AUTHOR, anchorRkey: rkey };
+	};
+
+	const channelOf = async (space = THREAD) => {
+		return (await ctx.loader.threadRow(space))?.channel;
+	};
+
+	const latestLabel = () => {
+		return writes.filter((write) => write.collection === COLLECTIONS.label).at(-1);
+	};
+
+	const goneFrom = (rkey: string) => {
+		return published
+			.filter(({ frame }) => {
+				const event = frame as { event?: string; subject?: { rkey: string } };
+
+				return (
+					frame.$type.endsWith("#messageEvent") &&
+					event.event === "delete" &&
+					event.subject?.rkey === rkey
+				);
+			})
+			.map(({ space }) => space);
+	};
+
+	const shownIn = async (space: string) => {
+		const channels = new ChannelViews(ctx, new ActorViews(ctx));
+		const page = await channels.messages(space, null, { limit: 10 });
+
+		return page.messages.map((message) => message.rkey);
+	};
+
+	const storeWrite = async (write: RecordWrite, rkey: string) => {
+		const record = write.record as Record<string, unknown>;
+
+		if (write.collection === COLLECTIONS.thread) {
+			await database.db
+				.update(database.tables.threads)
+				.set({ channel: String(record.channel) })
+				.where(eq(database.tables.threads.space, write.space));
+
+			return;
+		}
+
+		const subject = record.subject as { did: string; rkey: string };
+
+		await database.db.insert(database.tables.labels).values({
+			space: write.space,
+			src: COMMUNITY,
+			rkey,
+			subjectDid: subject.did,
+			subjectCollection: COLLECTIONS.message,
+			subjectRkey: subject.rkey,
+			val: String(record.val),
+			negated: record.neg === true,
+			destination: (record.destination as string | undefined) ?? null,
+			batch: (record.batch as string | undefined) ?? null,
+			createdAt: NOW,
+		});
+	};
+
+	beforeEach(async () => {
+		ctx.writer = {
+			put: async (_community: string, write: RecordWrite) => {
+				const rkey = write.rkey ?? nextTid();
+
+				writes.push(write);
+				await storeWrite(write, rkey);
+
+				return { uri: `at://${COMMUNITY}/${write.collection}/${rkey}`, rkey };
+			},
+		} as unknown as CommunityWriter;
+	});
+
+	it("moves on from the channel it is shown in and takes its thread along", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putThread(anchoredTo(rkey));
+		await move([rkey]);
+		expect(await channelOf()).toBe(DESTINATION);
+
+		await move([rkey], THIRD, DESTINATION);
+
+		expect(latestLabel()).toMatchObject({ space: SOURCE, record: { destination: THIRD } });
+		expect(goneFrom(rkey)).toEqual([DESTINATION]);
+		expect(await channelOf()).toBe(THIRD);
+		expect(await shownIn(DESTINATION)).toEqual([]);
+		expect(await shownIn(THIRD)).toEqual([rkey]);
+	});
+
+	it("moves back home and takes its thread along", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putThread(anchoredTo(rkey));
+		await move([rkey]);
+		await move([rkey], SOURCE, DESTINATION);
+
+		expect(latestLabel()).toMatchObject({ space: SOURCE, record: { neg: true } });
+		expect(goneFrom(rkey)).toEqual([DESTINATION]);
+		expect(await channelOf()).toBe(SOURCE);
+		expect(await shownIn(SOURCE)).toEqual([rkey]);
+	});
+
+	it("leaves a thread that was moved on its own where it is", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putThread({ ...anchoredTo(rkey), channel: THIRD });
+		await move([rkey]);
+
+		expect(await channelOf()).toBe(THIRD);
+	});
+
+	it("takes every thread that sits with the message along", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putThread(anchoredTo(rkey));
+		await putThread({ ...anchoredTo(rkey), space: SECOND_THREAD, skey: "3lkthreadsecond" });
+		await move([rkey]);
+
+		expect(await channelOf()).toBe(DESTINATION);
+		expect(await channelOf(SECOND_THREAD)).toBe(DESTINATION);
+	});
+
+	it("puts the thread in the parent channel when the message moves into another thread", async () => {
+		const rkey = nextTid();
+
+		await putMessage(rkey);
+		await putThread(anchoredTo(rkey));
+		await putThread({ space: SECOND_THREAD, skey: "3lkthreadsecond", channel: DESTINATION });
+		await move([rkey], SECOND_THREAD);
+
+		expect(await channelOf()).toBe(DESTINATION);
+	});
+
+	it("moves a thread that has no message", async () => {
+		await database.db.update(database.tables.roles).set({ permissions: ["thread.manage"] });
+		await putThread();
+
+		const threads = new ThreadViews(ctx, new ChannelViews(ctx, new ActorViews(ctx)));
+
+		const { thread } = await repointThread({ ctx, threads }, MOVER, {
+			thread: THREAD,
+			channel: DESTINATION,
+		} as Parameters<typeof repointThread>[2]);
+
+		expect(thread.channel).toBe(DESTINATION);
+		expect(thread.anchor).toBeUndefined();
+	});
+
+	it("accepts a thread anchor only in the channel that shows the message", async () => {
+		const rkey = nextTid();
+		const anchor = { space: SOURCE, did: AUTHOR, rkey };
+
+		await putMessage(rkey);
+		await expect(requireAnchorIn(ctx, SOURCE, anchor)).resolves.toBeUndefined();
+
+		await expect(requireAnchorIn(ctx, DESTINATION, anchor)).rejects.toMatchObject({
+			customErrorName: "InvalidRequest",
+		});
+
+		await move([rkey]);
+		await expect(requireAnchorIn(ctx, DESTINATION, anchor)).resolves.toBeUndefined();
+
+		await expect(requireAnchorIn(ctx, SOURCE, anchor)).rejects.toMatchObject({
+			customErrorName: "InvalidRequest",
+		});
+	});
+
+	it("refuses a thread anchor that is missing or from another community", async () => {
+		const rkey = nextTid();
+
+		const foreign = channelSpace(
+			"did:plc:7fkdlwjqmzcuvvpjbztkffff",
+			SPACE_TYPES.channelText,
+			"3lkchannelsrc00",
+		);
+
+		await expect(
+			requireAnchorIn(ctx, SOURCE, { space: SOURCE, did: AUTHOR, rkey }),
+		).rejects.toMatchObject({ customErrorName: "MessageNotFound" });
+
+		await expect(
+			requireAnchorIn(ctx, SOURCE, { space: foreign, did: AUTHOR, rkey }),
+		).rejects.toMatchObject({ customErrorName: "InvalidRequest" });
 	});
 });

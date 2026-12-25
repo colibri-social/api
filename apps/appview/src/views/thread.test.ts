@@ -330,3 +330,17 @@ describe("ThreadViews following after a mention", () => {
 		expect(await following()).toBe(false);
 	});
 });
+
+describe("ThreadViews.anchoredIn", () => {
+	it("matches an anchor by the space the message was written in", async () => {
+		const rkey = nextTid();
+
+		await putThread(rkey);
+
+		const found = await threads.anchoredIn([{ space: SPACE, author: AUTHOR, rkey }]);
+		const elsewhere = await threads.anchoredIn([{ space: THREAD, author: AUTHOR, rkey }]);
+
+		expect(found.map((row) => row.space)).toEqual([THREAD]);
+		expect(elsewhere).toEqual([]);
+	});
+});

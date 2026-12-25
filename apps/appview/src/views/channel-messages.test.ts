@@ -13,7 +13,10 @@ import {
 	openChannelFixture,
 	putLabel,
 	putMessage,
+	putMovedLabel,
+	putThread,
 	SPACE,
+	THREAD,
 	views,
 } from "./channel-test-helpers.js";
 
@@ -275,6 +278,24 @@ describe("ChannelViews.messages page keys", () => {
 
 		expect(pages[0]).toEqual([rkeys[3], rkeys[2]]);
 		expect(pages.slice(1).flat().sort()).toEqual([rkeys[0], rkeys[1], rkeys[2], rkeys[3]].sort());
+	});
+
+	it("reports a moved message with the space it was written in", async () => {
+		const rkey = nextTid();
+		const keys: { space: string; rkey: string }[] = [];
+
+		await putMessage(rkey);
+		await putThread();
+		await putMovedLabel(rkey, THREAD, nextTid());
+
+		await views.messages(
+			THREAD,
+			null,
+			{ limit: 10 },
+			{ onPage: (page) => void keys.push(...page) },
+		);
+
+		expect(keys).toEqual([{ space: SPACE, author: AUTHOR_A, rkey }]);
 	});
 });
 

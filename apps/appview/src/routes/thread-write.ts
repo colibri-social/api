@@ -35,7 +35,7 @@ import {
 	forbidden,
 	invalidRequest,
 	isTextChannel,
-	messageExists,
+	requireAnchorIn,
 	storedBridged,
 	threadRecord,
 } from "./thread-shared.js";
@@ -179,18 +179,7 @@ export const registerThreadWriteRoutes = ({ server, ctx, auth }: RouteDeps): voi
 
 				const anchor = input.body.anchor;
 
-				if (anchor) {
-					if (anchor.space !== input.body.channel) {
-						throw invalidRequest("the anchor message is not in that channel");
-					}
-
-					if (!(await messageExists(ctx, anchor.space, anchor.did, anchor.rkey))) {
-						throw new InvalidRequestError(
-							`no message ${anchor.rkey} by ${anchor.did} in ${anchor.space}`,
-							"MessageNotFound",
-						);
-					}
-				}
+				if (anchor) await requireAnchorIn(ctx, input.body.channel, anchor);
 
 				const host = await ctx.credentials.connect(community);
 				const { space } = await ctx.provisioner.createThreadSpace(host, community);

@@ -22,7 +22,7 @@ import { labelEvent, messageGone } from "../announce.js";
 import type { BaseContext } from "../context-base.js";
 import { messageHomes } from "../message-place.js";
 import type { ChannelViews } from "../views/channel.js";
-import { anchorOf, type ThreadViews } from "../views/thread.js";
+import { anchorOf, type ThreadRow, type ThreadViews } from "../views/thread.js";
 import { publishThreadToUser } from "../views/thread-follows.js";
 import {
 	announceThread,
@@ -130,10 +130,10 @@ export const moveMessages = async (
 		await publishThreadToUser(ctx, threads, destination.uri, author);
 	}
 
-	if (isTextChannel(destination.uri)) {
-		for (const { subject, home } of placed) {
-			await carryThread(ctx, threads, home, subject, destination.uri);
-		}
+	const channel = await channelHolding(ctx, destination.uri);
+
+	if (channel) {
+		for (const message of placed) await carryThreads(ctx, threads, message, channel);
 	}
 
 	return { batch, count: placed.length };
@@ -215,17 +215,37 @@ const restoreMessage = async (
 	}
 };
 
+const channelHolding = async (ctx: BaseContext, space: string): Promise<string | undefined> => {
+	if (isTextChannel(space)) return space;
+
+	return (await ctx.loader.threadRow(space))?.channel;
+};
+
+const carryThreads = async (
+	ctx: BaseContext,
+	threads: ThreadViews,
+	{ subject, home, from }: PlacedSubject,
+	destination: string,
+): Promise<void> => {
+	const anchored = await ctx.loader.threadsAnchoredAt(home, subject.did, subject.rkey);
+
+	if (anchored.length === 0) return;
+
+	const origin = await channelHolding(ctx, from);
+
+	if (origin === destination) return;
+
+	for (const row of anchored) {
+		if (row.channel === origin) await carryThread(ctx, threads, row, destination);
+	}
+};
+
 const carryThread = async (
 	ctx: BaseContext,
 	threads: ThreadViews,
-	source: string,
-	subject: { did: string; rkey: string },
+	row: ThreadRow,
 	destination: string,
 ): Promise<void> => {
-	const row = await ctx.loader.threadAnchoredAt(source, subject.did, subject.rkey);
-
-	if (!row || row.channel === destination) return;
-
 	await ctx.writer.put(row.community, {
 		space: row.space,
 		collection: COLLECTIONS.thread,

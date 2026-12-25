@@ -130,7 +130,7 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 					embedWaitMs: 0,
 					onLatePreviews: republishLate,
 					onPage: (keys) => {
-						const anchors = threads.anchoredIn(params.channel, keys);
+						const anchors = threads.anchoredIn(keys);
 
 						anchors.catch(() => undefined);
 						anchoring.push(anchors);

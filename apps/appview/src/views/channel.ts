@@ -17,6 +17,7 @@ import {
 	type MessageRow,
 	movedIn,
 	type Placed,
+	type PlacedMessageKey,
 	placementOf,
 	placementRefKey,
 } from "./channel-moves.js";
@@ -55,7 +56,7 @@ export type ReadPolicy = {
 export type HydrateOptions = {
 	embedWaitMs?: number;
 	onLatePreviews?: (target: LatePreviewTarget, unresolved: string[]) => void;
-	onPage?: (keys: MessageKey[]) => void;
+	onPage?: (keys: PlacedMessageKey[]) => void;
 	policy?: ReadPolicy;
 };
 
@@ -198,7 +199,9 @@ export class ChannelViews {
 		const more = ordered.length > limit || native.length > limit;
 		const cursor = more ? (page.at(-1)?.key ?? native.at(-1)?.placement) : undefined;
 
-		hydration.onPage?.(page.map((entry) => ({ author: entry.row.author, rkey: entry.row.rkey })));
+		hydration.onPage?.(
+			page.map(({ row }) => ({ space: row.space, author: row.author, rkey: row.rkey })),
+		);
 
 		const views = await this.hydrateAcrossSpaces(
 			viewer,

@@ -122,10 +122,10 @@ export class CommunityLoader {
 		return row ?? null;
 	}
 
-	async threadAnchoredAt(space: string, did: string, rkey: string) {
+	async threadsAnchoredAt(space: string, did: string, rkey: string) {
 		const threads = this.deps.tables.threads;
 
-		const [row] = await this.deps.db
+		return this.deps.db
 			.select()
 			.from(threads)
 			.where(
@@ -134,10 +134,7 @@ export class CommunityLoader {
 					eq(threads.anchorAuthor, did),
 					eq(threads.anchorRkey, rkey),
 				),
-			)
-			.limit(1);
-
-		return row ?? null;
+			);
 	}
 
 	thread(space: string): Promise<ThreadState | null> {
