@@ -1,5 +1,11 @@
 # @colibri-social/lexicons
 
+## 2.53.2
+
+### Patch Changes
+
+- a59f424: Group bridge history imports into one event per channel every few seconds
+
 ## 2.53.1
 
 ### Patch Changes
