@@ -1,5 +1,16 @@
 # @colibri-social/bridge
 
+## 0.1.63
+
+### Patch Changes
+
+- d5038c2: Fixes names with colons showing wide full-width colons on Discord
+- d5038c2: Bridges catch up after the AppView was unavailable. Events from the other service are saved and sent in order once it is back, and messages, edits, deletions, reactions and threads missed on Colibri are relayed after a reconnect, up to 24 hours back. Sending the same bridged message twice no longer creates a duplicate
+- Updated dependencies [d5038c2]
+- Updated dependencies [d5038c2]
+  - @colibri-social/bridge-discord@0.5.15
+  - @colibri-social/bridge-core@0.6.18
+
 ## 0.1.62
 
 ### Patch Changes
