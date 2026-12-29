@@ -1,5 +1,16 @@
 # @colibri-social/appview
 
+## 2.49.29
+
+### Patch Changes
+
+- 3baa379: Fixes messages and images temporarily disappearing after their author moves to another PDS
+- 94ebe1f: Fixes the AppView and Postgres staying down after a server reboot when Docker starts before Tailscale
+- d5038c2: Bridges catch up after the AppView was unavailable. Events from the other service are saved and sent in order once it is back, and messages, edits, deletions, reactions and threads missed on Colibri are relayed after a reconnect, up to 24 hours back. Sending the same bridged message twice no longer creates a duplicate
+- 18bb793: Fixes `colibri-admin rollout restart` leaving a node out of service for 15 minutes and pausing the rollout when the node already runs the current version
+- Updated dependencies [d5038c2]
+  - @colibri-social/community@2.21.31
+
 ## 2.49.28
 
 ### Patch Changes

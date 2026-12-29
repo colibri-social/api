@@ -1,5 +1,13 @@
 # @colibri-social/bridge-discord
 
+## 0.5.15
+
+### Patch Changes
+
+- d5038c2: Fixes names with colons showing wide full-width colons on Discord
+- Updated dependencies [d5038c2]
+  - @colibri-social/bridge-core@0.6.18
+
 ## 0.5.14
 
 ### Patch Changes
