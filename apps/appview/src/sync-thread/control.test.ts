@@ -33,6 +33,7 @@ const recorder = (): SyncControl => {
 		renewLapsedRegistration: async (...args) => record("renewLapsedRegistration")(...args),
 		sweepNewSpace: record("sweepNewSpace"),
 		wake: record("wake"),
+		identityChanged: record("identityChanged"),
 		publish: record("publish"),
 	};
 };
@@ -63,6 +64,7 @@ describe("sync control across threads", () => {
 		void control.renewLapsedRegistration(SPACE, "3rev3");
 		control.sweepNewSpace(SPACE);
 		control.wake(SPACE);
+		control.identityChanged(ALICE);
 		await control.notifyHostWrite(SPACE, ALICE, hint);
 
 		expect(calls).toEqual([
@@ -73,6 +75,7 @@ describe("sync control across threads", () => {
 			["renewLapsedRegistration", SPACE, "3rev3"],
 			["sweepNewSpace", SPACE],
 			["wake", SPACE],
+			["identityChanged", ALICE],
 			["notifyHostWrite", SPACE, ALICE, hint],
 		]);
 	});

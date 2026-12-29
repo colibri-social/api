@@ -6,9 +6,9 @@ import {
 	RepoUnverifiedError,
 	type SpaceClient,
 	setHashToBase64,
-	XrpcError,
 } from "@colibri-social/space";
 import { PutsByRecord } from "./puts-by-record.js";
+import { isRepoGone, isRepoMissing, needsRecovery } from "./sync-errors.js";
 import type {
 	CommittedCursor,
 	RecordDelete,
@@ -17,6 +17,7 @@ import type {
 	RepoCursor,
 	RepoHostResolver,
 	StoredRecord,
+	SyncLog,
 	SyncStore,
 } from "./types.js";
 import type { HashOp } from "./verify-jobs.js";
@@ -36,23 +37,7 @@ export type RepoSyncDeps = {
 	pageLimit?: number;
 	verifier?: Verifier;
 	maxRepoBytes?: number;
-};
-
-const OPLOG_UNUSABLE = new Set(["InvalidRequest", "CursorNotFound", "RevNotFound"]);
-
-const isGone = (error: unknown): boolean => {
-	return (
-		error instanceof XrpcError &&
-		["RepoTakendown", "RepoSuspended", "RepoDeactivated"].includes(error.code)
-	);
-};
-
-const isEmpty = (error: unknown): boolean => {
-	return error instanceof XrpcError && error.code === "RepoNotFound";
-};
-
-const needsRecovery = (error: unknown): boolean => {
-	return error instanceof XrpcError && OPLOG_UNUSABLE.has(error.code);
+	log?: SyncLog;
 };
 
 export const DEFAULT_MAX_REPO_BYTES = 64 * 1024 * 1024;
@@ -128,7 +113,7 @@ const fetchOnce = async (
 	try {
 		repo = await deps.client.getRepoStar(space, host, author);
 	} catch (error) {
-		if (!isEmpty(error)) throw error;
+		if (!isRepoMissing(error)) throw error;
 
 		return { rev: null, setHashBase64: setHashToBase64(emptySetHash()), records: [] };
 	}
@@ -189,17 +174,73 @@ export class RepoSync {
 	}
 
 	private async attempt(space: string, author: string): Promise<RepoSyncOutcome> {
-		const cursor = (await this.deps.store.loadCursor(space, author)) ?? blankCursor(space, author);
-		let host: string;
-
 		try {
-			host = await this.deps.hosts.hostFor(author);
+			return await this.syncFromCurrentHost(space, author);
 		} catch (error) {
 			if (error instanceof RepoHostMissingError) return this.park(space, author);
 
 			throw error;
 		}
+	}
 
+	private async syncFromCurrentHost(space: string, author: string): Promise<RepoSyncOutcome> {
+		const cursor = (await this.deps.store.loadCursor(space, author)) ?? blankCursor(space, author);
+		const host = await this.deps.hosts.hostFor(author);
+
+		try {
+			return await this.syncFrom(space, author, host, cursor);
+		} catch (error) {
+			if (!isRepoGone(error) && !isRepoMissing(error)) throw error;
+
+			const current = await this.recheckedHost(author, host, error, cursor);
+
+			if (current === host) return this.settleUnavailable(space, author, host, cursor, error);
+
+			this.deps.log?.("repo.hostMoved", { space, author, from: host, to: current });
+
+			return this.syncFrom(space, author, current, cursor).catch((cause: unknown) =>
+				this.settleUnavailable(space, author, current, cursor, cause),
+			);
+		}
+	}
+
+	private async recheckedHost(
+		author: string,
+		host: string,
+		error: unknown,
+		cursor: RepoCursor,
+	): Promise<string> {
+		if (!this.deps.hosts.refresh) return host;
+		if (isRepoMissing(error) && cursor.appliedRev === null) return host;
+
+		return this.deps.hosts.refresh(author);
+	}
+
+	private async settleUnavailable(
+		space: string,
+		author: string,
+		host: string,
+		cursor: RepoCursor,
+		error: unknown,
+	): Promise<RepoSyncOutcome> {
+		if (isRepoMissing(error)) return this.empty(space, author);
+		if (!isRepoGone(error)) throw error;
+
+		await this.deps.store.dropRepo(space, author);
+
+		if (cursor.appliedRev !== null) {
+			this.deps.log?.("repo.gone", { space, author, host, code: error.code });
+		}
+
+		return { kind: "gone" };
+	}
+
+	private async syncFrom(
+		space: string,
+		author: string,
+		host: string,
+		cursor: RepoCursor,
+	): Promise<RepoSyncOutcome> {
 		if (cursor.appliedRev === null && cursor.setHashBase64 === null) {
 			return this.recover(space, author, host);
 		}
@@ -207,14 +248,6 @@ export class RepoSync {
 		try {
 			return await this.advance(space, author, host, cursor);
 		} catch (error) {
-			if (isEmpty(error)) return this.empty(space, author);
-
-			if (isGone(error)) {
-				await this.deps.store.dropRepo(space, author);
-
-				return { kind: "gone" };
-			}
-
 			if (needsRecovery(error)) return this.recover(space, author, host);
 
 			throw error;
@@ -327,21 +360,7 @@ export class RepoSync {
 	}
 
 	private async recover(space: string, author: string, host: string): Promise<RepoSyncOutcome> {
-		let repo: RepoStar;
-
-		try {
-			repo = await this.deps.client.getRepoStar(space, host, author);
-		} catch (error) {
-			if (isEmpty(error)) return this.empty(space, author);
-
-			if (isGone(error)) {
-				await this.deps.store.dropRepo(space, author);
-
-				return { kind: "gone" };
-			}
-
-			throw error;
-		}
+		const repo = await this.deps.client.getRepoStar(space, host, author);
 
 		const verified = await this.verifier.repo({
 			space,

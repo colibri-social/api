@@ -21,6 +21,7 @@ export const syncControlOver = (link: ThreadLink<SyncControl>): SyncControl => {
 		},
 		sweepNewSpace: (space) => link.send("sweepNewSpace", space),
 		wake: (space) => link.send("wake", space),
+		identityChanged: (did) => link.send("identityChanged", did),
 		publish: (change) => link.send("publish", change),
 	};
 };

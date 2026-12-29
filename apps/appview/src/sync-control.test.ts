@@ -17,6 +17,7 @@ const createEngine = () => {
 		renewLapsedRegistration: vi.fn<ControlledEngine["renewLapsedRegistration"]>(async () => {}),
 		sweepSpace: vi.fn<ControlledEngine["sweepSpace"]>(async () => {}),
 		wake: vi.fn<ControlledEngine["wake"]>(),
+		identityChanged: vi.fn<ControlledEngine["identityChanged"]>(),
 		publish: vi.fn<ControlledEngine["publish"]>(),
 	};
 };
@@ -81,5 +82,13 @@ describe("work that fails in the background", () => {
 		await vi.waitFor(() =>
 			expect(warn).toHaveBeenCalledWith({ space: SPACE, error: FAILURE }, "sweep.failed"),
 		);
+	});
+});
+
+describe("an account whose identity changed", () => {
+	it("is passed on to the engine", () => {
+		control.identityChanged(ALICE);
+
+		expect(engine.identityChanged).toHaveBeenCalledExactlyOnceWith(ALICE);
 	});
 });

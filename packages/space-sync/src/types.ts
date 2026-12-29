@@ -92,6 +92,8 @@ export type SyncStore = {
 
 export type RepoHostResolver = {
 	hostFor(did: string): Promise<string>;
+	refresh?(did: string): Promise<string>;
+	forget?(did: string): Promise<void>;
 };
 
 export type SyncLogLevel = "debug" | "warn";

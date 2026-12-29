@@ -586,11 +586,32 @@ export class BlobService {
 		cid: string,
 	): Promise<Response> {
 		try {
-			return await this.spaceClient.getBlob(space, host, did, cid);
+			return await this.getSpaceBlob(space, host, did, cid);
 		} catch (cause) {
+			if (cause instanceof BlobNotFoundError) throw cause;
 			if (cause instanceof XrpcError && cause.isNotFound) throw new BlobNotFoundError();
 
 			throw new BlobUpstreamError(`failed to fetch blob ${cid} for ${did}`, { cause });
+		}
+	}
+
+	private async getSpaceBlob(
+		space: SpaceRefString,
+		host: string,
+		did: string,
+		cid: string,
+	): Promise<Response> {
+		try {
+			return await this.spaceClient.getBlob(space, host, did, cid);
+		} catch (error) {
+			if (!(error instanceof XrpcError) || !error.isRepoUnavailable) throw error;
+			if (!this.hosts.refresh) throw error;
+
+			const current = await this.hosts.refresh(did);
+
+			if (current === host) throw error;
+
+			return this.spaceClient.getBlob(space, current, did, cid);
 		}
 	}
 

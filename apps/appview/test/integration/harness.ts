@@ -301,6 +301,7 @@ export const createHarness = async () => {
 			notifyWrite: () => undefined,
 			notifySpaceDeleted: () => undefined,
 			wake: () => undefined,
+			identityChanged: () => undefined,
 		},
 	} as unknown as AppContext;
 

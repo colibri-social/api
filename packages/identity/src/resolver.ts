@@ -47,6 +47,8 @@ const DEFAULT_NEGATIVE_HANDLE_TTL_SECONDS = 5 * 60;
 const DEFAULT_HANDLE_CONCURRENCY = 12;
 const HANDLE_DID_TTL_MS = 10 * 60_000;
 const HANDLE_DIDS_MAX = 10_000;
+const RECHECK_INTERVAL_MS = 60_000;
+const RECHECKED_DIDS_MAX = 10_000;
 
 type ResolvedHandle = {
 	did: string;
@@ -69,6 +71,7 @@ export class IdentityResolver {
 	private readonly onStoreError: IdentityResolverOptions["onStoreError"];
 	private readonly handleDids = new Map<string, { did: string; at: number }>();
 	private readonly handleLookups = new Map<string, Promise<string>>();
+	private readonly recheckedAt = new Map<string, number>();
 	private readonly documents = new ParsedDocuments();
 
 	constructor(options: IdentityResolverOptions) {
@@ -118,6 +121,37 @@ export class IdentityResolver {
 		for (const observe of this.observers) observe(identity);
 
 		return identity;
+	}
+
+	async recheckDid(did: string): Promise<AtprotoIdentity> {
+		const checkedAt = this.recheckedAt.get(did);
+
+		if (checkedAt !== undefined && Date.now() - checkedAt < RECHECK_INTERVAL_MS) {
+			return this.resolveDid(did);
+		}
+
+		const identity = await this.resolveDid(did, true);
+
+		this.rememberRecheck(did);
+
+		return identity;
+	}
+
+	async forget(did: string): Promise<void> {
+		this.recheckedAt.delete(did);
+
+		await this.resolver.did.cache?.clearEntry(did);
+	}
+
+	private rememberRecheck(did: string): void {
+		this.recheckedAt.delete(did);
+		this.recheckedAt.set(did, Date.now());
+
+		const oldest = this.recheckedAt.keys().next().value;
+
+		if (this.recheckedAt.size > RECHECKED_DIDS_MAX && oldest !== undefined) {
+			this.recheckedAt.delete(oldest);
+		}
 	}
 
 	async resolveHandle(handle: string): Promise<string> {

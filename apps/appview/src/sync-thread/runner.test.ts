@@ -47,6 +47,7 @@ const createThread = () => {
 		control: {
 			notifyWrite: vi.fn(),
 			notifyRepoRemoved: vi.fn(),
+			identityChanged: vi.fn(),
 			renewLapsedRegistration: vi.fn(async () => {}),
 		} as unknown as SyncControl,
 		authzChanged: vi.fn(),
@@ -151,6 +152,13 @@ describe("running sync on its own thread", () => {
 		ctx.route.target?.notifyRepoRemoved(SPACE, ALICE, {});
 
 		expect(threads[1]?.control.notifyRepoRemoved).toHaveBeenCalled();
+	});
+
+	it("tells the thread that an account's identity changed", () => {
+		runner.start();
+		ctx.route.target?.identityChanged(ALICE);
+
+		expect(threads[0]?.control.identityChanged).toHaveBeenCalledExactlyOnceWith(ALICE);
 	});
 
 	it("ends the thread at once when the lock is lost", () => {

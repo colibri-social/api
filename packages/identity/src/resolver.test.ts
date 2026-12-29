@@ -449,3 +449,73 @@ describe("IdentityResolver.resolveHandle", () => {
 		expect(spy).toHaveBeenCalledTimes(2);
 	});
 });
+
+describe("an account that moves to another PDS", () => {
+	const movingAccount = () => {
+		const account = { pds: "https://old.test", lookups: 0 };
+
+		const fetch: typeof globalThis.fetch = async () => {
+			account.lookups += 1;
+
+			return Response.json({
+				id: DID,
+				alsoKnownAs: ["at://alice.test"],
+				verificationMethod: [
+					{
+						id: `${DID}#atproto`,
+						type: "Multikey",
+						controller: DID,
+						publicKeyMultibase: "zQ3shXjHeiBuRCKmM36cuYnm7YEMzhGnCmCyW92sRJ9pribSF",
+					},
+				],
+				service: [
+					{
+						id: "#atproto_pds",
+						type: "AtprotoPersonalDataServer",
+						serviceEndpoint: account.pds,
+					},
+				],
+			});
+		};
+
+		return { account, identities: resolver(store([]).store, fetch) };
+	};
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("serves the old PDS until the account is forgotten", async () => {
+		const { account, identities } = movingAccount();
+
+		await identities.resolveDid(DID);
+		account.pds = "https://new.test";
+
+		expect((await identities.resolveDid(DID)).pds).toBe("https://old.test");
+
+		await identities.forget(DID);
+
+		expect(account.lookups).toBe(1);
+		expect((await identities.resolveDid(DID)).pds).toBe("https://new.test");
+	});
+
+	it("rechecks an account at most once a minute", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+
+		const { account, identities } = movingAccount();
+
+		await identities.resolveDid(DID);
+		account.pds = "https://new.test";
+
+		expect((await identities.recheckDid(DID)).pds).toBe("https://new.test");
+
+		await identities.recheckDid(DID);
+
+		expect(account.lookups).toBe(2);
+
+		vi.setSystemTime(Date.now() + 61_000);
+		await identities.recheckDid(DID);
+
+		expect(account.lookups).toBe(3);
+	});
+});

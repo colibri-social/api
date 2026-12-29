@@ -249,6 +249,22 @@ const syncerFor = (behaviour: FakeBehaviour, store: SyncStore, maxRepoBytes?: nu
 	return { sync, calls, refreshes: keys.refreshes };
 };
 
+const seedInto = async (store: SyncStore): Promise<StoredRecord[]> => {
+	const records = await cidsFor([message("3a", "hello")]);
+	const { sync } = syncerFor({ car: () => starFor(records, REV1) }, store);
+
+	await sync.sync(SPACE, AUTHOR);
+
+	return records;
+};
+
+const seeded = async () => {
+	const { store, cursors } = memoryStore();
+	const records = await seedInto(store);
+
+	return { store, cursors, records };
+};
+
 beforeEach(async () => {
 	const kem = await P256Keypair.create();
 	const encapsulation = await encapsulate(kem.did() as DidString);
@@ -507,16 +523,6 @@ describe("incremental sync", () => {
 });
 
 describe("failures", () => {
-	const seeded = async () => {
-		const records = await cidsFor([message("3a", "hello")]);
-		const { store, cursors } = memoryStore();
-		const { sync } = syncerFor({ car: () => starFor(records, REV1) }, store);
-
-		await sync.sync(SPACE, AUTHOR);
-
-		return { store, cursors, records };
-	};
-
 	it("recovers when the host no longer retains the requested revision", async () => {
 		const { store, records } = await seeded();
 
@@ -661,5 +667,116 @@ describe("change reporting", () => {
 		expect(change.author).toBe(AUTHOR);
 		expect(change.puts).toHaveLength(1);
 		expect(change.puts[0]?.value.text).toBe("hello");
+	});
+});
+
+describe("an account that moved to another host", () => {
+	const NEW_HOST = "https://new-pds.test";
+
+	const movedSync = async (
+		answer: XrpcError,
+		refresh: () => Promise<string>,
+		seed: { cursor: boolean } = { cursor: true },
+	) => {
+		const { store, records: stored, cursors } = memoryStore();
+
+		if (seed.cursor) await seedInto(store);
+
+		const moved = await cidsFor([message("3a", "hello"), message("3b", "after the move")]);
+		const logged: Array<[string, Record<string, unknown>]> = [];
+
+		const answerFrom = (host: string) => {
+			throw host === HOST
+				? answer
+				: new XrpcError(400, "RevNotFound", "unknown rev", "listRepoOps");
+		};
+
+		const client = {
+			listRepoOps: async (_space: string, host: string) => answerFrom(host),
+			getRepoStar: async (_space: string, host: string) => {
+				if (host === HOST) return answerFrom(host);
+
+				return starFor(moved, REV9);
+			},
+		};
+
+		const sync = new RepoSync({
+			client: client as never,
+			store,
+			hosts: { hostFor: async () => HOST, refresh },
+			keys: kemKeys(),
+			log: (event, detail) => void logged.push([event, detail]),
+		});
+
+		return { sync, records: stored, cursors, logged };
+	};
+
+	it.each(["RepoDeactivated", "RepoTakendown", "RepoSuspended", "RepoNotFound"])(
+		"syncs from the new host when the old one answers %s",
+		async (code) => {
+			const { sync, records, cursors, logged } = await movedSync(
+				new XrpcError(400, code, "gone", "listRepoOps"),
+				async () => NEW_HOST,
+			);
+
+			expect((await sync.sync(SPACE, AUTHOR)).kind).toBe("recovered");
+			expect([...records.keys()].sort()).toEqual([`${MESSAGE}/3a`, `${MESSAGE}/3b`]);
+			expect(cursors.get(AUTHOR)?.appliedRev).toBe(REV9);
+
+			expect(logged).toEqual([
+				["repo.hostMoved", { space: SPACE, author: AUTHOR, from: HOST, to: NEW_HOST }],
+			]);
+		},
+	);
+
+	it("syncs from the new host when nothing is stored yet", async () => {
+		const { sync, records } = await movedSync(
+			new XrpcError(400, "RepoDeactivated", "gone", "getRepo"),
+			async () => NEW_HOST,
+			{ cursor: false },
+		);
+
+		expect((await sync.sync(SPACE, AUTHOR)).kind).toBe("recovered");
+		expect(records.size).toBe(2);
+	});
+
+	it("drops and logs the repo when the host is still the same", async () => {
+		const { sync, records, cursors, logged } = await movedSync(
+			new XrpcError(400, "RepoDeactivated", "gone", "listRepoOps"),
+			async () => HOST,
+		);
+
+		expect((await sync.sync(SPACE, AUTHOR)).kind).toBe("gone");
+		expect(records.size).toBe(0);
+		expect(cursors.has(AUTHOR)).toBe(false);
+
+		expect(logged).toEqual([
+			["repo.gone", { space: SPACE, author: AUTHOR, host: HOST, code: "RepoDeactivated" }],
+		]);
+	});
+
+	it("keeps the records when the current host can't be looked up", async () => {
+		const { sync, records, cursors } = await movedSync(
+			new XrpcError(400, "RepoDeactivated", "gone", "listRepoOps"),
+			async () => {
+				throw new Error("plc unreachable");
+			},
+		);
+
+		await expect(sync.sync(SPACE, AUTHOR)).rejects.toThrow("plc unreachable");
+		expect(records.size).toBe(1);
+		expect(cursors.has(AUTHOR)).toBe(true);
+	});
+
+	it("parks the repo when the account no longer publishes a host", async () => {
+		const { sync, cursors } = await movedSync(
+			new XrpcError(400, "RepoDeactivated", "gone", "listRepoOps"),
+			async () => {
+				throw new RepoHostMissingError(AUTHOR);
+			},
+		);
+
+		expect((await sync.sync(SPACE, AUTHOR)).kind).toBe("gone");
+		expect(cursors.get(AUTHOR)?.state).toBe("gone");
 	});
 });

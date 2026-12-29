@@ -249,6 +249,54 @@ describe("BlobService", () => {
 		);
 	});
 
+	describe("when the author's host no longer serves the account", () => {
+		const NEW_HOST = "https://new-pds.test";
+
+		const movedService = (currentHost: string) => {
+			const asked: string[] = [];
+
+			const client = {
+				getBlob: async (_space: string, host: string) => {
+					asked.push(host);
+
+					if (host === NEW_HOST) return new Response(bytes);
+
+					throw new XrpcError(
+						400,
+						"RepoDeactivated",
+						"Repo has been deactivated",
+						"com.atproto.space.getBlob",
+					);
+				},
+			};
+
+			const service = new BlobService({
+				spaceClient: client as unknown as SpaceClient,
+				hosts: { ...staticHosts(), refresh: async () => currentHost },
+			});
+
+			return { service, asked };
+		};
+
+		it("fetches the blob from the host the account moved to", async () => {
+			const { service, asked } = movedService(NEW_HOST);
+			const result = await service.fetch({ did: DID, cid, space: SPACE });
+
+			expect(result.status).not.toBe("rangeNotSatisfiable");
+			expect(asked).toEqual([HOST, NEW_HOST]);
+		});
+
+		it("asks only once when the account hasn't moved", async () => {
+			const { service, asked } = movedService(HOST);
+
+			await expect(service.fetch({ did: DID, cid, space: SPACE })).rejects.toBeInstanceOf(
+				BlobUpstreamError,
+			);
+
+			expect(asked).toEqual([HOST]);
+		});
+	});
+
 	it("caches the original blob so a second fetch does not hit the network again", async () => {
 		const { fetch, callCount } = fakeFetch(() => new Response(bytes));
 		const cache = new BlobCache();

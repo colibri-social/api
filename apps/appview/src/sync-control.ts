@@ -15,6 +15,7 @@ export type SyncControl = {
 	renewLapsedRegistration(space: string, spaceRev: string): Promise<void>;
 	sweepNewSpace(space: string): void;
 	wake(space: string): void;
+	identityChanged(did: string): void;
 	publish(change: RepoChange): void;
 };
 
@@ -28,6 +29,7 @@ export type ControlledEngine = Pick<
 	| "renewLapsedRegistration"
 	| "sweepSpace"
 	| "wake"
+	| "identityChanged"
 	| "publish"
 >;
 
@@ -60,6 +62,7 @@ export const localSyncControl = (
 				.catch((error: unknown) => log.warn({ space, error }, "sweep.failed"));
 		},
 		wake: (space) => engine.wake(space),
+		identityChanged: (did) => engine.identityChanged(did),
 		publish: (change) => engine.publish(change),
 	};
 };
@@ -82,6 +85,7 @@ export const routedSyncControl = (local: SyncControl): RoutedSyncControl => {
 			renewLapsedRegistration: (...args) => target.renewLapsedRegistration(...args),
 			sweepNewSpace: (...args) => target.sweepNewSpace(...args),
 			wake: (...args) => target.wake(...args),
+			identityChanged: (...args) => target.identityChanged(...args),
 			publish: (...args) => target.publish(...args),
 		},
 		route: (next) => {

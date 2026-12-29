@@ -1,5 +1,20 @@
 import { SpaceCredentialError, XrpcError } from "@colibri-social/space";
 
+const OPLOG_UNUSABLE = new Set(["InvalidRequest", "CursorNotFound", "RevNotFound"]);
+const REPO_GONE = new Set(["RepoTakendown", "RepoSuspended", "RepoDeactivated"]);
+
+export const isRepoGone = (error: unknown): error is XrpcError => {
+	return error instanceof XrpcError && REPO_GONE.has(error.code);
+};
+
+export const isRepoMissing = (error: unknown): boolean => {
+	return error instanceof XrpcError && error.code === "RepoNotFound";
+};
+
+export const needsRecovery = (error: unknown): boolean => {
+	return error instanceof XrpcError && OPLOG_UNUSABLE.has(error.code);
+};
+
 const hostLacksSpaces = (error: unknown): boolean => {
 	return (
 		error instanceof XrpcError &&

@@ -74,6 +74,7 @@ export class SpaceSyncEngine {
 				hosts: options.hosts,
 				keys: options.keys,
 				verifier: this.verifier,
+				log: (...args) => this.log(...args),
 				...(options.pageLimit === undefined ? {} : { pageLimit: options.pageLimit }),
 				...(options.maxRepoBytes === undefined ? {} : { maxRepoBytes: options.maxRepoBytes }),
 			});
@@ -193,6 +194,12 @@ export class SpaceSyncEngine {
 
 	hostNotified(author: string): Promise<void> {
 		return this.hosts.notified(author);
+	}
+
+	identityChanged(author: string): void {
+		void this.options.hosts
+			.forget?.(author)
+			.catch((error: unknown) => this.log("forgetHost.failed", { author, error }));
 	}
 
 	wake(space: string): void {

@@ -13,6 +13,7 @@ import {
 } from "@colibri-social/community";
 import { createGifsClient, createPreviewCache, type LinkEmbed } from "@colibri-social/embeds";
 import {
+	type AtprotoIdentity,
 	IdentityResolver,
 	MissingPdsError,
 	SERVICE_FRAGMENTS,
@@ -198,22 +199,26 @@ export const createBaseContext = async (
 		threadIdleSeconds: config.THREAD_IDLE_SECONDS,
 	});
 
+	const repoHostOf = async (did: string, lookup: Promise<AtprotoIdentity>): Promise<string> => {
+		const resolved = await lookup.catch((error: unknown) => {
+			if (error instanceof MissingPdsError) {
+				throw new RepoHostMissingError(did, { cause: error });
+			}
+
+			throw error;
+		});
+
+		return resolved.pds ?? config.PDS_URL;
+	};
+
 	const syncEngine = new SpaceSyncEngine({
 		client: spaceClient,
 		credentials: spaceCredentials,
 		store: syncStore,
 		hosts: {
-			hostFor: async (did) => {
-				const resolved = await identity.resolveDid(did).catch((error: unknown) => {
-					if (error instanceof MissingPdsError) {
-						throw new RepoHostMissingError(did, { cause: error });
-					}
-
-					throw error;
-				});
-
-				return resolved.pds ?? config.PDS_URL;
-			},
+			hostFor: (did) => repoHostOf(did, identity.resolveDid(did)),
+			refresh: (did) => repoHostOf(did, identity.recheckDid(did)),
+			forget: (did) => identity.forget(did),
 		},
 		keys: identity,
 		isBlocked: (did) => blocklist.isActorBlocked(did, "sync"),

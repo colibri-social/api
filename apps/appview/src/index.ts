@@ -104,6 +104,12 @@ const startMainJobs = async (
 
 	const jetstream = new Jetstream(ctx, {
 		onIdentity: (did, previousPds) => {
+			void ctx.identity
+				.forget(did)
+				.catch((error: unknown) => ctx.log.warn({ did, err: error }, "identity.forgetFailed"));
+
+			ctx.sync.identityChanged(did);
+
 			if (previousPds) {
 				void enforcer
 					.identityChanged(did, previousPds)

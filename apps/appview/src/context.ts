@@ -83,6 +83,11 @@ export const createContext = async (config: Config) => {
 
 				return (await identity.resolveDid(did)).pds ?? config.PDS_URL;
 			},
+			refresh: async (did) => {
+				if (await actorBlocked(base, did, "blob")) throw new BlobNotFoundError();
+
+				return (await identity.recheckDid(did)).pds ?? config.PDS_URL;
+			},
 		},
 		cache: new BlobCache({ maxBytes: config.BLOB_CACHE_MAX_BYTES }),
 		fetch: keepAliveFetch(),
