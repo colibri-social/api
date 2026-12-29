@@ -1,5 +1,14 @@
 # @colibri-social/appview
 
+## 2.49.28
+
+### Patch Changes
+
+- 7230e80: Records a CPU profile when requests stall for a second or more, and logs the slowest functions as `load.stallProfile`. Set `STALL_PROFILER=false` to turn it off. Link previews and cached profiles are no longer saved while the primary database is unreachable, so an outage doesn't fill the connection pool
+- 04286ef: Keeps original images and files of any size on disk after the first request, so nodes stop fetching them from the author's server again once they leave the memory cache. They count toward `BLOB_DISK_ORIGINAL_MAX_BYTES`. Custom emoji used as role icons are now served as small previews
+- Updated dependencies [04286ef]
+  - @colibri-social/blobs@0.5.12
+
 ## 2.49.27
 
 ### Patch Changes
