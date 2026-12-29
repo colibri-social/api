@@ -858,7 +858,7 @@ describe("role badges", () => {
 			$type: "social.colibri.beta.community.defs#roleEmojiBadgeView",
 			customEmoji: { uri: CUSTOM_EMOJI, cid: "cid-parrot" },
 			name: "parrot",
-			image: `https://appview.test/xrpc/social.colibri.beta.blob.get?did=${encodeURIComponent(COMMUNITY)}&cid=${BADGE_CID}`,
+			image: `https://appview.test/xrpc/social.colibri.beta.blob.get?did=${encodeURIComponent(COMMUNITY)}&cid=${BADGE_CID}&variant=avatar`,
 		});
 
 		const listed = await communities.roles(COMMUNITY, MOD);

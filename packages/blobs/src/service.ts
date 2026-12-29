@@ -198,6 +198,26 @@ const concatBytes = (chunks: Uint8Array[], total: number): Uint8Array => {
 	return out;
 };
 
+async function* once(bytes: Uint8Array): AsyncGenerator<Uint8Array, void, unknown> {
+	yield bytes;
+}
+
+const readAll = async (stored: DiskOriginal): Promise<Uint8Array | null> => {
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+
+	try {
+		for await (const chunk of stored.read(0, null)) {
+			chunks.push(chunk);
+			total += chunk.byteLength;
+		}
+	} catch {
+		return null;
+	}
+
+	return total === stored.size ? concatBytes(chunks, total) : null;
+};
+
 const declaredSizeOf = (response: Response): number | null => {
 	const raw = response.headers.get("content-length");
 
@@ -262,6 +282,7 @@ export class BlobService {
 	private readonly maxBlobBytes: number;
 	private readonly inflight = new Map<string, Promise<BlobCacheEntry | null>>();
 	private readonly rendering = new Map<string, Promise<BlobCacheEntry>>();
+	private readonly reading = new Map<string, Promise<BlobCacheEntry | null>>();
 	private readonly disk: DiskVariantCache | undefined;
 	private readonly originals: DiskOriginalCache | undefined;
 	private readonly onSource: (source: BlobSource, variant: Variant) => void;
@@ -358,9 +379,18 @@ export class BlobService {
 			return { kind: "bytes", entry: cachedOriginal };
 		}
 
-		const stored = needsBytes ? null : await this.storedOriginal(key);
+		const stored = await this.storedOriginal(key);
+		const limit = needsBytes ? this.maxBlobBytes : this.cache.maxEntryBytes;
+		const readable = stored !== null && stored.size !== null && stored.size <= limit;
+		const entry = readable ? await this.readStored(key, stored) : null;
 
-		if (stored) {
+		if (entry) {
+			this.onSource("disk", variant);
+
+			return { kind: "bytes", entry };
+		}
+
+		if (stored && !readable && !needsBytes) {
 			this.onSource("disk", variant);
 
 			return { kind: "disk", original: stored };
@@ -426,6 +456,29 @@ export class BlobService {
 		return (await this.originals.open(key).catch(() => undefined)) ?? null;
 	}
 
+	private readStored(key: OriginalKey, stored: DiskOriginal): Promise<BlobCacheEntry | null> {
+		const id = blobCacheKey(key);
+		const pending = this.reading.get(id);
+
+		if (pending) return pending;
+
+		const work = readAll(stored)
+			.then((bytes) => {
+				if (!bytes) return null;
+
+				const entry: BlobCacheEntry = { bytes, mimeType: stored.mimeType };
+
+				this.cache.set({ ...key, variant: "full" }, entry);
+
+				return entry;
+			})
+			.finally(() => this.reading.delete(id));
+
+		this.reading.set(id, work);
+
+		return work;
+	}
+
 	private async load(
 		key: OriginalKey,
 		needsBytes: boolean,
@@ -461,6 +514,7 @@ export class BlobService {
 					const entry: BlobCacheEntry = { bytes, mimeType: await sniffServedType(bytes) };
 
 					this.cache.set({ ...key, variant: "full" }, entry);
+					this.originals?.fill(key, entry.mimeType, total, () => once(bytes));
 
 					return { kind: "bytes", entry };
 				}

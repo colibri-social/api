@@ -288,6 +288,7 @@ export class CommunityViews {
 
 		url.searchParams.set("did", did);
 		url.searchParams.set("cid", cid);
+		url.searchParams.set("variant", "avatar");
 
 		return url.toString();
 	}

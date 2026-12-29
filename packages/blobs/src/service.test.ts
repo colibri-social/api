@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, truncate } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cidForRawBytes } from "@atproto/lex-data";
@@ -1021,5 +1021,84 @@ describe("BlobService disk originals", () => {
 		if (result.status === "stream") {
 			expect(joined(await drain(result.stream))).toEqual(bytes.subarray(0, 10));
 		}
+	});
+
+	const small = (respond: () => Response = () => chunkedResponse(bytes)) => {
+		const upstream = fakeSpaceClient(respond);
+		const originals = new DiskOriginalCache({ directory });
+		const sources: string[] = [];
+
+		const blobs = new BlobService({
+			spaceClient: upstream.client,
+			hosts: staticHosts(),
+			originals,
+			onSource: (source, variant) => sources.push(`${source} ${variant}`),
+		});
+
+		return { blobs, originals, sources, callCount: upstream.callCount };
+	};
+
+	const keepSmall = async () => {
+		const first = small();
+
+		await first.blobs.fetch({ did: DID, cid, space: SPACE });
+		await vi.waitFor(() => expect(first.originals.stats.files).toBe(1));
+	};
+
+	it("keeps blobs that fit in memory on disk across a restart", async () => {
+		await keepSmall();
+
+		const restarted = small();
+		const request = { did: DID, cid, space: SPACE } as const;
+
+		const found = await Promise.all([
+			restarted.blobs.fetch(request),
+			restarted.blobs.fetch(request),
+		]);
+
+		for (const blob of found) {
+			expect(blob).toMatchObject({ status: "ok", mimeType: "image/png" });
+
+			if (blob.status === "ok") expect(new Uint8Array(blob.bytes)).toEqual(bytes);
+		}
+
+		await restarted.blobs.fetch(request);
+
+		expect(restarted.callCount()).toBe(0);
+		expect(restarted.sources).toEqual(["disk full", "disk full", "memory full"]);
+	});
+
+	it("renders variants from an original on disk", async () => {
+		await keepSmall();
+
+		const restarted = small();
+
+		const avatar = await restarted.blobs.fetch({
+			did: DID,
+			cid,
+			space: SPACE,
+			variant: "avatar",
+		});
+
+		expect(avatar).toMatchObject({ status: "ok", mimeType: "image/webp" });
+		expect(restarted.callCount()).toBe(0);
+	});
+
+	it("asks upstream again when the file on disk is cut short", async () => {
+		await keepSmall();
+
+		const restarted = small();
+
+		await restarted.originals.load();
+
+		const [prefix = ""] = await readdir(directory);
+		const [name = ""] = await readdir(join(directory, prefix));
+
+		await truncate(join(directory, prefix, name), 20);
+
+		const blob = await restarted.blobs.fetch({ did: DID, cid, space: SPACE });
+
+		expect(blob).toMatchObject({ status: "ok" });
+		expect(restarted.callCount()).toBe(1);
 	});
 });
