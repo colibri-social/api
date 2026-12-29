@@ -32,6 +32,17 @@ afterEach(() => {
 });
 
 describe("ColibriClient writes", () => {
+	it("reports a failed connection as an unreachable AppView", async () => {
+		const { client, fetcher } = clientWith([]);
+
+		fetcher.mockRejectedValueOnce(new TypeError("fetch failed"));
+
+		await expect(client.getConfiguration()).rejects.toMatchObject({
+			status: 503,
+			error: "Unreachable",
+		});
+	});
+
 	it("holds writes while the network is read-only and sends them once it takes writes", async () => {
 		const { client, fetcher } = clientWith([]);
 

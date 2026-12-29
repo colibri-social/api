@@ -1,4 +1,4 @@
-import type { AttachmentInput, RegistrationRef } from "../client.js";
+import { type AttachmentInput, isUnreachable, type RegistrationRef } from "../client.js";
 import type { DroppedAttachment, RemoteAttachment } from "../connector.js";
 import type { BridgeCore } from "./core.js";
 import type { AttachmentResult } from "./types.js";
@@ -60,7 +60,9 @@ export const attachmentsFor = async (
 				...(attachment.alt ? { alt: attachment.alt } : {}),
 				...(attachment.spoiler ? { spoiler: true } : {}),
 			});
-		} catch {
+		} catch (error) {
+			if (isUnreachable(error)) throw error;
+
 			drop(attachment, "uploadFailed");
 		}
 	}

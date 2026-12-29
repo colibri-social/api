@@ -6,13 +6,15 @@ import {
 	canRelay,
 	type InboundEvent,
 } from "../connector.js";
-import { EventStream, type EventStreamOptions, type ServerFrame } from "../events.js";
+import { EventStream, type EventStreamOptions, frameKind, type ServerFrame } from "../events.js";
 import { MemoryBridgeStore } from "../store.js";
 import { AvatarSync } from "./avatars.js";
 import { Backfills } from "./backfill.js";
+import { CatchUp } from "./catch-up.js";
 import { BridgeCore } from "./core.js";
 import { FrameRouter } from "./frames.js";
 import { Inbound } from "./inbound.js";
+import { InboundOutbox } from "./inbound-outbox.js";
 import { InboundThreads } from "./inbound-threads.js";
 import { registrationKey, remoteLocationKey } from "./keys.js";
 import { OpenChannels } from "./open-channels.js";
@@ -31,7 +33,8 @@ const INSTALLED_PLATFORM = "external";
 export class Bridge {
 	private readonly core: BridgeCore;
 	private readonly stream: Pick<EventStream, "start" | "stop" | "setChannels">;
-	private readonly inbound: Inbound;
+	private readonly outbox: InboundOutbox;
+	private readonly catchUp: CatchUp;
 	private readonly backfills: Backfills;
 	private readonly open: OpenChannels;
 	private readonly openReads: OpenReads;
@@ -69,14 +72,19 @@ export class Bridge {
 
 		core.refresh = () => this.refresh();
 		this.core = core;
-		this.inbound = new Inbound(core, avatars, threads, preparer);
+
+		const inbound = new Inbound(core, avatars, threads, preparer);
+		const outbound = new Outbound(core);
+
+		this.outbox = new InboundOutbox(core, (portal, event) => inbound.handle(portal, event));
+		this.catchUp = new CatchUp(core, outbound);
 		this.backfills = new Backfills(core, avatars, threads, preparer);
 		this.open = new OpenChannels(core);
 		this.openReads = new OpenReads(core, this.open);
 
 		this.frames = new FrameRouter(
 			core,
-			new Outbound(core),
+			outbound,
 			new OpenFrames(core, this.open, this.openReads),
 			(frame) => this.onBridgeEvent(frame),
 		);
@@ -86,7 +94,10 @@ export class Bridge {
 
 		const streamOptions: EventStreamOptions = {
 			client: options.client,
-			onFrame: (frame) => this.frames.route(frame),
+			onFrame: (frame) => {
+				this.catchUp.heard(frameKind(frame) ?? "");
+				this.frames.route(frame);
+			},
 			onOpen: () => this.onStreamOpen(),
 			onClose: (reason) => this.onStreamClose(reason),
 			onMove: (move) => {
@@ -140,12 +151,16 @@ export class Bridge {
 	}
 
 	async stop(): Promise<void> {
-		this.core.stopped = true;
+		this.core.stop();
 		this.core.settleConfiguration();
 		this.stream.stop();
+		this.streamConnected = false;
+		await this.catchUp.closed();
+		await this.catchUp.settled();
 		await this.backfills.stop();
 		await this.core.queues.drain();
 		await this.options.connector.stop();
+		this.outbox.close();
 	}
 
 	async idle(): Promise<void> {
@@ -163,6 +178,7 @@ export class Bridge {
 			]);
 		}
 
+		await this.catchUp.settled();
 		await this.backfills.settled();
 		await this.core.queues.drain();
 	}
@@ -178,6 +194,7 @@ export class Bridge {
 			linkedChannels: this.core.byChannel.size,
 			backfillsActive: this.backfills.activeCount,
 			backfillsWaiting: this.backfills.waitingCount,
+			pendingEvents: this.outbox.size,
 			...(platform ? { platform } : {}),
 		};
 	}
@@ -203,9 +220,13 @@ export class Bridge {
 	}
 
 	emit(event: InboundEvent): void {
-		const core = this.core;
+		if (!canRelay(this.options.connector) || this.outbox.hold(event)) return;
 
-		if (!canRelay(this.options.connector)) return;
+		this.route(event, Date.now());
+	}
+
+	private route(event: InboundEvent, receivedAt: number): void {
+		const core = this.core;
 
 		if (event.type === "roomsChanged") {
 			for (const registration of core.registrations) {
@@ -231,9 +252,7 @@ export class Bridge {
 		for (const portal of core.byRemote.get(
 			remoteLocationKey(event.remoteSpace, event.remoteRoom),
 		) ?? []) {
-			void core.queues.run(portal.key, () =>
-				core.guard(portal, event.type, () => this.inbound.handle(portal, event)),
-			);
+			this.outbox.add(portal, event, receivedAt);
 		}
 	}
 
@@ -257,26 +276,31 @@ export class Bridge {
 					"bridge.configuration.unavailable",
 				);
 
-				await this.core.sleep(delay);
+				await this.core.pause(delay);
 			}
 		}
 	}
 
 	private onStreamClose(reason: string): void {
+		if (this.streamConnected) void this.catchUp.closed();
+
 		this.streamConnected = false;
 		this.core.metrics.count("streamCloses");
 		this.core.log.warn({ reason }, "bridge.stream.closed");
 	}
 
 	private onStreamOpen(): void {
+		const reconnected = !this.streamConnected;
+
+		const refreshed = this.streamOpened
+			? this.refresh().catch((error) => this.refreshFailed(error))
+			: Promise.resolve();
+
 		this.streamConnected = true;
+		this.streamOpened = true;
 		this.core.log.info({}, "bridge.stream.open");
 
-		if (this.streamOpened) {
-			void this.refresh().catch((error) => this.refreshFailed(error));
-		}
-
-		this.streamOpened = true;
+		if (reconnected) this.catchUp.opened(refreshed);
 	}
 
 	private onBridgeEvent(frame: ServerFrame): void {
@@ -323,6 +347,7 @@ export class Bridge {
 		const core = this.core;
 		const startedAt = Date.now();
 		const all = await this.options.client.getConfiguration();
+		const pending = await this.outbox.restore();
 
 		core.registrations = all.filter((registration) => this.serves(registration));
 		await this.purgeRevoked(all);
@@ -339,6 +364,7 @@ export class Bridge {
 		core.subscribe();
 		this.open.announce();
 		core.settleConfiguration();
+		this.outbox.open(pending, (event, receivedAt) => this.route(event, receivedAt));
 		this.backfills.start();
 
 		for (const registration of core.registrations) {

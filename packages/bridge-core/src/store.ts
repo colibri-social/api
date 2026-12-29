@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { canonicalSpaceUri } from "@colibri-social/lexicons";
 import type { BlobRef } from "./client.js";
-import type { HistoryLimit, RoomAccess } from "./connector.js";
+import type { HistoryLimit, InboundEvent, RoomAccess } from "./connector.js";
 
 export type MappingKind = "message" | "reaction" | "thread";
 
@@ -31,6 +31,15 @@ export type BackfillProgress = {
 
 export type CachedAvatar = { url: string; blob: BlobRef };
 
+export type PendingEvent = {
+	id: number;
+	portal: string;
+	receivedAt: number;
+	event: InboundEvent;
+};
+
+export type StoredReaction = { emoji: string; reactor: string };
+
 export interface BridgeStore {
 	byRemote(key: MappingKey & { remoteId: string }): Promise<Mapping | null>;
 	byColibri(key: MappingKey & { rkey: string }): Promise<Mapping | null>;
@@ -42,8 +51,14 @@ export interface BridgeStore {
 	removeAvatar(registration: string, remoteId: string): Promise<void>;
 	addReactor(key: string, reactor: string): Promise<number>;
 	removeReactor(key: string, reactor: string): Promise<number>;
+	reactions(message: string): Promise<StoredReaction[]>;
 	backfill(key: string): Promise<BackfillProgress | null>;
 	putBackfill(key: string, progress: BackfillProgress): Promise<void>;
+	addPending(pending: Omit<PendingEvent, "id">): Promise<number>;
+	pending(): Promise<PendingEvent[]>;
+	removePending(id: number): Promise<void>;
+	connectedAt(): Promise<number | null>;
+	putConnectedAt(at: number): Promise<void>;
 	registrations(): Promise<string[]>;
 	purge(registration: string): Promise<void>;
 	close(): Promise<void>;
@@ -77,6 +92,9 @@ export class MemoryBridgeStore implements BridgeStore {
 	private readonly avatars = new Map<string, CachedAvatar>();
 	private readonly reactors = new Map<string, Set<string>>();
 	private readonly backfills = new Map<string, BackfillProgress>();
+	private readonly events = new Map<number, PendingEvent>();
+	private lastEvent = 0;
+	private connected: number | null = null;
 
 	async byRemote(key: MappingKey & { remoteId: string }): Promise<Mapping | null> {
 		return this.remote.get(mappingKey(key.registration, key.kind, key.remoteId)) ?? null;
@@ -157,6 +175,40 @@ export class MemoryBridgeStore implements BridgeStore {
 		this.backfills.set(canonicalSpaceRefs(key), structuredClone(progress));
 	}
 
+	async reactions(message: string): Promise<StoredReaction[]> {
+		const prefix = `${message} `;
+
+		return [...this.reactors]
+			.filter(([key]) => key.startsWith(prefix))
+			.flatMap(([key, reactors]) =>
+				[...reactors].map((reactor) => ({ emoji: key.slice(prefix.length), reactor })),
+			);
+	}
+
+	async addPending(pending: Omit<PendingEvent, "id">): Promise<number> {
+		const id = ++this.lastEvent;
+
+		this.events.set(id, structuredClone({ ...pending, id }));
+
+		return id;
+	}
+
+	async pending(): Promise<PendingEvent[]> {
+		return structuredClone([...this.events.values()]);
+	}
+
+	async removePending(id: number): Promise<void> {
+		this.events.delete(id);
+	}
+
+	async connectedAt(): Promise<number | null> {
+		return this.connected;
+	}
+
+	async putConnectedAt(at: number): Promise<void> {
+		this.connected = at;
+	}
+
 	async registrations(): Promise<string[]> {
 		return [
 			...new Set(
@@ -165,6 +217,7 @@ export class MemoryBridgeStore implements BridgeStore {
 					...this.avatars.keys(),
 					...this.reactors.keys(),
 					...this.backfills.keys(),
+					...[...this.events.values()].map((pending) => pending.portal),
 				].map(registrationOf),
 			),
 		];
@@ -175,6 +228,10 @@ export class MemoryBridgeStore implements BridgeStore {
 
 		for (const map of [this.remote, this.colibri, this.avatars, this.reactors, this.backfills]) {
 			for (const key of map.keys()) if (key.startsWith(prefix)) map.delete(key);
+		}
+
+		for (const [id, pending] of this.events) {
+			if (pending.portal.startsWith(prefix)) this.events.delete(id);
 		}
 	}
 
@@ -237,6 +294,16 @@ export class SqliteBridgeStore implements BridgeStore {
 			CREATE TABLE IF NOT EXISTS backfills (
 				key TEXT PRIMARY KEY,
 				progress TEXT NOT NULL
+			);
+			CREATE TABLE IF NOT EXISTS pending_events (
+				id INTEGER PRIMARY KEY AUTOINCREMENT,
+				portal TEXT NOT NULL,
+				received_at INTEGER NOT NULL,
+				event TEXT NOT NULL
+			);
+			CREATE TABLE IF NOT EXISTS stream_state (
+				id INTEGER PRIMARY KEY CHECK (id = 1),
+				connected_at INTEGER NOT NULL
 			);
 		`);
 
@@ -403,13 +470,67 @@ export class SqliteBridgeStore implements BridgeStore {
 			.run(canonicalSpaceRefs(key), JSON.stringify(progress));
 	}
 
+	async reactions(message: string): Promise<StoredReaction[]> {
+		const prefix = `${message} `;
+
+		const rows = this.db
+			.prepare("SELECT key, reactor FROM reactors WHERE key >= ? AND key < ?")
+			.all(prefix, `${message}!`) as { key: string; reactor: string }[];
+
+		return rows.map((row) => ({
+			emoji: row.key.slice(prefix.length),
+			reactor: row.reactor,
+		}));
+	}
+
+	async addPending({ portal, receivedAt, event }: Omit<PendingEvent, "id">): Promise<number> {
+		const { lastInsertRowid } = this.db
+			.prepare("INSERT INTO pending_events (portal, received_at, event) VALUES (?, ?, ?)")
+			.run(portal, receivedAt, JSON.stringify(event));
+
+		return Number(lastInsertRowid);
+	}
+
+	async pending(): Promise<PendingEvent[]> {
+		const rows = this.db.prepare("SELECT * FROM pending_events ORDER BY id").all() as {
+			id: number;
+			portal: string;
+			received_at: number;
+			event: string;
+		}[];
+
+		return rows.map((row) => ({
+			id: row.id,
+			portal: row.portal,
+			receivedAt: row.received_at,
+			event: JSON.parse(row.event) as InboundEvent,
+		}));
+	}
+
+	async removePending(id: number): Promise<void> {
+		this.db.prepare("DELETE FROM pending_events WHERE id = ?").run(id);
+	}
+
+	async connectedAt(): Promise<number | null> {
+		const row = this.db.prepare("SELECT connected_at AS at FROM stream_state").get() as
+			| { at: number }
+			| undefined;
+
+		return row?.at ?? null;
+	}
+
+	async putConnectedAt(at: number): Promise<void> {
+		this.db.prepare("INSERT OR REPLACE INTO stream_state (id, connected_at) VALUES (1, ?)").run(at);
+	}
+
 	async registrations(): Promise<string[]> {
 		const rows = this.db
 			.prepare(
 				`SELECT registration AS key FROM mappings
 				UNION SELECT registration FROM author_avatars
 				UNION SELECT key FROM reactors
-				UNION SELECT key FROM backfills`,
+				UNION SELECT key FROM backfills
+				UNION SELECT portal FROM pending_events`,
 			)
 			.all() as { key: string }[];
 
@@ -431,6 +552,10 @@ export class SqliteBridgeStore implements BridgeStore {
 
 			this.db
 				.prepare("DELETE FROM backfills WHERE substr(key, 1, ?) = ?")
+				.run(prefix.length, prefix);
+
+			this.db
+				.prepare("DELETE FROM pending_events WHERE substr(portal, 1, ?) = ?")
 				.run(prefix.length, prefix);
 
 			this.db.exec("COMMIT");

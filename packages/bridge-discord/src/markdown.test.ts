@@ -177,7 +177,13 @@ describe("webhookUsername", () => {
 	});
 
 	it("swaps characters the platform refuses in names for lookalikes", () => {
-		expect(webhookUsername("a@b #c d:e ```f```")).toBe("a\uff20b \uff03c d\uff1ae f");
+		expect(webhookUsername("a@b #c d:e ```f```")).toBe("a\uff20b \uff03c d:e f");
+	});
+
+	it("keeps colons in names", () => {
+		expect(webhookUsername("Sylv: did:web edition", "web.sylv.gay")).toBe(
+			"Sylv: did:web edition (\uff20web.sylv.gay)",
+		);
 	});
 
 	it("never sends an empty or oversized name", () => {

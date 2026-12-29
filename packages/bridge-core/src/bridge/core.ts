@@ -1,4 +1,9 @@
-import { ColibriRequestError, type RegistrationRef, type RegistrationView } from "../client.js";
+import {
+	ColibriRequestError,
+	isRetryable,
+	type RegistrationRef,
+	type RegistrationView,
+} from "../client.js";
 import type { BridgeLogger, BridgeMetrics, RemoteLocation } from "../connector.js";
 import type { EventStream } from "../events.js";
 import { type BridgeStore, canonicalSpaceRefs } from "../store.js";
@@ -28,6 +33,7 @@ const needsSignIn = (error: unknown): boolean => {
 };
 
 export class BridgeCore {
+	private readonly interrupts = new Set<() => void>();
 	private markConfigured: () => void = () => {};
 
 	readonly configured: Promise<void>;
@@ -61,6 +67,26 @@ export class BridgeCore {
 
 	settleConfiguration(): void {
 		this.markConfigured();
+	}
+
+	stop(): void {
+		this.stopped = true;
+
+		for (const interrupt of [...this.interrupts]) interrupt();
+	}
+
+	pause(ms: number): Promise<void> {
+		if (this.stopped) return Promise.resolve();
+
+		return new Promise((resolve) => {
+			const done = () => {
+				this.interrupts.delete(done);
+				resolve();
+			};
+
+			this.interrupts.add(done);
+			void this.sleep(ms).then(done, done);
+		});
 	}
 
 	get platform(): string {
@@ -147,31 +173,32 @@ export class BridgeCore {
 
 				return;
 			} catch (error) {
-				const retryable =
-					error instanceof ColibriRequestError && (error.status === 429 || error.status >= 500);
-
-				if (retryable && attempt < attempts) {
-					await this.sleep((error.retryAfterSeconds ?? 2 ** attempt) * 1000);
+				if (isRetryable(error) && attempt < attempts) {
+					await this.pause((error.retryAfterSeconds ?? 2 ** attempt) * 1000);
 
 					continue;
 				}
 
-				this.log.warn(
-					{
-						action,
-						channel: portal.channel,
-						registration: portal.registration,
-						error: error instanceof Error ? error.message : String(error),
-						...(error instanceof ColibriRequestError ? { code: error.error } : {}),
-					},
-					"bridge.action.failed",
-				);
-
-				this.countRelay(action, needsSignIn(error) ? "signInNeeded" : "failed");
+				this.relayFailed(portal, action, error);
 
 				return;
 			}
 		}
+	}
+
+	relayFailed(portal: Portal, action: string, error: unknown): void {
+		this.log.warn(
+			{
+				action,
+				channel: portal.channel,
+				registration: portal.registration,
+				error: error instanceof Error ? error.message : String(error),
+				...(error instanceof ColibriRequestError ? { code: error.error } : {}),
+			},
+			"bridge.action.failed",
+		);
+
+		this.countRelay(action, needsSignIn(error) ? "signInNeeded" : "failed");
 	}
 
 	onQueue<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -188,14 +215,11 @@ export class BridgeCore {
 			try {
 				return await work();
 			} catch (error) {
-				const retryable =
-					error instanceof ColibriRequestError && (error.status === 429 || error.status >= 500);
-
-				if (!retryable || this.stopped) throw error;
+				if (!isRetryable(error) || this.stopped) throw error;
 
 				if (error.retryAfterSeconds && hinted < MAX_HINTED_WAITS) {
 					hinted++;
-					await this.sleep(error.retryAfterSeconds * 1000);
+					await this.pause(error.retryAfterSeconds * 1000);
 
 					continue;
 				}
@@ -204,12 +228,12 @@ export class BridgeCore {
 
 				if (attempt > retries) throw error;
 
-				await this.sleep(Math.min(2 ** attempt, 60) * 1000);
+				await this.pause(Math.min(2 ** attempt, 60) * 1000);
 			}
 		}
 	}
 
-	private countRelay(action: string, outcome: "ok" | "failed" | "signInNeeded"): void {
+	countRelay(action: string, outcome: "ok" | "failed" | "signInNeeded"): void {
 		const direction = action.startsWith("colibri.") ? "outbound" : "inbound";
 
 		this.metrics.count("relays", { direction, action, outcome });

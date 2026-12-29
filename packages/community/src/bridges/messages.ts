@@ -26,6 +26,12 @@ import {
 	BridgeError,
 } from "./types.js";
 
+const KEYED_POST_WINDOW_MS = 23 * 60 * 60 * 1000;
+
+const isRecent = (createdAt: string, now: string): boolean => {
+	return Date.parse(now) - Date.parse(createdAt) < KEYED_POST_WINDOW_MS;
+};
+
 export class BridgeMessages {
 	constructor(private readonly core: BridgesCore) {}
 
@@ -48,12 +54,17 @@ export class BridgeMessages {
 		if (input.attachments?.length) record.attachments = input.attachments;
 		if (input.forward) record.forward = input.forward;
 
+		const write = { space: input.channel, collection: COLLECTIONS.message, record };
+
+		const rkey =
+			input.remoteMessage && input.createdAt === createdAt && isRecent(createdAt, now)
+				? tidAt(createdAt, `${registration.id} ${input.remoteMessage}`)
+				: null;
+
 		return this.core.queues.run(input.community, () => {
-			return this.putBridged(input.community, {
-				space: input.channel,
-				collection: COLLECTIONS.message,
-				record,
-			});
+			return rkey
+				? this.putKeyed(input.community, { ...write, rkey })
+				: this.putBridged(input.community, write);
 		});
 	}
 
@@ -292,7 +303,7 @@ export class BridgeMessages {
 
 		for (const write of batch) {
 			results.push(
-				await this.putImported(community, {
+				await this.putKeyed(community, {
 					space,
 					collection: write.collection,
 					rkey: write.rkey,
@@ -304,7 +315,7 @@ export class BridgeMessages {
 		return results;
 	}
 
-	private async putImported(
+	private async putKeyed(
 		community: string,
 		write: RecordWrite & { rkey: string },
 	): Promise<BridgedWrite> {

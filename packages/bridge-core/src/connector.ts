@@ -324,7 +324,10 @@ export type BridgeCounterName =
 	| "platformRateLimits"
 	| "backfillMessages"
 	| "backfillFailures"
-	| "backfillsCapped";
+	| "backfillsCapped"
+	| "inboundReplayed"
+	| "inboundExpired"
+	| "caughtUp";
 
 export type BridgeHistogramName = "refreshDuration";
 

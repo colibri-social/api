@@ -51,6 +51,7 @@ export type BridgeHealth = {
 	linkedChannels: number;
 	backfillsActive: number;
 	backfillsWaiting: number;
+	pendingEvents: number;
 	platform?: PlatformHealth;
 };
 

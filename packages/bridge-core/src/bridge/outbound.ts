@@ -349,7 +349,7 @@ export class Outbound {
 		};
 	}
 
-	private isOwnEcho(portal: Portal, author: EchoAuthor): boolean {
+	isOwnEcho(portal: Portal, author: EchoAuthor): boolean {
 		return author.did === portal.community && author.bridgeRegistration === portal.registration;
 	}
 }

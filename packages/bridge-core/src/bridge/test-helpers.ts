@@ -4,6 +4,7 @@ import type {
 	ColibriClient,
 	EditMessageInput,
 	ListMessagesOptions,
+	MessagePage,
 	MessageView,
 	PostMessageInput,
 	RegistrationView,
@@ -34,6 +35,8 @@ type TestBridgeOptions = {
 	store: BridgeStore;
 	onFrame?: (deliver: (frame: ServerFrame) => void) => void;
 	onChannels?: (channels: string[]) => void;
+	onStream?: (stream: EventStreamOptions) => void;
+	sleep?: (ms: number) => Promise<void>;
 };
 
 export const COMMUNITY = "did:plc:communityxxxxxxxxxxxxxxxxxxx";
@@ -170,10 +173,9 @@ export const fakeClient = (registrations: () => RegistrationView[]) => {
 		deleteThread: vi.fn(async () => {}),
 		hideMessage: vi.fn(async () => {}),
 		listMessages: vi.fn(
-			async (
-				_channel: string,
-				_options?: ListMessagesOptions,
-			): Promise<{ messages: MessageView[]; cursor?: string }> => ({ messages: [] }),
+			async (_channel: string, _options?: ListMessagesOptions): Promise<MessagePage> => ({
+				messages: [],
+			}),
 		),
 		listThreads: vi.fn(
 			async (_input: {
@@ -225,9 +227,10 @@ export const startTestBridge = async (options: TestBridgeOptions): Promise<Bridg
 		client: options.client as unknown as ColibriClient,
 		connector: options.connector,
 		store: options.store,
-		sleep: async () => {},
+		sleep: options.sleep ?? (async () => {}),
 		createEventStream: (streamOptions: EventStreamOptions) => {
 			options.onFrame?.(streamOptions.onFrame);
+			options.onStream?.(streamOptions);
 
 			return {
 				start: () => {},

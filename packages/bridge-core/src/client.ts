@@ -140,6 +140,7 @@ export type ListMessagesOptions = {
 export type MessagePage = {
 	messages: MessageView[];
 	cursor?: string;
+	unavailableAuthors?: string[];
 };
 
 export type ListThreadsInput = {
@@ -170,6 +171,14 @@ export class ColibriRequestError extends Error {
 		this.name = "ColibriRequestError";
 	}
 }
+
+export const isRetryable = (error: unknown): error is ColibriRequestError => {
+	return error instanceof ColibriRequestError && (error.status === 429 || error.status >= 500);
+};
+
+export const isUnreachable = (error: unknown): boolean => {
+	return error instanceof ColibriRequestError && error.error === "Unreachable";
+};
 
 export type WriteMode = "normal" | "queued" | "readOnly";
 
@@ -332,9 +341,20 @@ export class ColibriClient {
 	private async send<T>(nsid: string, url: URL, init: RequestInit, community?: string): Promise<T> {
 		await this.untilUnpaused(community);
 
+		const authorization = `Bearer ${await this.token(nsid)}`;
+
 		const response = await this.fetcher(url, {
 			...init,
-			headers: { ...(init.headers ?? {}), authorization: `Bearer ${await this.token(nsid)}` },
+			headers: { ...(init.headers ?? {}), authorization },
+		}).catch((error: unknown) => {
+			const reason = error instanceof Error ? error.message : String(error);
+
+			throw new ColibriRequestError(
+				503,
+				"Unreachable",
+				`${nsid} could not reach the AppView: ${reason}`,
+				null,
+			);
 		});
 
 		const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
@@ -524,7 +544,7 @@ export class ColibriClient {
 	}
 
 	async listMessages(channel: string, options: ListMessagesOptions = {}): Promise<MessagePage> {
-		const { messages, cursor } = await this.query<MessagePage>(
+		const { messages, cursor, unavailableAuthors } = await this.query<MessagePage>(
 			"social.colibri.beta.channel.listMessages",
 			{
 				channel,
@@ -535,7 +555,11 @@ export class ColibriClient {
 			},
 		);
 
-		return { messages, ...(cursor ? { cursor } : {}) };
+		return {
+			messages,
+			...(cursor ? { cursor } : {}),
+			...(unavailableAuthors?.length ? { unavailableAuthors } : {}),
+		};
 	}
 
 	async listThreads(input: ListThreadsInput): Promise<ThreadPage> {

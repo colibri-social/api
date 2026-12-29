@@ -49,6 +49,41 @@ describe.each([
 		await store.close();
 	});
 
+	it("keeps pending events in order and drops them with their registration", async () => {
+		const store = create();
+		const event = { type: "roomsChanged" as const, remoteSpace: "guild" };
+		const portal = "community registration channel";
+		const first = await store.addPending({ portal, receivedAt: 1, event });
+		const second = await store.addPending({ portal, receivedAt: 2, event });
+
+		expect((await store.pending()).map(({ id }) => id)).toEqual([first, second]);
+		expect(await store.registrations()).toEqual(["community registration"]);
+
+		await store.removePending(first);
+		expect(await store.pending()).toEqual([{ id: second, portal, receivedAt: 2, event }]);
+
+		await store.purge("community registration");
+		expect(await store.pending()).toEqual([]);
+		await store.close();
+	});
+
+	it("lists one message's reactions and remembers the last connection", async () => {
+		const store = create();
+
+		await store.addReactor("community registration m1 👍", "did:plc:x");
+		await store.addReactor("community registration m10 👍", "did:plc:y");
+
+		expect(await store.reactions("community registration m1")).toEqual([
+			{ emoji: "👍", reactor: "did:plc:x" },
+		]);
+
+		expect(await store.connectedAt()).toBeNull();
+		await store.putConnectedAt(5);
+		await store.putConnectedAt(6);
+		expect(await store.connectedAt()).toBe(6);
+		await store.close();
+	});
+
 	it("finds a mapping stored under a legacy space URI by its canonical key", async () => {
 		const store = create();
 

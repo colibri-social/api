@@ -97,13 +97,13 @@ const RESERVED_NAME = /discord|clyde/gi;
 const MAX_USERNAME = 80;
 const FALLBACK_USERNAME = "Colibri user";
 
-const LOOKALIKES: Record<string, string> = { "@": "\uff20", "#": "\uff03", ":": "\uff1a" };
+const LOOKALIKES: Record<string, string> = { "@": "\uff20", "#": "\uff03" };
 
 const defuse = (value: string): string => {
 	return value
 		.replace(RESERVED_NAME, (match) => `${match[0]}\u200b${match.slice(1)}`)
 		.replaceAll("```", "")
-		.replace(/[@#:]/g, (match) => LOOKALIKES[match] ?? match);
+		.replace(/[@#]/g, (match) => LOOKALIKES[match] ?? match);
 };
 
 export const webhookUsername = (name: string, handle?: string): string => {

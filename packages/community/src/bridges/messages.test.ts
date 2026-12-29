@@ -50,6 +50,27 @@ describe("bridged messages", () => {
 		});
 	});
 
+	it("writes one record when a bridge sends the same message again", async () => {
+		const registration = await linked();
+
+		const post = () => {
+			return t.bridges.postMessage(BRIDGE, {
+				...keyOf(registration),
+				channel: GENERAL,
+				author: ALICE,
+				text: "sent twice",
+				remoteMessage: "remote-msg-1",
+				createdAt: new Date(t.clock.getTime() - 60_000).toISOString(),
+			});
+		};
+
+		const first = await post();
+		const second = await post();
+
+		expect(second.rkey).toBe(first.rkey);
+		expect(await messages()).toHaveLength(1);
+	});
+
 	it("refuses a channel that is not linked", async () => {
 		const registration = await linked();
 

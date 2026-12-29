@@ -57,6 +57,18 @@ const COUNTERS: Record<BridgeCounterName, { name: string; description: string }>
 		name: "colibri_bridge_backfills_capped",
 		description: "Spaces whose history imports were cut to recent days, by reason",
 	},
+	inboundReplayed: {
+		name: "colibri_bridge_inbound_replayed",
+		description: "Remote events delivered late, after a retry or a restart",
+	},
+	inboundExpired: {
+		name: "colibri_bridge_inbound_expired",
+		description: "Remote events dropped because the AppView was unavailable for too long",
+	},
+	caughtUp: {
+		name: "colibri_bridge_caught_up",
+		description: "Colibri changes relayed after a reconnect, by kind",
+	},
 };
 
 const HISTOGRAMS: Record<
@@ -100,6 +112,10 @@ const GAUGES = {
 		name: "colibri_bridge_backfill_jobs",
 		description: "History imports in this process, by state",
 	},
+	pendingEvents: {
+		name: "colibri_bridge_pending_events",
+		description: "Remote events saved until the AppView takes them",
+	},
 } as const;
 
 type GaugeName = keyof typeof GAUGES;
@@ -128,6 +144,7 @@ const samples = (
 			{ value: health.backfillsActive, attributes: { state: "active" } },
 			{ value: health.backfillsWaiting, attributes: { state: "waiting" } },
 		],
+		pendingEvents: [{ value: health.pendingEvents }],
 	};
 };
 
@@ -198,7 +215,13 @@ export const startBridgeMetrics = (options: {
 		counters.platformRateLimits.add(0, { ...constants, global });
 	}
 
-	for (const name of ["refreshFailures", "registrationsNotVisible", "streamCloses"] as const) {
+	for (const name of [
+		"refreshFailures",
+		"registrationsNotVisible",
+		"streamCloses",
+		"inboundReplayed",
+		"inboundExpired",
+	] as const) {
 		counters[name].add(0, constants);
 	}
 
