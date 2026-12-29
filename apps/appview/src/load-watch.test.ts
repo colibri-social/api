@@ -110,4 +110,23 @@ describe("createLoadWatch", () => {
 
 		watch.stop();
 	});
+
+	it("hands every slow sample to onLag once the node is warm", () => {
+		const lags = [2_500, 1_500, 10, 1_200];
+		const seen: number[] = [];
+
+		const watch = createLoadWatch({
+			busStallMs: () => 0,
+			lagMs: () => lags.shift() ?? 10,
+			onLag: (lagMs) => seen.push(lagMs),
+			now: Date.now,
+			warmupMs: 6_000,
+		});
+
+		vi.advanceTimersByTime(25_000);
+
+		expect(seen).toEqual([1_500, 1_200]);
+
+		watch.stop();
+	});
 });

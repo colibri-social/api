@@ -154,22 +154,21 @@ export class ActorViews {
 
 		clearMiss(did);
 
-		await this.ctx.database.db
-			.insert(this.ctx.database.tables.profileCache)
-			.values({
-				did,
-				colibri: (colibri as Record<string, unknown>) ?? null,
-				bsky: (bsky as Record<string, unknown>) ?? null,
-				fetchedAt: new Date().toISOString(),
-			})
-			.onConflictDoUpdate({
-				target: this.ctx.database.tables.profileCache.did,
-				set: {
-					colibri: (colibri as Record<string, unknown>) ?? null,
-					bsky: (bsky as Record<string, unknown>) ?? null,
-					fetchedAt: new Date().toISOString(),
-				},
-			})
+		const { db, tables } = this.ctx.database;
+
+		const cached = {
+			colibri: (colibri as Record<string, unknown>) ?? null,
+			bsky: (bsky as Record<string, unknown>) ?? null,
+			fetchedAt: new Date().toISOString(),
+		};
+
+		await this.ctx.optionalWrites
+			.run(() =>
+				db
+					.insert(tables.profileCache)
+					.values({ did, ...cached })
+					.onConflictDoUpdate({ target: tables.profileCache.did, set: cached }),
+			)
 			.catch((error: unknown) => {
 				this.ctx.log.warn({ did, err: error }, "profile.cacheWriteFailed");
 			});

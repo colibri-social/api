@@ -4,6 +4,7 @@ import { PdsClient } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "../context.js";
+import { createOptionalWrites } from "../optional-writes.js";
 import { ActorViews } from "./actor.js";
 import { forgetProfileMisses } from "./profile-refresh.js";
 
@@ -48,6 +49,9 @@ beforeEach(async () => {
 
 	ctx = {
 		database,
+		optionalWrites: createOptionalWrites({
+			log: { info: () => {}, warn: () => {} },
+		}),
 		log: { warn: () => {} },
 		config: { PUBLIC_URL: "https://appview.test", PROFILE_FETCH_CONCURRENCY: 4 },
 		identity: {

@@ -44,6 +44,7 @@ import { resyncBrokenCids } from "./resync-broken-cids.js";
 import { heapSamples, observeDatabasePools } from "./runtime-gauges.js";
 import { installFatalHandlers, startErrorReporting, stopErrorReporting } from "./sentry.js";
 import { createAppServer } from "./server.js";
+import { createStallProfiler } from "./stall-profiler.js";
 import { handOverPendingWrites } from "./sync-handover.js";
 import { threadConfigs } from "./sync-thread/config.js";
 import { inProcessRunner, type SyncRunner, threadRunner } from "./sync-thread/runner.js";
@@ -482,7 +483,13 @@ const main = async (): Promise<void> => {
 					kindOf: (message) => message.t,
 				});
 
-	ctx.load = createLoadWatch({ busStallMs: bus.stalledMs });
+	const stallProfiler = config.STALL_PROFILER ? createStallProfiler({ log: ctx.log }) : null;
+
+	ctx.load = createLoadWatch({
+		busStallMs: bus.stalledMs,
+		onLag: (lagMs) => void stallProfiler?.record(lagMs),
+	});
+
 	ctx.announce = busAnnouncer(bus);
 	ctx.rateLimitReporter.attach(ctx.announce);
 	ctx.authzChanges.route((change) => bus.publish({ t: "authz", change }));

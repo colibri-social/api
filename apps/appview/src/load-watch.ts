@@ -25,6 +25,7 @@ export type LoadWatch = {
 export type LoadWatchOptions = {
 	busStallMs: () => number;
 	lagMs?: () => number;
+	onLag?: (lagMs: number) => void;
 	now?: () => number;
 	sampleMs?: number;
 	lagLimitMs?: number;
@@ -47,6 +48,7 @@ const histogramLag = (histogram: DelayHistogram) => {
 export const createLoadWatch = ({
 	busStallMs,
 	lagMs,
+	onLag,
 	now = Date.now,
 	sampleMs = SAMPLE_MS,
 	lagLimitMs = LAG_LIMIT_MS,
@@ -75,6 +77,7 @@ export const createLoadWatch = ({
 		lagStreak = lastLagMs >= lagLimitMs ? lagStreak + 1 : 0;
 
 		if (lagStreak >= lagSamples) lagUntil = startedAt + holdMs;
+		if (lagStreak > 0) onLag?.(lastLagMs);
 	};
 
 	const sampling = setInterval(sample, sampleMs);

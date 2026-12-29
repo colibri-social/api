@@ -2,6 +2,7 @@ import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db"
 import { COLLECTIONS } from "@colibri-social/lexicons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "../context.js";
+import { createOptionalWrites } from "../optional-writes.js";
 import { ActorViews } from "../views/actor.js";
 import { handleGetProfile } from "./actor.js";
 
@@ -40,6 +41,9 @@ beforeEach(async () => {
 	ctx = {
 		config: { PUBLIC_URL: "https://appview.test" },
 		database,
+		optionalWrites: createOptionalWrites({
+			log: { info: () => {}, warn: () => {} },
+		}),
 		identity: {
 			resolveDid: async () => ({ pds: PDS }),
 			resolveVerifiedHandle: async () => "caller.test",

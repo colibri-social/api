@@ -38,6 +38,7 @@ import {
 import { migrateUnderLock, waitForMigrations } from "./locks.js";
 import { createLogger, type Logger } from "./logger.js";
 import { count } from "./metrics.js";
+import { createOptionalWrites } from "./optional-writes.js";
 import { RateLimitReporter } from "./rate-limit-report.js";
 import { drizzleIdentityStore, drizzleStoredPreviews, drizzleSyncStore } from "./stores.js";
 import { localSyncControl, routedSyncControl } from "./sync-control.js";
@@ -268,10 +269,18 @@ export const createBaseContext = async (
 		ttlMs: PREVIEW_CACHE_TTL_MS,
 	});
 
+	const optionalWrites = createOptionalWrites({ log });
+	const storedPreviews = drizzleStoredPreviews(database);
+
 	const linkEmbeds = createLinkEmbedResolver({
 		cache: previews,
 		log,
-		stored: drizzleStoredPreviews(database),
+		stored: {
+			load: storedPreviews.load,
+			save: async (key, embed) => {
+				await optionalWrites.run(() => storedPreviews.save(key, embed));
+			},
+		},
 		gifs,
 	});
 
@@ -314,5 +323,6 @@ export const createBaseContext = async (
 		gifs,
 		previews,
 		linkEmbeds,
+		optionalWrites,
 	};
 };
