@@ -94,14 +94,14 @@
       when: postgres_restart | bool and not (detach | default(false) | bool)
 
     - name: Restart the AppView
-      ansible.builtin.command: "docker compose up -d{{ ' --timeout ' ~ stop_timeout if stop_timeout is defined else '' }} appview"
+      ansible.builtin.command: "docker compose up -d --force-recreate{{ ' --timeout ' ~ stop_timeout if stop_timeout is defined else '' }} appview"
       args:
         chdir: "{{ stack_dir }}"
       changed_when: true
       when: restarting | bool and not (detach | default(false) | bool)
 
     - name: Restart the AppView after this run ends
-      ansible.builtin.shell: nohup setsid sh -c 'sleep 5 && {{ postgres_restart_command ~ "; " if postgres_restart | bool else "" }}docker compose up -d{{ ' --timeout ' ~ stop_timeout if stop_timeout is defined else '' }} appview' >/dev/null 2>&1 &
+      ansible.builtin.shell: nohup setsid sh -c 'sleep 5 && {{ postgres_restart_command ~ "; " if postgres_restart | bool else "" }}docker compose up -d --force-recreate{{ ' --timeout ' ~ stop_timeout if stop_timeout is defined else '' }} appview' >/dev/null 2>&1 &
       args:
         chdir: "{{ stack_dir }}"
       changed_when: true
