@@ -7,6 +7,9 @@
     restarting: "{{ not (pull_only | default(false) | bool) }}"
     postgres_restart_command: docker compose up -d --force-recreate --no-deps --wait --wait-timeout 600 postgres
   tasks:
+    - name: Set up the tailnet ports
+      ansible.builtin.import_tasks: ../tasks/tailnet-ports.yml
+
     - name: Point the stack at the new image
       ansible.builtin.lineinfile:
         path: "{{ stack_dir }}/.env"

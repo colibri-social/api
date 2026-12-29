@@ -129,6 +129,9 @@
       no_log: true
       changed_when: true
 
+    - name: Set up the tailnet ports
+      ansible.builtin.import_tasks: ../tasks/tailnet-ports.yml
+
     - name: Start the stack
       ansible.builtin.command: docker compose up -d --pull always
       args:

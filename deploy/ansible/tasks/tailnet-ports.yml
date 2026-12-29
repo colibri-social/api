@@ -1,0 +1,9 @@
+- name: Let Docker publish ports on the tailnet address before Tailscale is up
+  ansible.builtin.copy:
+    content: "net.ipv4.ip_nonlocal_bind = 1\n"
+    dest: /etc/sysctl.d/60-colibri.conf
+    mode: "0644"
+
+- name: Load the kernel setting
+  ansible.builtin.command: sysctl -p /etc/sysctl.d/60-colibri.conf
+  changed_when: false
