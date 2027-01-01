@@ -53,6 +53,10 @@ export class XrpcError extends Error {
 		return match?.[1] ?? null;
 	}
 
+	get isRecordUriRefused(): boolean {
+		return /^Invalid field '(uri|parentUri)': invalid format: AtUri/.test(this.message);
+	}
+
 	get isRecordKeyRefused(): boolean {
 		return this.status === 400 && this.message.startsWith("Unacceptable slur in record key");
 	}

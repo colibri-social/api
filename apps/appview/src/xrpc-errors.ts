@@ -44,6 +44,15 @@ const asPayloadTooLarge = (error: unknown): XRPCError | null => {
 	return new InvalidRequestError(BLOB_TOO_LARGE, "BlobTooLarge");
 };
 
+const RECORD_REFUSED =
+	"This Space's host doesn't accept links to messages in Spaces. Ask the host's admin to update it.";
+
+const asRefusedRecord = (error: unknown): XRPCError | null => {
+	if (!(error instanceof XrpcError) || !error.isRecordUriRefused) return null;
+
+	return new InvalidRequestError(RECORD_REFUSED, "UpstreamRefusedRecord");
+};
+
 const UPSTREAM_FAILED = "This Space's host isn't working right now. Try again later.";
 
 const isUpstreamFailure = (error: unknown): boolean => {
@@ -58,7 +67,7 @@ const asUpstreamFailure = (error: unknown): XRPCError | null => {
 	return new XRPCError(ResponseType.UpstreamFailure, UPSTREAM_FAILED, "UpstreamFailure");
 };
 
-const upstreamFailureContext = (error: unknown) => {
+const upstreamErrorContext = (error: unknown) => {
 	return {
 		method: error instanceof XrpcError ? error.method : undefined,
 		reason: error instanceof Error ? error.message : String(error),
@@ -84,11 +93,13 @@ export const respondWithError = (log: Pick<Logger, "error" | "warn">): ErrorRequ
 		const retryLater = asRetryLater(error);
 		const upstreamTimeout = asUpstreamTimeout(error);
 		const upstreamFailure = asUpstreamFailure(error);
+		const refusedRecord = asRefusedRecord(error);
 
 		const xrpcError =
 			retryLater ??
 			upstreamTimeout ??
 			upstreamFailure ??
+			refusedRecord ??
 			asMissingBlob(error) ??
 			asPayloadTooLarge(error) ??
 			XRPCError.fromError(error);
@@ -101,7 +112,9 @@ export const respondWithError = (log: Pick<Logger, "error" | "warn">): ErrorRequ
 		} else if (upstreamTimeout && error instanceof XrpcError) {
 			log.warn({ method: error.method }, "route.upstreamTimeout");
 		} else if (upstreamFailure) {
-			log.warn(upstreamFailureContext(error), "route.upstreamFailure");
+			log.warn(upstreamErrorContext(error), "route.upstreamFailure");
+		} else if (refusedRecord) {
+			log.warn(upstreamErrorContext(error), "route.upstreamRefusedRecord");
 		} else if (xrpcError.statusCode >= 500 && !isClientAbort(error)) {
 			reportFailure(error, { stage: "route", status: xrpcError.statusCode });
 

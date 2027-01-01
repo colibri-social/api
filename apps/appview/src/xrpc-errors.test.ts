@@ -46,6 +46,12 @@ const serve = async () => {
 		next(new XrpcError(413, "UpstreamFailure", "request entity too large", "uploadBlob"));
 	});
 
+	app.get("/xrpc/test.uriRefused/:field", (req, _res, next) => {
+		const message = `Invalid field '${req.params.field}': invalid format: AtUri`;
+
+		next(new XrpcError(400, "InvalidRequest", message, "putRecord"));
+	});
+
 	app.get("/xrpc/test.upstreamDown", (_req, _res, next) => {
 		next(new XrpcError(502, "UpstreamFailure", "Bad Gateway", "putRecord"));
 	});
@@ -163,6 +169,30 @@ describe("respondWithError", () => {
 		expect(response.status).toBe(400);
 		expect(await response.json()).toMatchObject({ error: "BlobTooLarge" });
 		expect(log.error).not.toHaveBeenCalled();
+	});
+
+	it.each(["uri", "parentUri"])("answers a %s the upstream refuses as a 400", async (field) => {
+		const { log, request } = await serve();
+
+		const response = await request(`/xrpc/test.uriRefused/${field}`);
+
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ error: "UpstreamRefusedRecord" });
+		expect(log.error).not.toHaveBeenCalled();
+
+		expect(log.warn).toHaveBeenCalledWith(
+			expect.objectContaining({ method: "putRecord" }),
+			"route.upstreamRefusedRecord",
+		);
+	});
+
+	it("still reports another field the upstream refuses", async () => {
+		const { log, request } = await serve();
+
+		const response = await request("/xrpc/test.uriRefused/emoji");
+
+		expect(response.status).toBe(500);
+		expect(log.error).toHaveBeenCalledOnce();
 	});
 
 	it("answers a failing upstream as 502 without reporting it", async () => {
