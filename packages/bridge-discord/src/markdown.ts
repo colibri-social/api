@@ -81,16 +81,17 @@ export const mentionedUsers = (markdown: string): string[] => {
 
 const URL_LABELLED_LINK = /\[([^\]\s]+)\]\(([^)\s]+)\)/g;
 
-export const colibriToDiscordMarkdown = (markdown: string): string => {
+export const colibriToDiscordMarkdown = (
+	markdown: string,
+	maxLength = MAX_DISCORD_CONTENT,
+): string => {
 	const native = markdown
 		.replace(USER_REFERENCE, (_, id: string) => `<@${id}>`)
 		.replace(ROOM_REFERENCE, (_, id: string) => `<#${id}>`)
 		.replace(TIME_REFERENCE, (_, label: string, id: string) => discordTimestamp(id) ?? label)
 		.replace(URL_LABELLED_LINK, (link, label: string, url: string) => (label === url ? url : link));
 
-	return native.length <= MAX_DISCORD_CONTENT
-		? native
-		: `${native.slice(0, MAX_DISCORD_CONTENT - 3)}...`;
+	return native.length <= maxLength ? native : `${native.slice(0, maxLength - 3)}...`;
 };
 
 const RESERVED_NAME = /discord|clyde/gi;

@@ -8,6 +8,7 @@ import type {
 	HistoryRequest,
 	HistoryThread,
 	ModeratingConnector,
+	OutboundAttachment,
 	OutboundDelete,
 	OutboundEdit,
 	OutboundEmbed,
@@ -51,7 +52,6 @@ import {
 	type Webhook,
 } from "discord.js";
 import {
-	colibriToDiscordMarkdown,
 	discordToColibriMarkdown,
 	forwardBlock,
 	type GifvEmbed,
@@ -62,6 +62,7 @@ import {
 	webhookUsername,
 } from "./markdown.js";
 import { attachmentPayload, MAX_DISCORD_EMBEDS, previewEmbeds, remoteAttachment } from "./media.js";
+import { contentWithNote, oversizedNote, splitAttachments } from "./oversized.js";
 
 export type DiscordConnectorOptions = {
 	token: string;
@@ -69,6 +70,8 @@ export type DiscordConnectorOptions = {
 	webhookName?: string;
 	client?: Client;
 };
+
+const MAX_REMEMBERED_NOTES = 1000;
 
 type RelayChannel = TextChannel | NewsChannel | VoiceChannel;
 
@@ -153,6 +156,7 @@ export class DiscordConnector
 	private readonly commandName: string;
 	private readonly webhookName: string;
 	private readonly webhooks = new Map<string, Promise<Webhook>>();
+	private readonly oversizedNotes = new Map<string, string>();
 	private readonly ownWebhookIds = new Set<string>();
 	private context: BridgeContext | null = null;
 
@@ -919,34 +923,63 @@ export class DiscordConnector
 			),
 		];
 
-		const sent = await this.withWebhook(channel, (webhook) =>
-			webhook.send({
-				content: colibriToDiscordMarkdown(markdown) || undefined,
-				...(embeds.length > 0 ? { embeds } : {}),
-				username: webhookUsername(message.author.name, message.author.handle),
-				...(message.author.avatarUrl ? { avatarURL: message.author.avatarUrl } : {}),
-				...(message.remoteThread ? { threadId: message.remoteThread } : {}),
-				files: [...message.attachments, ...(message.forward?.attachments ?? [])].map(
-					attachmentPayload,
-				),
-				allowedMentions: { parse: [], users: mentionedUsers(markdown) },
-			}),
-		);
+		const attachments = [...message.attachments, ...(message.forward?.attachments ?? [])];
+		const { files, oversized } = splitAttachments(attachments, channel.guild.premiumTier);
+
+		const send = (uploads: OutboundAttachment[], note: string) => {
+			return this.withWebhook(channel, (webhook) =>
+				webhook.send({
+					content: contentWithNote(markdown, note) || undefined,
+					...(embeds.length > 0 ? { embeds } : {}),
+					username: webhookUsername(message.author.name, message.author.handle),
+					...(message.author.avatarUrl ? { avatarURL: message.author.avatarUrl } : {}),
+					...(message.remoteThread ? { threadId: message.remoteThread } : {}),
+					files: uploads.map(attachmentPayload),
+					allowedMentions: { parse: [], users: mentionedUsers(markdown) },
+				}),
+			);
+		};
+
+		let note = oversizedNote(oversized);
+		let sent: Awaited<ReturnType<typeof send>>;
+
+		try {
+			sent = await send(files, note);
+		} catch (error) {
+			if (files.length === 0 || !isDiscordError(error, RESTJSONErrorCodes.RequestEntityTooLarge)) {
+				throw error;
+			}
+
+			note = oversizedNote(attachments);
+			sent = await send([], note);
+		}
+
+		if (note) this.rememberNote(sent.id, note);
 
 		return sent.id;
+	}
+
+	private rememberNote(id: string, note: string): void {
+		const [oldest] = this.oversizedNotes.keys();
+
+		if (oldest && this.oversizedNotes.size >= MAX_REMEMBERED_NOTES) {
+			this.oversizedNotes.delete(oldest);
+		}
+
+		this.oversizedNotes.set(id, note);
 	}
 
 	async editMessage(edit: OutboundEdit): Promise<void> {
 		await this.withWebhook(await this.relayChannel(edit.remoteRoom), (webhook) =>
 			webhook.editMessage(edit.id, {
-				...this.editedContent(edit.markdown, edit.embeds),
+				...this.editedContent(edit.markdown, edit.embeds, this.oversizedNotes.get(edit.id)),
 				allowedMentions: { parse: [], users: mentionedUsers(edit.markdown) },
 				...(edit.remoteThread ? { threadId: edit.remoteThread } : {}),
 			}),
 		);
 	}
 
-	private editedContent(markdown: string, previews: OutboundEmbed[]) {
+	private editedContent(markdown: string, previews: OutboundEmbed[], note = "") {
 		const gif = loneGifUrl(markdown);
 		const gifEmbeds = gif ? [{ image: { url: gif } }] : [];
 
@@ -956,7 +989,7 @@ export class DiscordConnector
 		];
 
 		return {
-			content: gif ? "" : colibriToDiscordMarkdown(markdown),
+			content: contentWithNote(gif ? "" : markdown, note),
 			embeds,
 		};
 	}

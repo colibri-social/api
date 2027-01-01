@@ -131,6 +131,21 @@ describe("quote lines", () => {
 	});
 });
 
+describe("code block languages", () => {
+	const languageOf = (lang: string) => {
+		return parseMarkdown(`\`\`\`${lang}\ncode\n\`\`\``, []).facets[0]?.features[0];
+	};
+
+	it("keeps a language of up to 32 bytes", () => {
+		expect(languageOf("a".repeat(32))).toEqual({ ...CODEBLOCK, lang: "a".repeat(32) });
+	});
+
+	it("drops a language over 32 bytes and keeps the code block", () => {
+		expect(languageOf("a".repeat(36))).toEqual(CODEBLOCK);
+		expect(languageOf("ä".repeat(17))).toEqual(CODEBLOCK);
+	});
+});
+
 describe("blocks nested in a quote", () => {
 	it("keeps a heading sharing the quote's range as its own facet", () => {
 		const { text, facets } = parseMarkdown("> # title", []);

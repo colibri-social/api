@@ -65,6 +65,7 @@ const INLINE_MARKER: Partial<Record<MarkdownTokenKind, string>> = {
 };
 
 const encoder = new TextEncoder();
+const MAX_LANGUAGE_BYTES = 32;
 
 const offset = (node: { position?: { start: { offset?: number } } }): number => {
 	return node.position?.start.offset ?? 0;
@@ -477,12 +478,16 @@ const tokenizeUnquoted = (source: string): MarkdownToken[] => {
 	return tokens.sort((a, b) => a.content[0] - b.content[0]);
 };
 
+const fitsLanguage = (lang: string | undefined): lang is string => {
+	return !!lang && encoder.encode(lang).length <= MAX_LANGUAGE_BYTES;
+};
+
 const buildFeature = (token: MarkdownToken): Feature => {
 	switch (token.kind) {
 		case "codeblock":
 			return {
 				$type: "social.colibri.beta.richtext.facet#codeblock",
-				...(token.lang ? { lang: token.lang } : {}),
+				...(fitsLanguage(token.lang) ? { lang: token.lang } : {}),
 			};
 		case "link":
 			return {
