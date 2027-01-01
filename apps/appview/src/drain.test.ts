@@ -209,6 +209,7 @@ describe("the health route", () => {
 	let close: () => Promise<void> = async () => {};
 
 	afterEach(async () => {
+		vi.useRealTimers();
 		await close();
 	});
 
@@ -291,6 +292,58 @@ describe("the health route", () => {
 
 		expect(response.status).toBe(503);
 		expect(await response.json()).toMatchObject({ status: "degraded", database: "down" });
+	});
+
+	it("checks the database once for all requests within a second", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+
+		const pingLocal = vi.fn(async () => {});
+
+		const ctx = {
+			...fakeContext(),
+			database: { pingLocal } as unknown as AppContext["database"],
+		};
+
+		const request = await serve(ctx, false);
+
+		await Promise.all([request("/health"), request("/health")]);
+		vi.advanceTimersByTime(999);
+		await request("/health");
+
+		expect(pingLocal).toHaveBeenCalledTimes(1);
+
+		vi.advanceTimersByTime(1);
+		await request("/health");
+
+		expect(pingLocal).toHaveBeenCalledTimes(2);
+	});
+
+	it("checks the database again right after a failure", async () => {
+		const pingLocal = vi.fn(async () => {});
+
+		pingLocal.mockRejectedValueOnce(new Error("connection refused"));
+
+		const ctx = {
+			...fakeContext(),
+			database: { pingLocal } as unknown as AppContext["database"],
+		};
+
+		const request = await serve(ctx, false);
+
+		expect((await request("/health")).status).toBe(503);
+		expect((await request("/health")).status).toBe(200);
+		expect(pingLocal).toHaveBeenCalledTimes(2);
+	});
+
+	it("reports draining right after a healthy answer", async () => {
+		const ctx = fakeContext();
+		const request = await serve(ctx, false);
+
+		expect((await request("/health")).status).toBe(200);
+
+		ctx.drain.begin(new Date("2026-11-07T14:00:00Z"));
+
+		expect((await request("/health")).status).toBe(503);
 	});
 
 	it("serves no XRPC routes on a node without the api role", async () => {

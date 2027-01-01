@@ -36,6 +36,7 @@ import { registerServerRoutes } from "./routes/server.js";
 import { registerThreadRoutes } from "./routes/thread.js";
 import { registerThreadWriteRoutes } from "./routes/thread-write.js";
 import { registerVoiceRoutes } from "./routes/voice.js";
+import { createTtlCache } from "./ttl-cache.js";
 import { respondWithError } from "./xrpc-errors.js";
 
 const BANNER = `           _ _ _          _                  _       _
@@ -55,6 +56,8 @@ Code: https://github.com/colibri-social/api
 Protocol: https://atproto.com
 `;
 
+const DATABASE_CHECK_TTL_MS = 1_000;
+
 export type AppServerOptions = {
 	api: boolean;
 };
@@ -67,6 +70,11 @@ export const createAppServer = (
 		payload: { jsonLimit: 1_000_000, blobLimit: 20 * 1024 * 1024 },
 		catchall: undefined,
 		rateLimits: rateLimitOptions(ctx.config),
+	});
+
+	const databaseChecks = createTtlCache<void>({
+		ttlMs: DATABASE_CHECK_TTL_MS,
+		maxEntries: 1,
 	});
 
 	const app = server.routes;
@@ -170,7 +178,7 @@ export const createAppServer = (
 			}
 
 			try {
-				await ctx.database.pingLocal();
+				await databaseChecks.get("local", () => ctx.database.pingLocal());
 			} catch (error) {
 				ctx.log.error({ err: error }, "health.databaseUnreachable");
 
