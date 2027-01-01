@@ -61,6 +61,7 @@ exec docker-entrypoint.sh postgres "$@" \
 	-c shared_buffers="${SHARED_BUFFERS:-${shared_buffers_mb}MB}" \
 	-c effective_cache_size="${EFFECTIVE_CACHE_SIZE:-$((memory_mb / 2))MB}" \
 	-c shared_preload_libraries=pg_stat_statements \
+	-c jit=off \
 	-c wal_compression=zstd \
 	-c checkpoint_timeout="${CHECKPOINT_TIMEOUT:-15min}" \
 	-c max_wal_size="${MAX_WAL_SIZE:-4GB}" \

@@ -11,6 +11,7 @@ services:
 
   postgres:
     image: postgres:18-alpine
+    command: ["postgres", "-c", "jit=off"]
     restart: unless-stopped
     environment:
       POSTGRES_USER: colibri
