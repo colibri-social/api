@@ -178,7 +178,8 @@ export const createDeclaredStore = (deps: DeclaredStoreDeps): DeclaredAppviews =
 
 				return appviewsOf(stored.value);
 			} catch (error) {
-				if (error instanceof XrpcError && error.code === "RecordNotFound") return [];
+				if (!(error instanceof XrpcError)) throw error;
+				if (error.code === "RecordNotFound" || error.isRepoUnavailable) return [];
 
 				throw error;
 			}

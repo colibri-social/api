@@ -1,7 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
+import { XrpcError } from "@colibri-social/space";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	appviewsOf,
 	createDeclaredAppviews,
+	createDeclaredStore,
 	DECLARED_FAILURE_TTL_MS,
 	DECLARED_RECHECK_MS,
 	DECLARED_TTL_MS,
@@ -95,6 +98,50 @@ describe("createDeclaredAppviews", () => {
 
 		await expect(declared.list(USER)).resolves.toEqual([HOME]);
 		expect(fetch).toHaveBeenCalledTimes(3);
+	});
+});
+
+describe("createDeclaredStore", () => {
+	let database: TestDatabase;
+
+	beforeEach(async () => {
+		database = await openTestDatabase();
+	});
+
+	afterEach(async () => {
+		await database.destroy();
+	});
+
+	const storeAnswering = (failure: XrpcError) => {
+		return createDeclaredStore({
+			database,
+			identity: {
+				resolveDid: async () => ({ pds: "https://pds.example" }) as never,
+			},
+			clientFor: () => ({
+				getPublicRecord: async () => {
+					throw failure;
+				},
+			}),
+		});
+	};
+
+	it.each([
+		["RecordNotFound", "no such record"],
+		["InvalidRequest", `Could not find repo: ${USER}`],
+		["RepoDeactivated", "the repo is deactivated"],
+	])("allows nothing when the PDS answers %s: %s", async (code, message) => {
+		const declared = storeAnswering(new XrpcError(400, code, message, "getRecord"));
+
+		await expect(declared.allows(USER, HOME)).resolves.toBe(false);
+	});
+
+	it("passes on other failures of the PDS", async () => {
+		const declared = storeAnswering(
+			new XrpcError(503, "UpstreamFailure", "down for maintenance", "getRecord"),
+		);
+
+		await expect(declared.allows(USER, HOME)).rejects.toThrow("down for maintenance");
 	});
 });
 
