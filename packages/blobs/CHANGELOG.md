@@ -1,5 +1,14 @@
 # @colibri-social/blobs
 
+## 0.5.13
+
+### Patch Changes
+
+- 337dab5: Image previews of animated AVIF files keep their animation, and links to them report their dimensions
+- Updated dependencies [8b71faf]
+- Updated dependencies [87899ad]
+  - @colibri-social/space@0.13.9
+
 ## 0.5.12
 
 ### Patch Changes

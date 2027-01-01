@@ -1,5 +1,34 @@
 # @colibri-social/appview
 
+## 2.49.30
+
+### Patch Changes
+
+- 71830b3: Fixes an error when the same reaction is stored twice at the same moment
+- 0c4539d: Requests from another AppView for an account whose repository is gone are refused instead of failing with an internal error
+- 107da34: Sentry request tracing is off by default, which saves CPU time on every request. Set `SENTRY_TRACING=true` on a node to turn it on
+- 065a40e: Unread markers and mention counts for joined threads in the unread status of a Space
+- 8b71faf: Failures of a Space's host are answered as a 502 instead of an internal error
+- 21d5c24: Profiles, handles, presence and activity are now looked up at the same time
+- 62eb5f2: Fixes an error when a device registers for push notifications twice at the same moment
+- d44f97e: Postgres now runs with JIT compilation off by default, which speeds up loading the newest messages in large channel and thread lists. The rollout restarts Postgres once on each node
+- 159f62d: `/health` checks the database at most once a second, so frequent probes cost less CPU time
+- 337dab5: Image previews of animated AVIF files keep their animation, and links to them report their dimensions
+- a08dc8e: Requests to PDSes and other services now identify the AppView with a `colibri-appview` user agent
+- 87899ad: A record that a Space's host refuses because of its message link is answered as a 400 instead of an internal error
+- Updated dependencies [71830b3]
+- Updated dependencies [8b71faf]
+- Updated dependencies [62eb5f2]
+- Updated dependencies [337dab5]
+- Updated dependencies [87899ad]
+  - @colibri-social/appview-db@0.29.14
+  - @colibri-social/projections@1.19.21
+  - @colibri-social/space@0.13.9
+  - @colibri-social/notifications@1.13.28
+  - @colibri-social/blobs@0.5.13
+  - @colibri-social/community@2.21.32
+  - @colibri-social/space-sync@0.10.18
+
 ## 2.49.29
 
 ### Patch Changes

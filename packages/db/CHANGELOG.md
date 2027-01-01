@@ -1,5 +1,11 @@
 # @colibri-social/appview-db
 
+## 0.29.14
+
+### Patch Changes
+
+- 71830b3: Fixes an error when the same reaction is stored twice at the same moment
+
 ## 0.29.13
 
 ### Patch Changes

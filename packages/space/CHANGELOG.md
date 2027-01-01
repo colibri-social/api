@@ -1,5 +1,12 @@
 # @colibri-social/space
 
+## 0.13.9
+
+### Patch Changes
+
+- 8b71faf: Failures of a Space's host are answered as a 502 instead of an internal error
+- 87899ad: A record that a Space's host refuses because of its message link is answered as a 400 instead of an internal error
+
 ## 0.13.8
 
 ### Patch Changes

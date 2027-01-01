@@ -1,5 +1,25 @@
 # @colibri-social/migrate
 
+## 1.0.118
+
+### Patch Changes
+
+- a08dc8e: Requests to PDSes and other services now identify the AppView with a `colibri-appview` user agent
+- Updated dependencies [71830b3]
+- Updated dependencies [0c4539d]
+- Updated dependencies [107da34]
+- Updated dependencies [065a40e]
+- Updated dependencies [8b71faf]
+- Updated dependencies [21d5c24]
+- Updated dependencies [62eb5f2]
+- Updated dependencies [d44f97e]
+- Updated dependencies [159f62d]
+- Updated dependencies [337dab5]
+- Updated dependencies [a08dc8e]
+- Updated dependencies [87899ad]
+  - @colibri-social/appview@2.49.30
+  - @colibri-social/community@2.21.32
+
 ## 1.0.117
 
 ### Patch Changes
