@@ -49,7 +49,7 @@ export const toXrpcError = (error: unknown): Error => {
 		if (error.isNotFound) return new InvalidRequestError(error.message, "NotFound");
 		if (error.isAuthFailure) return new InvalidRequestError(error.message, "Forbidden");
 
-		return new UpstreamFailureError(error.message, "UpstreamFailure");
+		return new UpstreamFailureError(error.message, "UpstreamFailure", { cause: error });
 	}
 
 	return error instanceof Error ? error : new Error(String(error));

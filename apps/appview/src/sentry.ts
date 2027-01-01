@@ -1,3 +1,4 @@
+import { XrpcError } from "@colibri-social/space";
 import * as Sentry from "@sentry/node";
 import type { Config } from "./config.js";
 import type { Logger } from "./logger.js";
@@ -107,6 +108,18 @@ export const isClientAbort = (error: unknown): boolean => {
 	return shape?.message === "aborted" && shape.code === "ECONNRESET";
 };
 
+export const upstreamTags = (error: unknown): Record<string, string | number> => {
+	const upstream = error instanceof Error && error.cause instanceof XrpcError ? error.cause : error;
+
+	if (!(upstream instanceof XrpcError)) return {};
+
+	return {
+		"upstream.status": upstream.status,
+		"upstream.code": upstream.code,
+		"upstream.method": upstream.method,
+	};
+};
+
 export const reportFailure = (
 	error: unknown,
 	context: { stage: string } & Record<string, string | number | undefined>,
@@ -117,7 +130,9 @@ export const reportFailure = (
 
 	Sentry.captureException(error, {
 		tags: Object.fromEntries(
-			Object.entries({ stage, ...rest }).filter(([, value]) => value !== undefined),
+			Object.entries({ stage, ...rest, ...upstreamTags(error) }).filter(
+				([, value]) => value !== undefined,
+			),
 		) as Record<string, string | number>,
 	});
 };

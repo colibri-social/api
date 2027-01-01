@@ -3,6 +3,7 @@ import { OAuthResolverError } from "@atproto/oauth-client-node";
 import { createServer, InvalidRequestError } from "@atproto/xrpc-server";
 import { XrpcError } from "@colibri-social/space";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toXrpcError } from "./errors.js";
 import { RetryLaterError, respondWithError } from "./xrpc-errors.js";
 
 let close: (() => Promise<void>) | null = null;
@@ -54,6 +55,21 @@ const serve = async () => {
 
 	app.get("/xrpc/test.upstreamDown", (_req, _res, next) => {
 		next(new XrpcError(502, "UpstreamFailure", "Bad Gateway", "putRecord"));
+	});
+
+	app.get("/xrpc/test.upstreamStatus/:status", (req, _res, next) => {
+		next(new XrpcError(Number(req.params.status), "UpstreamFailure", "refused", "putRecord"));
+	});
+
+	app.get("/xrpc/test.translatedStatus/:status", (req, _res, next) => {
+		const failure = new XrpcError(
+			Number(req.params.status),
+			"UpstreamFailure",
+			"refused",
+			"putRecord",
+		);
+
+		next(toXrpcError(failure));
 	});
 
 	app.get("/xrpc/test.oauthServerDown", (_req, _res, next) => {
@@ -208,6 +224,36 @@ describe("respondWithError", () => {
 			expect.objectContaining({ method: "putRecord" }),
 			"route.upstreamFailure",
 		);
+	});
+
+	it.each([
+		"upstreamStatus/500",
+		"upstreamStatus/503",
+		"upstreamStatus/522",
+		"translatedStatus/500",
+		"translatedStatus/503",
+		"translatedStatus/522",
+	])("answers %s as 502 without reporting it", async (route) => {
+		const { log, request } = await serve();
+
+		const response = await request(`/xrpc/test.${route}`);
+
+		expect(response.status).toBe(502);
+		expect(await response.json()).toMatchObject({ error: "UpstreamFailure" });
+		expect(log.error).not.toHaveBeenCalled();
+
+		expect(log.warn).toHaveBeenCalledWith(
+			{ method: "putRecord", reason: "refused" },
+			"route.upstreamFailure",
+		);
+	});
+
+	it.each(["upstreamStatus/400", "translatedStatus/400"])("still reports %s", async (route) => {
+		const { log, request } = await serve();
+
+		await request(`/xrpc/test.${route}`);
+
+		expect(log.error).toHaveBeenCalledOnce();
 	});
 
 	it("answers an unreachable OAuth server as 502 without reporting it", async () => {

@@ -1,5 +1,6 @@
+import { XrpcError } from "@colibri-social/space";
 import { describe, expect, it } from "vitest";
-import { isClientAbort, keepsTransaction, skipsTracing } from "./sentry.js";
+import { isClientAbort, keepsTransaction, skipsTracing, upstreamTags } from "./sentry.js";
 
 const transaction = (seconds: number, code?: number, status?: string) => {
 	return {
@@ -52,5 +53,24 @@ describe("isClientAbort", () => {
 		expect(isClientAbort(new Error("aborted"))).toBe(false);
 		expect(isClientAbort(reset)).toBe(false);
 		expect(isClientAbort(undefined)).toBe(false);
+	});
+});
+
+describe("upstreamTags", () => {
+	const upstream = new XrpcError(400, "InvalidRequest", "refused", "putRecord");
+
+	const tags = {
+		"upstream.status": 400,
+		"upstream.code": "InvalidRequest",
+		"upstream.method": "putRecord",
+	};
+
+	it("names the upstream answer behind an error", () => {
+		expect(upstreamTags(upstream)).toEqual(tags);
+		expect(upstreamTags(new Error("failed", { cause: upstream }))).toEqual(tags);
+	});
+
+	it("is empty for an error of our own", () => {
+		expect(upstreamTags(new Error("database went away"))).toEqual({});
 	});
 });

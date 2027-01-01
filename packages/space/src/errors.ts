@@ -17,6 +17,10 @@ export class XrpcError extends Error {
 		this.name = "XrpcError";
 	}
 
+	get isServerFailure(): boolean {
+		return this.status >= 500;
+	}
+
 	get isRateLimited(): boolean {
 		return this.status === 429;
 	}

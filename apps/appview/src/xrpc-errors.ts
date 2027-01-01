@@ -1,5 +1,10 @@
 import { OAuthResolverError } from "@atproto/oauth-client-node";
-import { InvalidRequestError, ResponseType, XRPCError } from "@atproto/xrpc-server";
+import {
+	InvalidRequestError,
+	ResponseType,
+	UpstreamFailureError,
+	XRPCError,
+} from "@atproto/xrpc-server";
 import { XrpcError } from "@colibri-social/space";
 import type { ErrorRequestHandler } from "express";
 import type { Logger } from "./logger.js";
@@ -58,7 +63,7 @@ const UPSTREAM_FAILED = "This Space's host isn't working right now. Try again la
 const isUpstreamFailure = (error: unknown): boolean => {
 	if (error instanceof OAuthResolverError) return true;
 
-	return error instanceof XrpcError && error.status === 502;
+	return error instanceof XrpcError && error.isServerFailure;
 };
 
 const asUpstreamFailure = (error: unknown): XRPCError | null => {
@@ -88,8 +93,15 @@ const asRetryLater = (error: unknown): RetryLaterError | null => {
 	return null;
 };
 
+const hostFailureBehind = (error: unknown): unknown => {
+	if (!(error instanceof UpstreamFailureError)) return error;
+
+	return error.cause instanceof XrpcError && error.cause.isServerFailure ? error.cause : error;
+};
+
 export const respondWithError = (log: Pick<Logger, "error" | "warn">): ErrorRequestHandler => {
-	return (error: unknown, _req, res, next) => {
+	return (thrown: unknown, _req, res, next) => {
+		const error = hostFailureBehind(thrown);
 		const retryLater = asRetryLater(error);
 		const upstreamTimeout = asUpstreamTimeout(error);
 		const upstreamFailure = asUpstreamFailure(error);
