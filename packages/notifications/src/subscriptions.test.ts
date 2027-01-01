@@ -139,3 +139,50 @@ describe("registerApns", () => {
 		expect(await listSubscriptionsForActor(deps, ACTOR)).toHaveLength(0);
 	});
 });
+
+describe("registering the same device twice at once", () => {
+	const actors = ["did:plc:alice", "did:plc:bob"];
+
+	const rows = () => {
+		return database.db.select().from(database.tables.pushSubscriptions);
+	};
+
+	it("leaves one web push subscription", async () => {
+		await Promise.all(
+			actors.map((actor) => {
+				return registerWebPush(deps, {
+					actor,
+					platform: "web",
+					endpoint: "https://push.example/shared",
+					p256dh: "key",
+					auth: "auth",
+				});
+			}),
+		);
+
+		expect(await rows()).toHaveLength(1);
+	});
+
+	it("leaves one fcm subscription", async () => {
+		await Promise.all(
+			actors.map((actor) => registerFcm(deps, { actor, platform: "android", token: "shared" })),
+		);
+
+		expect(await rows()).toHaveLength(1);
+	});
+
+	it("leaves one apns subscription", async () => {
+		await Promise.all(
+			actors.map((actor) => {
+				return registerApns(deps, {
+					actor,
+					platform: "ios",
+					token: "ABCDEF",
+					environment: "production",
+				});
+			}),
+		);
+
+		expect(await rows()).toHaveLength(1);
+	});
+});

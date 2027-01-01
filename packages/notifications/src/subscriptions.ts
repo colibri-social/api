@@ -30,119 +30,88 @@ export const registerWebPush = async (
 	deps: NotificationDeps,
 	input: RegisterWebPushInput,
 ): Promise<void> => {
-	const [existing] = await deps.db
-		.select({ id: deps.tables.pushSubscriptions.id })
-		.from(deps.tables.pushSubscriptions)
-		.where(
-			and(
-				eq(deps.tables.pushSubscriptions.provider, "webpush"),
-				eq(deps.tables.pushSubscriptions.endpoint, input.endpoint),
-			),
-		)
-		.limit(1);
+	const { pushSubscriptions } = deps.tables;
 
-	if (existing) {
-		await deps.db
-			.update(deps.tables.pushSubscriptions)
-			.set({
-				actor: input.actor,
-				platform: input.platform,
-				p256dh: input.p256dh,
-				auth: input.auth,
-			})
-			.where(eq(deps.tables.pushSubscriptions.id, existing.id));
-
-		return;
-	}
-
-	await deps.db.insert(deps.tables.pushSubscriptions).values({
-		id: nextId(),
+	const current = {
 		actor: input.actor,
-		provider: "webpush",
 		platform: input.platform,
-		endpoint: input.endpoint,
 		p256dh: input.p256dh,
 		auth: input.auth,
-		token: null,
-		createdAt: deps.now(),
-	});
+	};
+
+	await deps.db
+		.insert(pushSubscriptions)
+		.values({
+			...current,
+			id: nextId(),
+			provider: "webpush",
+			endpoint: input.endpoint,
+			token: null,
+			createdAt: deps.now(),
+		})
+		.onConflictDoUpdate({
+			target: [pushSubscriptions.provider, pushSubscriptions.endpoint],
+			set: current,
+		});
 };
 
 export const registerFcm = async (
 	deps: NotificationDeps,
 	input: RegisterFcmInput,
 ): Promise<void> => {
-	const [existing] = await deps.db
-		.select({ id: deps.tables.pushSubscriptions.id })
-		.from(deps.tables.pushSubscriptions)
-		.where(
-			and(
-				eq(deps.tables.pushSubscriptions.provider, "fcm"),
-				eq(deps.tables.pushSubscriptions.token, input.token),
-			),
-		)
-		.limit(1);
+	const { pushSubscriptions } = deps.tables;
 
-	if (existing) {
-		await deps.db
-			.update(deps.tables.pushSubscriptions)
-			.set({ actor: input.actor, platform: input.platform })
-			.where(eq(deps.tables.pushSubscriptions.id, existing.id));
-
-		return;
-	}
-
-	await deps.db.insert(deps.tables.pushSubscriptions).values({
-		id: nextId(),
+	const current = {
 		actor: input.actor,
-		provider: "fcm",
 		platform: input.platform,
-		endpoint: null,
-		p256dh: null,
-		auth: null,
-		token: input.token,
-		createdAt: deps.now(),
-	});
+	};
+
+	await deps.db
+		.insert(pushSubscriptions)
+		.values({
+			...current,
+			id: nextId(),
+			provider: "fcm",
+			endpoint: null,
+			p256dh: null,
+			auth: null,
+			token: input.token,
+			createdAt: deps.now(),
+		})
+		.onConflictDoUpdate({
+			target: [pushSubscriptions.provider, pushSubscriptions.token],
+			set: current,
+		});
 };
 
 export const registerApns = async (
 	deps: NotificationDeps,
 	input: RegisterApnsInput,
 ): Promise<void> => {
-	const token = input.token.toLowerCase();
+	const { pushSubscriptions } = deps.tables;
 
-	const [existing] = await deps.db
-		.select({ id: deps.tables.pushSubscriptions.id })
-		.from(deps.tables.pushSubscriptions)
-		.where(
-			and(
-				eq(deps.tables.pushSubscriptions.provider, "apns"),
-				eq(deps.tables.pushSubscriptions.token, token),
-			),
-		)
-		.limit(1);
-
-	if (existing) {
-		await deps.db
-			.update(deps.tables.pushSubscriptions)
-			.set({ actor: input.actor, platform: input.platform, environment: input.environment })
-			.where(eq(deps.tables.pushSubscriptions.id, existing.id));
-
-		return;
-	}
-
-	await deps.db.insert(deps.tables.pushSubscriptions).values({
-		id: nextId(),
+	const current = {
 		actor: input.actor,
-		provider: "apns",
 		platform: input.platform,
-		endpoint: null,
-		p256dh: null,
-		auth: null,
-		token,
 		environment: input.environment,
-		createdAt: deps.now(),
-	});
+	};
+
+	await deps.db
+		.insert(pushSubscriptions)
+		.values({
+			...current,
+			id: nextId(),
+			provider: "apns",
+			endpoint: null,
+			p256dh: null,
+			auth: null,
+			token: input.token.toLowerCase(),
+			createdAt: deps.now(),
+		})
+		.onConflictDoUpdate({
+			target: [pushSubscriptions.provider, pushSubscriptions.token],
+			set: current,
+		});
 };
 
 export const unregisterWebPush = async (
