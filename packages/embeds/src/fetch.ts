@@ -38,6 +38,24 @@ export type GuardedFetchResult = {
 	truncated: boolean;
 };
 
+export type GuardedStreamOptions = Omit<GuardedFetchOptions, "stopStreaming"> & {
+	onTruncated?: () => void;
+};
+
+export type GuardedStreamResult = {
+	statusCode: number;
+	headers: Record<string, string>;
+	url: URL;
+	chunks: () => AsyncGenerator<Buffer>;
+	discard: () => void;
+};
+
+type OpenedResponse = {
+	response: Dispatcher.ResponseData;
+	url: URL;
+	release: () => void;
+};
+
 const stripBrackets = (hostname: string): string => {
 	return hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
 };
@@ -207,97 +225,174 @@ function toEmbedFetchError(err: unknown): Error {
 	return notFetchable(`upstream connection failed: ${(err as Error)?.message ?? String(err)}`, err);
 }
 
+async function* limitChunks(
+	body: BodyStream,
+	maxBytes: number,
+	onTruncated?: () => void,
+): AsyncGenerator<Buffer> {
+	let remaining = maxBytes;
+
+	try {
+		for await (const rawChunk of body) {
+			const chunk = Buffer.isBuffer(rawChunk) ? rawChunk : Buffer.from(rawChunk as Uint8Array);
+
+			if (chunk.length > remaining) {
+				if (remaining > 0) yield chunk.subarray(0, remaining);
+
+				onTruncated?.();
+
+				return;
+			}
+
+			remaining -= chunk.length;
+			yield chunk;
+		}
+	} finally {
+		discardBody(body);
+	}
+}
+
+async function openGuarded(
+	rawUrl: string,
+	options: GuardedFetchOptions,
+	timeoutMs: number,
+	signal: AbortSignal,
+): Promise<OpenedResponse> {
+	const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
+	const resolveHost = options.resolveHost ?? defaultResolveHost;
+
+	let current = parseHttpUrl(rawUrl);
+
+	for (let attempt = 0; attempt <= maxRedirects; attempt++) {
+		assertScheme(current);
+
+		const resolved = await resolveAndValidate(current, resolveHost);
+
+		const ownsDispatcher = options.dispatcher === undefined;
+		const dispatcher = options.dispatcher ?? createPinnedDispatcher(current, resolved, timeoutMs);
+
+		const release = () => {
+			if (ownsDispatcher) dispatcher.close().catch(() => undefined);
+		};
+
+		let response: Dispatcher.ResponseData;
+
+		try {
+			response = await request(current, {
+				dispatcher,
+				method: (options.method ?? "GET") as Dispatcher.HttpMethod,
+				headers: {
+					"user-agent": USER_AGENT,
+					"accept-language": ACCEPT_LANGUAGE,
+					...options.headers,
+				},
+				body: options.body,
+				signal,
+			});
+		} catch (cause) {
+			if (ownsDispatcher) await dispatcher.close().catch(() => undefined);
+
+			throw toEmbedFetchError(cause);
+		}
+
+		if (!isRedirectStatus(response.statusCode)) return { response, url: current, release };
+
+		discardBody(response.body);
+		release();
+
+		if (attempt === maxRedirects) throw notFetchable("too many redirects");
+
+		const location = firstHeaderValue(response.headers.location);
+
+		if (!location) throw notFetchable("redirect response had no location header");
+
+		try {
+			current = new URL(location, current);
+		} catch (cause) {
+			throw notFetchable(`invalid redirect location '${location}'`, cause);
+		}
+	}
+
+	throw notFetchable("too many redirects");
+}
+
+const startTimeout = (timeoutMs: number, callerSignal?: AbortSignal) => {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(notFetchable("request timed out")), timeoutMs);
+
+	return {
+		signal: callerSignal ? AbortSignal.any([controller.signal, callerSignal]) : controller.signal,
+		clear: () => clearTimeout(timer),
+	};
+};
+
 export async function guardedFetch(
 	rawUrl: string,
 	options: GuardedFetchOptions = {},
 ): Promise<GuardedFetchResult> {
 	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-	const maxRedirects = options.maxRedirects ?? DEFAULT_MAX_REDIRECTS;
-	const maxResponseBytes = options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES;
-	const resolveHost = options.resolveHost ?? defaultResolveHost;
-
-	const timeoutController = new AbortController();
-
-	const timer = setTimeout(
-		() => timeoutController.abort(notFetchable("request timed out")),
-		timeoutMs,
-	);
-
-	const signal = options.signal
-		? AbortSignal.any([timeoutController.signal, options.signal])
-		: timeoutController.signal;
+	const timeout = startTimeout(timeoutMs, options.signal);
 
 	try {
-		let current = parseHttpUrl(rawUrl);
+		const { response, url, release } = await openGuarded(
+			rawUrl,
+			options,
+			timeoutMs,
+			timeout.signal,
+		);
 
-		for (let attempt = 0; attempt <= maxRedirects; attempt++) {
-			assertScheme(current);
+		const { buffer, truncated } = await readCapped(
+			response.body,
+			options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES,
+			options.stopStreaming,
+		);
 
-			const resolved = await resolveAndValidate(current, resolveHost);
+		release();
 
-			const ownsDispatcher = options.dispatcher === undefined;
-			const dispatcher = options.dispatcher ?? createPinnedDispatcher(current, resolved, timeoutMs);
-
-			let response: Dispatcher.ResponseData;
-
-			try {
-				response = await request(current, {
-					dispatcher,
-					method: (options.method ?? "GET") as Dispatcher.HttpMethod,
-					headers: {
-						"user-agent": USER_AGENT,
-						"accept-language": ACCEPT_LANGUAGE,
-						...options.headers,
-					},
-					body: options.body,
-					signal,
-				});
-			} catch (cause) {
-				if (ownsDispatcher) await dispatcher.close().catch(() => undefined);
-
-				throw toEmbedFetchError(cause);
-			}
-
-			if (isRedirectStatus(response.statusCode)) {
-				discardBody(response.body);
-
-				if (ownsDispatcher) dispatcher.close().catch(() => undefined);
-
-				if (attempt === maxRedirects) throw notFetchable("too many redirects");
-
-				const location = firstHeaderValue(response.headers.location);
-
-				if (!location) throw notFetchable("redirect response had no location header");
-
-				try {
-					current = new URL(location, current);
-				} catch (cause) {
-					throw notFetchable(`invalid redirect location '${location}'`, cause);
-				}
-
-				continue;
-			}
-
-			const { buffer, truncated } = await readCapped(
-				response.body,
-				maxResponseBytes,
-				options.stopStreaming,
-			);
-
-			if (ownsDispatcher) dispatcher.close().catch(() => undefined);
-
-			return {
-				statusCode: response.statusCode,
-				headers: flattenHeaders(response.headers),
-				url: current,
-				body: buffer,
-				truncated,
-			};
-		}
-
-		throw notFetchable("too many redirects");
+		return {
+			statusCode: response.statusCode,
+			headers: flattenHeaders(response.headers),
+			url,
+			body: buffer,
+			truncated,
+		};
 	} finally {
-		clearTimeout(timer);
+		timeout.clear();
+	}
+}
+
+export async function guardedStream(
+	rawUrl: string,
+	options: GuardedStreamOptions = {},
+): Promise<GuardedStreamResult> {
+	const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+	const timeout = startTimeout(timeoutMs, options.signal);
+
+	try {
+		const { response, url, release } = await openGuarded(
+			rawUrl,
+			options,
+			timeoutMs,
+			timeout.signal,
+		);
+
+		release();
+
+		return {
+			statusCode: response.statusCode,
+			headers: flattenHeaders(response.headers),
+			url,
+			chunks: () => {
+				return limitChunks(
+					response.body,
+					options.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES,
+					options.onTruncated,
+				);
+			},
+			discard: () => discardBody(response.body),
+		};
+	} finally {
+		timeout.clear();
 	}
 }
 
