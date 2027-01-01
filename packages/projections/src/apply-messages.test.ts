@@ -1,6 +1,6 @@
 import { tidAt, tidTime } from "@colibri-social/space";
 import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyChange, type SpaceChange } from "./apply.js";
 import {
 	COMMUNITY,
@@ -112,6 +112,73 @@ describe("bridged attribution", () => {
 
 		expect(byRkey.get("3lkreact1")).toEqual(customEmoji);
 		expect(byRkey.get("3lkreact2")).toBeNull();
+	});
+});
+
+describe("two writers storing the same reaction", () => {
+	const reaction = (rkey: string) => {
+		return put(TEXT_CHANNEL, MEMBER, "social.colibri.beta.reaction", rkey, {
+			$type: "social.colibri.beta.reaction",
+			emoji: "👍",
+			target: { did: MEMBER, rkey: "3mry5ybrkzc22" },
+		});
+	};
+
+	const loseToRival = async (): Promise<never> => {
+		const { reactions } = database.tables;
+		const [rival] = await database.db.select().from(reactions);
+
+		if (!rival) throw new Error("the rival reaction is missing");
+
+		await database.db.insert(reactions).values({ ...rival, rkey: "3lkreact2" });
+
+		throw new Error("the second reaction was stored");
+	};
+
+	afterEach(() => vi.restoreAllMocks());
+
+	it("tries again and keeps one reaction", async () => {
+		await applyChange(deps, reaction("3lkreact1"));
+
+		const transaction = vi.spyOn(database.db, "transaction").mockImplementationOnce(loseToRival);
+
+		await applyChange(deps, reaction("3lkreact2"));
+
+		const rows = await database.db.select().from(database.tables.reactions);
+
+		expect(transaction).toHaveBeenCalledTimes(2);
+		expect(rows.map((row) => row.rkey)).toEqual(["3lkreact2"]);
+	});
+
+	it("gives up after two more tries", async () => {
+		await applyChange(deps, reaction("3lkreact1"));
+
+		const transaction = vi.spyOn(database.db, "transaction").mockImplementation(loseToRival);
+
+		await expect(applyChange(deps, reaction("3lkreact2"))).rejects.toThrow("Failed query");
+
+		expect(transaction).toHaveBeenCalledTimes(3);
+	});
+
+	it("doesn't try again after another error", async () => {
+		const transaction = vi
+			.spyOn(database.db, "transaction")
+			.mockRejectedValue(new Error("database went away"));
+
+		await expect(applyChange(deps, reaction("3lkreact1"))).rejects.toThrow("database went away");
+
+		expect(transaction).toHaveBeenCalledOnce();
+	});
+
+	it("stores a reaction inside a surrounding transaction", async () => {
+		await database.db.transaction(async (tx) => {
+			await applyChange({ ...deps, db: tx }, reaction("3lkreact1"));
+			await applyChange({ ...deps, db: tx }, reaction("3lkreact2"));
+		});
+
+		const rows = await database.db.select().from(database.tables.reactions);
+
+		expect(rows.map((row) => row.rkey)).toEqual(["3lkreact2"]);
 	});
 });
 

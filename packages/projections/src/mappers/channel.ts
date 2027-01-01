@@ -1,3 +1,4 @@
+import { isUniqueViolation } from "@colibri-social/appview-db";
 import {
 	COLLECTIONS,
 	canonicalSpaceUris,
@@ -35,6 +36,7 @@ const bridgedFromKey = (attribution: { registration: string; remoteId: string } 
 export const MESSAGE_FUTURE_SLACK_MS = 15 * 60 * 1000;
 const STALE_CREATE_MS = 24 * 60 * 60 * 1000;
 const STALE_CREATE_REFUSAL = "message record key is more than a day older than its commit";
+const REACTION_RETRIES = 2;
 
 export type MessageTimeRef = Pick<RecordRef, "author" | "rkey" | "rev"> & {
 	space: Pick<RecordRef["space"], "authority">;
@@ -290,30 +292,42 @@ const sameReactionSlot = (a: ReactionSlot, b: ReactionSlot) => {
 	);
 };
 
-const upsertReaction = async (deps: ProjectionDeps, row: ReactionRow) => {
+const replaceReaction = async (deps: ProjectionDeps, row: ReactionRow) => {
 	const { reactions } = deps.tables;
 
-	await deps.db
-		.delete(reactions)
-		.where(
-			and(
-				eq(reactions.space, row.space),
-				eq(reactions.targetAuthor, row.targetAuthor),
-				eq(reactions.targetRkey, row.targetRkey),
-				eq(reactions.author, row.author),
-				eq(reactions.bridgedFrom, row.bridgedFrom),
-				eq(reactions.emoji, row.emoji),
-				ne(reactions.rkey, row.rkey),
-			),
-		);
+	await deps.db.transaction(async (tx) => {
+		await tx
+			.delete(reactions)
+			.where(
+				and(
+					eq(reactions.space, row.space),
+					eq(reactions.targetAuthor, row.targetAuthor),
+					eq(reactions.targetRkey, row.targetRkey),
+					eq(reactions.author, row.author),
+					eq(reactions.bridgedFrom, row.bridgedFrom),
+					eq(reactions.emoji, row.emoji),
+					ne(reactions.rkey, row.rkey),
+				),
+			);
 
-	await deps.db
-		.insert(reactions)
-		.values(row)
-		.onConflictDoUpdate({
-			target: [reactions.space, reactions.author, reactions.rkey],
-			set: row,
-		});
+		await tx
+			.insert(reactions)
+			.values(row)
+			.onConflictDoUpdate({
+				target: [reactions.space, reactions.author, reactions.rkey],
+				set: row,
+			});
+	});
+};
+
+const upsertReaction = async (deps: ProjectionDeps, row: ReactionRow) => {
+	for (let retries = REACTION_RETRIES; ; retries -= 1) {
+		try {
+			return await replaceReaction(deps, row);
+		} catch (error) {
+			if (retries === 0 || !isUniqueViolation(error)) throw error;
+		}
+	}
 };
 
 const parsedReaction = (value: unknown): social.colibri.beta.reaction.Main | null => {
