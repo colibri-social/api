@@ -1,6 +1,6 @@
 {
 	"name": "@colibri-social/appview",
-	"version": "2.49.30",
+	"version": "2.49.31",
 	"description": "The Colibri AppView server.",
 	"type": "module",
 	"private": true,
