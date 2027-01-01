@@ -9,6 +9,7 @@ import { ActorViews } from "../views/actor.js";
 import { ChannelViews, type LatePreviewTarget } from "../views/channel.js";
 import { CommunityViews } from "../views/community.js";
 import { ThreadViews } from "../views/thread.js";
+import { unreadThreadStatus } from "../views/thread-unread.js";
 import { handlePutReadCursors } from "./read-cursors.js";
 import type { RouteDeps } from "./types.js";
 
@@ -33,6 +34,22 @@ export const handleListSummaries = async (
 	}
 
 	return { summaries: await channels.summaries(community, callerDid, authz) };
+};
+
+export const handleListUnreadStatus = async (
+	ctx: AppContext,
+	channels: Pick<ChannelViews, "unreadStatus">,
+	callerDid: string,
+	params: { community?: string; limit?: number },
+) => {
+	const { community, limit } = params;
+
+	const [channelStatuses, threadStatuses] = await Promise.all([
+		channels.unreadStatus(callerDid, { community, limit }),
+		community ? unreadThreadStatus(ctx, callerDid, community) : [],
+	]);
+
+	return { statuses: [...channelStatuses, ...threadStatuses] };
 };
 
 const SLOW_PAGE_MS = 1_000;
@@ -187,12 +204,10 @@ export const registerChannelRoutes = ({ server, ctx, auth }: RouteDeps): void =>
 	route(server, social.colibri.beta.channel.listUnreadStatus, {
 		auth: auth.required,
 		handler: async ({ params, auth: caller }) => {
-			const statuses = await channels.unreadStatus(caller.credentials.did, {
-				community: params.community,
-				limit: params.limit,
-			});
-
-			return { encoding: "application/json" as const, body: { statuses } };
+			return {
+				encoding: "application/json" as const,
+				body: await handleListUnreadStatus(ctx, channels, caller.credentials.did, params),
+			};
 		},
 	});
 

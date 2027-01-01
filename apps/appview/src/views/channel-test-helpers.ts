@@ -20,7 +20,7 @@ export const LABELER = "did:plc:labelerlabelerlabelerlabl";
 export const OTHER_LABELER = "did:plc:notallowednotallowednota";
 export const CHANNEL_SKEY = "3lkchanneltest0";
 export const SPACE = channelSpace(COMMUNITY, SPACE_TYPES.channelText, CHANNEL_SKEY);
-const THREAD_SKEY = "3lkthreadtest00";
+export const THREAD_SKEY = "3lkthreadtest00";
 export const THREAD = threadSpace(COMMUNITY, THREAD_SKEY);
 export const SECOND_THREAD_SKEY = "3lkthreadtest01";
 export const SECOND_THREAD = threadSpace(COMMUNITY, SECOND_THREAD_SKEY);
@@ -89,12 +89,14 @@ export const putMovedLabel = async (
 	});
 };
 
-export const putThread = async (overrides: { space?: string; skey?: string } = {}) => {
+export const putThread = async (
+	overrides: Partial<typeof database.tables.threads.$inferInsert> = {},
+) => {
 	await database.db.insert(database.tables.threads).values({
-		space: overrides.space ?? THREAD,
+		space: THREAD,
 		community: COMMUNITY,
 		channel: SPACE,
-		skey: overrides.skey ?? THREAD_SKEY,
+		skey: THREAD_SKEY,
 		name: "side conversation",
 		createdBy: AUTHOR_A,
 		createdAt: NOW,
@@ -102,6 +104,7 @@ export const putThread = async (overrides: { space?: string; skey?: string } = {
 		visibleToMembers: [],
 		lastActivityAt: NOW,
 		indexedAt: NOW,
+		...overrides,
 	});
 };
 
