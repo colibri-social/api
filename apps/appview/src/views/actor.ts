@@ -243,6 +243,39 @@ export class ActorViews {
 		};
 	}
 
+	private async loadProfiles(dids: string[], refresh?: HydrateOptions["refresh"]) {
+		const cached = await this.cachedProfiles(dids);
+
+		const blocking = dids.filter((did) => {
+			return refresh?.has(did) || (!cached.get(did) && !recentlyMissed(did));
+		});
+
+		const stale = dids.filter((did) => {
+			const row = cached.get(did);
+
+			return (
+				!!row &&
+				!refresh?.has(did) &&
+				!recentlyMissed(did) &&
+				Date.now() - new Date(row.fetchedAt).getTime() > CACHE_TTL_MS
+			);
+		});
+
+		this.refreshInBackground(stale);
+
+		const entries = await mapWithConcurrency(
+			blocking,
+			this.ctx.config.PROFILE_FETCH_CONCURRENCY,
+			async (did) => [did, await this.fetchProfile(did)] as const,
+		);
+
+		const fetched = new Map(
+			entries.flatMap(([did, profile]) => (profile ? [[did, profile] as const] : [])),
+		);
+
+		return { cached, fetched };
+	}
+
 	async hydrate(
 		dids: readonly string[],
 		options: HydrateOptions = {},
@@ -251,40 +284,13 @@ export class ActorViews {
 
 		if (unique.length === 0) return new Map();
 
-		const cached = await this.cachedProfiles(unique);
-
-		const blocking = unique.filter((did) => {
-			return options.refresh?.has(did) || (!cached.get(did) && !recentlyMissed(did));
-		});
-
-		const stale = unique.filter((did) => {
-			const row = cached.get(did);
-
-			return (
-				!!row &&
-				!options.refresh?.has(did) &&
-				!recentlyMissed(did) &&
-				Date.now() - new Date(row.fetchedAt).getTime() > CACHE_TTL_MS
-			);
-		});
-
-		this.refreshInBackground(stale);
-
-		const [fetchedEntries, activities, handles, presenceRows, voices] = await Promise.all([
-			mapWithConcurrency(
-				blocking,
-				this.ctx.config.PROFILE_FETCH_CONCURRENCY,
-				async (did) => [did, await this.fetchProfile(did)] as const,
-			),
+		const [{ cached, fetched }, activities, handles, presenceRows, voices] = await Promise.all([
+			this.loadProfiles(unique, options.refresh),
 			loadActivities(this.ctx, unique),
 			this.ctx.identity.resolveVerifiedHandles(unique).catch(() => new Map<string, null>()),
 			this.presenceRows(unique),
 			options.voiceIn ? loadVoiceStates(this.ctx, unique) : new Map<string, VoiceState>(),
 		]);
-
-		const fetched = new Map(
-			fetchedEntries.flatMap(([did, profile]) => (profile ? [[did, profile] as const] : [])),
-		);
 
 		const out = new Map<string, ProfileView>();
 

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppContext } from "../context.js";
 import { createOptionalWrites } from "../optional-writes.js";
 import { ActorViews } from "./actor.js";
-import { forgetProfileMisses } from "./profile-refresh.js";
+import { forgetProfileMisses, recentlyMissed } from "./profile-refresh.js";
 
 const ACTOR = "did:plc:7fkdlwjqmzcuvvpjbztkaaaa";
 const PDS = "https://pds.test";
@@ -96,6 +96,38 @@ describe("ActorViews.hydrate", () => {
 		expect(profile.avatar).toContain(AVATAR_CID);
 		await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
 		expect((await cachedRow())?.fetchedAt).toBe(STALE);
+	});
+
+	it("looks up handles, presence, activity and voice while the cached profiles load", async () => {
+		let release: () => void = () => {};
+
+		const held = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+
+		const fresh = { ...(await cachedRow()), fetchedAt: new Date().toISOString() };
+		const rows = new Map([[ACTOR, fresh]]);
+		const internals = views as unknown as { cachedProfiles: () => Promise<typeof rows> };
+
+		vi.spyOn(internals, "cachedProfiles").mockImplementation(async () => {
+			await held;
+
+			return rows;
+		});
+
+		const handles = vi.spyOn(ctx.identity, "resolveVerifiedHandles");
+		const select = vi.spyOn(database.db, "select");
+		const pending = views.hydrate([ACTOR], { voiceIn: "did:plc:space" });
+
+		await vi.waitFor(() => expect(select).toHaveBeenCalledTimes(3));
+		expect(handles).toHaveBeenCalledTimes(1);
+
+		release();
+
+		const profile = (await pending).get(ACTOR);
+
+		expect(profile?.displayName).toBe("Alice");
+		expect(profile?.handle).toBe("alice.test");
 	});
 
 	it("asks a blocked PDS for nothing", async () => {
@@ -199,6 +231,7 @@ describe("ActorViews.hydrate", () => {
 		respondWith(() => json(429, { error: "RateLimitExceeded", message: "slow down" }));
 
 		expect((await views.one(ACTOR)).isBot).toBe(false);
+		await vi.waitFor(() => expect(recentlyMissed(ACTOR)).toBe(true));
 	});
 
 	it("treats a missing record as an empty profile and caches it", async () => {
