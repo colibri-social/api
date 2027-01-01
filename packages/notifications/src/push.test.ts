@@ -442,6 +442,20 @@ describe("delivery with place, badge and read action", () => {
 			seenAt: overrides.seenAt ?? null,
 		};
 
+		await database.db
+			.insert(database.tables.messages)
+			.values({
+				space: row.space,
+				author: row.messageAuthor,
+				rkey: row.messageRkey,
+				placement: row.messagePlacement ?? row.messageRkey,
+				community: row.community,
+				text: "hello",
+				createdAt: NOW,
+				indexedAt: NOW,
+			})
+			.onConflictDoNothing();
+
 		await database.db.insert(database.tables.notifications).values(row);
 
 		return row;

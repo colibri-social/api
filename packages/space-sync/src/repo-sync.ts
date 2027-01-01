@@ -393,13 +393,23 @@ export class RepoSync {
 			unchanged.has(storedKey(put)) ? { ...put, replayed: true } : { ...put, recovered: true },
 		);
 
+		const kept = new Set(verified.records.map(recordKey));
+
+		const deletes = held
+			.filter((record) => !kept.has(recordKey(record)))
+			.map(({ collection, rkey }) => ({ collection, rkey }));
+
 		return {
 			kind: "recovered",
-			change: { space, author, puts, deletes: [] },
+			change: { space, author, puts, deletes },
 			appliedRev: verified.commit.rev,
 		};
 	}
 }
+
+const recordKey = ({ collection, rkey }: RecordDelete): string => {
+	return `${collection}/${rkey}`;
+};
 
 const storedKey = (record: StoredRecord): string => {
 	return `${record.collection}/${record.rkey}/${record.cid}`;

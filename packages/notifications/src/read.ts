@@ -81,6 +81,12 @@ export type LabelIndex = Map<string, Map<string, CurrentLabel[]>>;
 
 type SuppressedRows = { rows: NotificationRow[]; labels: LabelIndex };
 
+const KEY_SEP = "\u0000";
+
+const messageKey = (space: string, author: string, rkey: string): string => {
+	return `${space}${KEY_SEP}${author}${KEY_SEP}${rkey}`;
+};
+
 const groupBySpace = (rows: readonly NotificationRow[]): Map<string, SpaceGroup> => {
 	const groups = new Map<string, SpaceGroup>();
 
@@ -193,6 +199,35 @@ const withoutBlocked = async (
 	);
 };
 
+const withoutDeleted = async (
+	deps: NotificationDeps,
+	rows: readonly NotificationRow[],
+): Promise<NotificationRow[]> => {
+	const local = rows.filter((row) => !row.originAppview);
+
+	if (local.length === 0) return [...rows];
+
+	const { messages } = deps.tables;
+
+	const found = await deps.db
+		.select({ space: messages.space, author: messages.author, rkey: messages.rkey })
+		.from(messages)
+		.where(
+			and(
+				anyOf(messages.space, [...new Set(local.map((row) => row.space))]),
+				anyOf(messages.author, [...new Set(local.map((row) => row.messageAuthor))]),
+				anyOf(messages.rkey, [...new Set(local.map((row) => row.messageRkey))]),
+			),
+		);
+
+	const present = new Set(found.map((row) => messageKey(row.space, row.author, row.rkey)));
+
+	return rows.filter(
+		(row) =>
+			row.originAppview || present.has(messageKey(row.space, row.messageAuthor, row.messageRkey)),
+	);
+};
+
 const suppress = async (
 	deps: NotificationDeps,
 	rows: readonly NotificationRow[],
@@ -203,7 +238,11 @@ const suppress = async (
 
 	if (unblocked.length === 0) return { rows: [], labels: new Map() };
 
-	const visible = await withoutUnreadable(deps, unblocked);
+	const existing = await withoutDeleted(deps, unblocked);
+
+	if (existing.length === 0) return { rows: [], labels: new Map() };
+
+	const visible = await withoutUnreadable(deps, existing);
 
 	if (visible.length === 0) return { rows: [], labels: new Map() };
 
@@ -540,12 +579,6 @@ const fallbackProfile = (did: string): ProfileView => {
 		isBot: false,
 		syncBluesky: false,
 	};
-};
-
-const KEY_SEP = "\u0000";
-
-const messageKey = (space: string, author: string, rkey: string): string => {
-	return `${space}${KEY_SEP}${author}${KEY_SEP}${rkey}`;
 };
 
 const loadMessages = async (

@@ -1,5 +1,6 @@
 import { openTestDatabase, type TestDatabase } from "@colibri-social/appview-db";
 import { COLLECTIONS, channelSpace, LABEL_VALUES, threadSpace } from "@colibri-social/lexicons";
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { NotificationDeps } from "./deps.js";
 import { nextId } from "./id.js";
@@ -26,18 +27,21 @@ let database: TestDatabase;
 let deps: NotificationDeps;
 let readable: Set<string> | null;
 
-const insertMessage = async (rkey: string, text = "hello world") => {
-	await database.db.insert(database.tables.messages).values({
-		space: CHANNEL,
-		author: AUTHOR,
-		rkey,
-		placement: rkey,
-		community: COMMUNITY,
-		text,
-		facets: null,
-		createdAt: "2026-08-23T00:00:00.000Z",
-		indexedAt: "2026-08-23T00:00:00.000Z",
-	});
+const insertMessage = async (rkey: string, text = "hello world", author = AUTHOR) => {
+	await database.db
+		.insert(database.tables.messages)
+		.values({
+			space: CHANNEL,
+			author,
+			rkey,
+			placement: rkey,
+			community: COMMUNITY,
+			text,
+			facets: null,
+			createdAt: "2026-08-23T00:00:00.000Z",
+			indexedAt: "2026-08-23T00:00:00.000Z",
+		})
+		.onConflictDoNothing();
 };
 
 const insertLabel = async (subjectRkey: string, val: string, negated = false) => {
@@ -64,6 +68,9 @@ const insertNotification = async (
 	}> = {},
 ) => {
 	const id = overrides.id ?? nextId();
+	const messageRkey = overrides.messageRkey ?? id;
+
+	await insertMessage(messageRkey);
 
 	await database.db.insert(database.tables.notifications).values({
 		id,
@@ -73,7 +80,7 @@ const insertNotification = async (
 		space: CHANNEL,
 		author: AUTHOR,
 		messageAuthor: AUTHOR,
-		messageRkey: overrides.messageRkey ?? id,
+		messageRkey,
 		mentionRole: null,
 		indexedAt: overrides.indexedAt ?? "2026-08-23T00:00:00.000Z",
 		seenAt: overrides.seenAt ?? null,
@@ -207,6 +214,8 @@ describe("a blocked author", () => {
 	});
 
 	it("only affects the person who blocked", async () => {
+		await insertMessage("3lkmsg2", "hello world", RECIPIENT);
+
 		await database.db.insert(database.tables.notifications).values({
 			id: nextId(),
 			recipient: AUTHOR,
@@ -222,6 +231,35 @@ describe("a blocked author", () => {
 		});
 
 		expect(await unreadCount(deps, AUTHOR)).toBe(1);
+	});
+});
+
+describe("a notification whose message is gone", () => {
+	beforeEach(async () => {
+		await insertNotification({ messageRkey: "3lkgone" });
+		await insertNotification({ messageRkey: "3lkkept" });
+
+		await database.db
+			.delete(database.tables.messages)
+			.where(eq(database.tables.messages.rkey, "3lkgone"));
+	});
+
+	it("leaves the unread count, the badge and the list", async () => {
+		expect(await unreadCount(deps, RECIPIENT)).toBe(1);
+		expect(await badgeCount(deps, RECIPIENT)).toBe(1);
+
+		const { notifications } = await listNotifications(deps, RECIPIENT);
+
+		expect(notifications.map((row) => row.messageRkey)).toEqual(["3lkkept"]);
+	});
+
+	it("stays when another AppView delivered it", async () => {
+		await database.db
+			.update(database.tables.notifications)
+			.set({ originAppview: "did:web:market.example" })
+			.where(eq(database.tables.notifications.messageRkey, "3lkgone"));
+
+		expect(await unreadCount(deps, RECIPIENT)).toBe(2);
 	});
 });
 
@@ -469,7 +507,6 @@ describe("hydrateNotifications", () => {
 		const [view] = await hydrateNotifications(deps, rows, { hydrate: async () => new Map() });
 
 		expect(view?.author.did).toBe(AUTHOR);
-		expect(view?.message).toBeUndefined();
 	});
 
 	it("resolves a bridged author for the notification and its embedded message", async () => {

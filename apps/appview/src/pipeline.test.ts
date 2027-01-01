@@ -1979,6 +1979,24 @@ describe("voice channel pushes", () => {
 		};
 	};
 
+	const emitMentionBoth = async (space: string) => {
+		const change = mentionBoth(space);
+		const rkey = change.puts[0]?.rkey ?? "";
+
+		await database.db.insert(database.tables.messages).values({
+			space,
+			author: AUTHOR,
+			rkey,
+			placement: rkey,
+			community: COMMUNITY,
+			text: "ab",
+			createdAt: NOW,
+			indexedAt: NOW,
+		});
+
+		emit(change);
+	};
+
 	it("notifies about a voice channel message without pushing it to anyone", async () => {
 		voicePresence.set(LISTENER, VOICE);
 
@@ -1987,7 +2005,7 @@ describe("voice channel pushes", () => {
 			channelSpace(COMMUNITY, SPACE_TYPES.channelVoice, "3lkothervoice"),
 		);
 
-		emit(mentionBoth(VOICE));
+		await emitMentionBoth(VOICE);
 
 		await vi.waitFor(() =>
 			expect(
@@ -2043,7 +2061,7 @@ describe("voice channel pushes", () => {
 	});
 
 	it("pushes a text channel message to everyone it notifies, wherever they are connected", async () => {
-		emit(mentionBoth(SPACE));
+		await emitMentionBoth(SPACE);
 
 		await vi.waitFor(() =>
 			expect([...pushed.notified].sort()).toEqual([ELSEWHERE, LISTENER].sort()),
@@ -2058,7 +2076,7 @@ describe("voice channel pushes", () => {
 			seenAt: new Date().toISOString(),
 		});
 
-		emit(mentionBoth(SPACE));
+		await emitMentionBoth(SPACE);
 
 		await vi.waitFor(() =>
 			expect(

@@ -486,6 +486,7 @@ describe("markReadFromNotification", () => {
 	};
 
 	it("moves the read cursor, marks the channel's notifications seen and tells every session", async () => {
+		await insertMessage(CHANNEL, "3lkmessagex3");
 		await insertNotification("n1", CHANNEL, "3lkmessagex1");
 		await insertNotification("n2", CHANNEL, "3lkmessagex2");
 		await insertNotification("n3", CHANNEL, "3lkmessagex3");

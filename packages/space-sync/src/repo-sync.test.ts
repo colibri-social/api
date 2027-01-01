@@ -568,6 +568,25 @@ describe("failures", () => {
 		]);
 	});
 
+	it("reports records the repo no longer holds as deleted when it recovers", async () => {
+		const { store } = await seeded();
+		const records = await cidsFor([message("3b", "world")]);
+
+		const { sync } = syncerFor(
+			{
+				opsError: new XrpcError(400, "CursorNotFound", "gone", "listRepoOps"),
+				car: () => starFor(records, REV9),
+			},
+			store,
+		);
+
+		const outcome = await sync.sync(SPACE, AUTHOR);
+
+		expect(outcome.kind === "recovered" && outcome.change.deletes).toEqual([
+			{ collection: MESSAGE, rkey: "3a" },
+		]);
+	});
+
 	it("drops a repo whose account is gone", async () => {
 		const { store, cursors } = await seeded();
 
