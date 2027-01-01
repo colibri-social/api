@@ -1,5 +1,16 @@
 # @colibri-social/projections
 
+## 1.19.21
+
+### Patch Changes
+
+- 71830b3: Fixes an error when the same reaction is stored twice at the same moment
+- Updated dependencies [71830b3]
+- Updated dependencies [8b71faf]
+- Updated dependencies [87899ad]
+  - @colibri-social/appview-db@0.29.14
+  - @colibri-social/space@0.13.9
+
 ## 1.19.20
 
 ### Patch Changes

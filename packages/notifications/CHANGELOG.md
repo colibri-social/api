@@ -1,5 +1,17 @@
 # @colibri-social/notifications
 
+## 1.13.28
+
+### Patch Changes
+
+- 62eb5f2: Fixes an error when a device registers for push notifications twice at the same moment
+- Updated dependencies [71830b3]
+- Updated dependencies [8b71faf]
+- Updated dependencies [87899ad]
+  - @colibri-social/appview-db@0.29.14
+  - @colibri-social/projections@1.19.21
+  - @colibri-social/space@0.13.9
+
 ## 1.13.27
 
 ### Patch Changes

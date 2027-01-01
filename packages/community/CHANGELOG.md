@@ -1,5 +1,16 @@
 # @colibri-social/community
 
+## 2.21.32
+
+### Patch Changes
+
+- Updated dependencies [71830b3]
+- Updated dependencies [8b71faf]
+- Updated dependencies [87899ad]
+  - @colibri-social/appview-db@0.29.14
+  - @colibri-social/projections@1.19.21
+  - @colibri-social/space@0.13.9
+
 ## 2.21.31
 
 ### Patch Changes
