@@ -1,5 +1,11 @@
 # @colibri-social/space-sync
 
+## 0.10.19
+
+### Patch Changes
+
+- f2365bf: Removes a ping from the inbox, the unread count and the app badge once its message is deleted
+
 ## 0.10.18
 
 ### Patch Changes

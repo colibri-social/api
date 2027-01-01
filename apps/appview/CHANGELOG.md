@@ -1,5 +1,14 @@
 # @colibri-social/appview
 
+## 2.49.32
+
+### Patch Changes
+
+- f2365bf: Removes a ping from the inbox, the unread count and the app badge once its message is deleted
+- Updated dependencies [f2365bf]
+  - @colibri-social/notifications@1.13.29
+  - @colibri-social/space-sync@0.10.19
+
 ## 2.49.31
 
 ### Patch Changes
