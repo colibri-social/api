@@ -50,6 +50,39 @@ export const isResizableImage = (mimeType: string): boolean => {
 	return RESIZABLE_MIME_TYPES.has(mimeType as AllowedMimeType);
 };
 
+const BRAND_BYTES = 4;
+const MAJOR_BRAND_OFFSET = 8;
+const COMPATIBLE_BRANDS_OFFSET = 16;
+
+const isAvifSequence = (bytes: Uint8Array): boolean => {
+	const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+	if (buffer.length < COMPATIBLE_BRANDS_OFFSET) return false;
+	if (buffer.toString("latin1", 4, 8) !== "ftyp") return false;
+
+	const end = Math.min(buffer.readUInt32BE(0), buffer.length);
+
+	const brandAt = (offset: number) => {
+		return buffer.toString("latin1", offset, offset + BRAND_BYTES);
+	};
+
+	if (brandAt(MAJOR_BRAND_OFFSET) === "avis") return true;
+
+	for (let at = COMPATIBLE_BRANDS_OFFSET; at + BRAND_BYTES <= end; at += BRAND_BYTES) {
+		if (brandAt(at) === "avis") return true;
+	}
+
+	return false;
+};
+
+const asStillAvif = (bytes: Uint8Array): Uint8Array => {
+	const still = Buffer.from(bytes);
+
+	still.write("avif", MAJOR_BRAND_OFFSET, "latin1");
+
+	return still;
+};
+
 type Bounds = {
 	width: number;
 	height: number;
@@ -107,12 +140,15 @@ export const renderVariant = async (
 		return { bytes, mimeType };
 	}
 
+	if (isAvifSequence(bytes)) return { bytes, mimeType: "image/avif" };
+
 	return imageJobs.run(() => resize(bytes, mimeType, variant));
 };
 
 export const dimensionsOf = async (bytes: Uint8Array): Promise<Dimensions | null> => {
 	try {
-		const metadata = await imageJobs.run(() => sharp(bytes).metadata());
+		const readable = isAvifSequence(bytes) ? asStillAvif(bytes) : bytes;
+		const metadata = await imageJobs.run(() => sharp(readable).metadata());
 		const width = metadata.width;
 		const height = metadata.pageHeight ?? metadata.height;
 

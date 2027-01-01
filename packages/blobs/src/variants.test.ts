@@ -26,6 +26,19 @@ const animatedGif = async (width: number, height: number, frames: number) => {
 		.toBuffer();
 };
 
+const ANIMATED_AVIF = Buffer.from(
+	"AAAALGZ0eXBhdmlzAAAAAGF2aXNhdmlmbXNmMWlzbzhtaWYxbWlhZk1BMUIAAAD5bWV0YQAAAAAAAAAvaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAFBpY3R1cmVIYW5kbGVyAAAAAA5waXRtAAAAAAABAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAA/sAAAFjAAAAKGlpbmYAAAAAAAEAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAAGppcHJwAAAAS2lwY28AAAAUaXNwZQAAAAAAAABAAAAAQAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAATY29scm5jbHgAAgACAAIAAAAAF2lwbWEAAAAAAAAAAQABBAECgwQAAALObW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAAlgAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlp0cmFrAAAAaHRraGQBAAADAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAf/////////8AAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAEAAAABAAAAAAAAkZWR0cwAAABxlbHN0AAAAAQAAAAEAAAJYAAAAAAABAAAAAAHGbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAAoAAAAGABVxAAAAAAAL2hkbHIAAAAAAAAAAHBpY3QAAAAAAAAAAAAAAABQaWN0dXJlSGFuZGxlcgAAAAFvbWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAABL3N0YmwAAACcc3RzZAAAAAAAAAABAAAAjGF2MDEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAQABAAEgAAABIAAAAAAAAAAEXTGF2YzYzLjI0LjEwMCBsaWJzdnRhdjEAAAAAAAAAAAAY//8AAAAMYXYxQ4EADAAAAAAKZmllbAEAAAAAEHBhc3AAAAABAAAAAQAAABBjY3N0AAAAAHwAAAAAAAAYc3R0cwAAAAAAAAABAAAAAwAACAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAAA9zZHRwAAAAACAYEAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAwAAAAEAAAAgc3RzegAAAAAAAAAAAAAAAwAAAWMAAAA1AAAAAwAAABRzdGNvAAAAAAAAAAEAAAP7AAABo21kYXQKCwIAAAVVf/xq+YBAMtMCFAC14JDdL+vHFyn5cfBFdwDs8G2XVPkikwnGbm0eRD3dwoj2XcFz3i8T7WDaNxiNwTRKOlCpXWNU+DL3q8dnIYVf2Yh9DfsAtQSPcvwbpW/hW832wtJi2W/spvqtAjfBBpbDsCYkuCa1RImBt3lYrApqIx96uRF7vNjZBX0OBflGzU98SjDAiWNyqQkO1EOmA0lle6oT0KpaoJxllaqrZkqtqW6aGDePXOfpjZtL3Dkj1otVlviheVEUs0iH1yDonA9SsvIVs5Npw2WJjIzq3Red/Sziwc8jbmRYHPCkUIBh3Zm46ciMgT1Nck+ZVUREYghiWJHN7fezUSaBv13ITgl2fMsCctxOn6fDUPGELjGw52xQPLTqqFZmzpKk6O9Qmz34HCDnBI3uozDrgBU/fHl8udvb748NW6QfTqtpNLHSRA9f/R1fe189xQp+6it1p9/QMiAoAgBAAAAd7QIIEEAz7wDAAMpXPYZZM9Qv8v4qQT9xgDIRMAIAAABJO+AAAAY+IAwAl8AaAZg=",
+	"base64",
+);
+
+const withMajorBrand = (bytes: Uint8Array, brand: string) => {
+	const copy = Buffer.from(bytes);
+
+	copy.write(brand, 8, "latin1");
+
+	return copy;
+};
+
 describe("renderVariant", () => {
 	it("returns the original bytes untouched for the full variant", async () => {
 		const bytes = await stillImage(500, 500);
@@ -138,6 +151,27 @@ describe("renderVariant", () => {
 
 		expect(metadata.pages).toBe(3);
 	});
+
+	it("serves an animated AVIF as it is", async () => {
+		for (const bytes of [ANIMATED_AVIF, withMajorBrand(ANIMATED_AVIF, "avif")]) {
+			const rendered = await renderVariant(bytes, "image/avif", "timeline");
+
+			expect(rendered.mimeType).toBe("image/avif");
+			expect(rendered.bytes).toEqual(bytes);
+		}
+	});
+
+	it("resizes a still AVIF to WebP", async () => {
+		const still = await sharp(await stillImage(640, 480))
+			.avif()
+			.toBuffer();
+
+		const rendered = await renderVariant(still, "image/avif", "thumbnail");
+		const metadata = await sharp(rendered.bytes).metadata();
+
+		expect(rendered.mimeType).toBe("image/webp");
+		expect(metadata.width).toBe(320);
+	});
 });
 
 describe("dimensionsOf", () => {
@@ -151,6 +185,10 @@ describe("dimensionsOf", () => {
 		const gif = await animatedGif(120, 80, 4);
 
 		expect(await dimensionsOf(gif)).toEqual({ width: 120, height: 80 });
+	});
+
+	it("reports the dimensions of an animated AVIF", async () => {
+		expect(await dimensionsOf(ANIMATED_AVIF)).toEqual({ width: 64, height: 64 });
 	});
 
 	it("returns null for bytes that are not a decodable image", async () => {
