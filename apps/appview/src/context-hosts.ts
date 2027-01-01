@@ -16,6 +16,7 @@ import type { Logger } from "./logger.js";
 import { originRouteFetch } from "./outbound-fetch.js";
 import { rememberedCredentials } from "./remembered-credentials.js";
 import { drizzleCredentialStorage, drizzleNotifyTokens } from "./stores.js";
+import { appviewUserAgent, withUserAgent } from "./user-agent.js";
 
 export type HostAccessDeps = {
 	config: Config;
@@ -49,11 +50,14 @@ export const createHostAccess = async ({
 				onFallback: (error) => log.warn({ err: error }, "pds.localUnreachable"),
 			})
 		: config.PDS_ORIGIN_HOST
-			? originRouteFetch({
-					publicUrl: config.PDS_URL,
-					originHost: config.PDS_ORIGIN_HOST,
-					onFallback: (error) => log.warn({ err: error }, "pds.originUnreachable"),
-				})
+			? withUserAgent(
+					originRouteFetch({
+						publicUrl: config.PDS_URL,
+						originHost: config.PDS_ORIGIN_HOST,
+						onFallback: (error) => log.warn({ err: error }, "pds.originUnreachable"),
+					}),
+					appviewUserAgent(config.PUBLIC_URL),
+				)
 			: undefined;
 
 	const pdsFetchOption = pdsFetch ? { fetch: pdsFetch } : {};

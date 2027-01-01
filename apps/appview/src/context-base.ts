@@ -43,6 +43,7 @@ import { createOptionalWrites } from "./optional-writes.js";
 import { RateLimitReporter } from "./rate-limit-report.js";
 import { drizzleIdentityStore, drizzleStoredPreviews, drizzleSyncStore } from "./stores.js";
 import { localSyncControl, routedSyncControl } from "./sync-control.js";
+import { appviewUserAgent, installUserAgent } from "./user-agent.js";
 import type { VoiceRoster } from "./ws/voice.js";
 
 export type BaseContext = Awaited<ReturnType<typeof createBaseContext>>;
@@ -60,6 +61,8 @@ export const createBaseContext = async (
 	secrets: SecretBox,
 	log: Logger = createLogger(config),
 ) => {
+	installUserAgent(appviewUserAgent(config.PUBLIC_URL));
+
 	const database: Database = openDatabase({
 		url: config.DATABASE_URL,
 		...(config.DATABASE_AUTH_TOKEN ? { authToken: config.DATABASE_AUTH_TOKEN } : {}),

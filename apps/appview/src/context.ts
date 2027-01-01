@@ -32,6 +32,7 @@ import { count } from "./metrics.js";
 import { keepAliveFetch } from "./outbound-fetch.js";
 import { polyfillBlobIndex, polyfillBlobSource, polyfillBucket } from "./polyfill/blobs.js";
 import { turnCredentialsFor } from "./turn.js";
+import { appviewUserAgent, withUserAgent } from "./user-agent.js";
 import { createVideoArtworkClient } from "./video-artwork.js";
 import { createVoiceCalls } from "./voice-calls.js";
 
@@ -90,7 +91,7 @@ export const createContext = async (config: Config) => {
 			},
 		},
 		cache: new BlobCache({ maxBytes: config.BLOB_CACHE_MAX_BYTES }),
-		fetch: keepAliveFetch(),
+		fetch: withUserAgent(keepAliveFetch(), appviewUserAgent(config.PUBLIC_URL)),
 		onSource: (source, variant) => count("blobSources", { source, variant }),
 		...(config.BLOB_DISK_CACHE_MAX_BYTES > 0
 			? {
