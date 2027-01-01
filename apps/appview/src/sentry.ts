@@ -12,6 +12,11 @@ let handlingFatal = false;
 
 const SLOW_TRANSACTION_SECONDS = 1;
 
+type ReportingConfig = Pick<
+	Config,
+	"SENTRY_DSN" | "NODE_ENV" | "SENTRY_TRACING" | "SENTRY_TRACES_SAMPLE_RATE"
+>;
+
 type TransactionLike = {
 	start_timestamp?: number;
 	timestamp?: number;
@@ -43,6 +48,43 @@ export const keepsTransaction = (
 	return failed || duration >= SLOW_TRANSACTION_SECONDS || random() < sampleRate;
 };
 
+export const reportingOptions = (config: ReportingConfig, release: string): Sentry.NodeOptions => {
+	const logs = Sentry.pinoIntegration({
+		log: { levels: ["info", "warn", "error", "fatal"] },
+	});
+
+	const options: Sentry.NodeOptions = {
+		dsn: config.SENTRY_DSN,
+		environment: config.NODE_ENV,
+		release,
+		sendDefaultPii: false,
+		enableLogs: true,
+		beforeSend: (event) => dropQueryValues(event),
+	};
+
+	if (!config.SENTRY_TRACING) {
+		const untracedHttp = Sentry.httpIntegration({
+			spans: false,
+			disableIncomingRequestSpans: true,
+			maxIncomingRequestBodySize: "none",
+			trackIncomingRequestsAsSessions: false,
+		});
+
+		return { ...options, integrations: [logs, untracedHttp] };
+	}
+
+	return {
+		...options,
+		integrations: [logs],
+		tracesSampler: ({ name, attributes }) => {
+			return skipsTracing(name, attributes ?? {}) ? 0 : 1;
+		},
+		beforeSendTransaction: (event) => {
+			return keepsTransaction(event, config.SENTRY_TRACES_SAMPLE_RATE) ? event : null;
+		},
+	};
+};
+
 export const startErrorReporting = (
 	config: Config,
 	release: string,
@@ -50,21 +92,7 @@ export const startErrorReporting = (
 ): boolean => {
 	if (!config.SENTRY_DSN) return false;
 
-	Sentry.init({
-		dsn: config.SENTRY_DSN,
-		environment: config.NODE_ENV,
-		release,
-		sendDefaultPii: false,
-		enableLogs: true,
-		integrations: [Sentry.pinoIntegration({ log: { levels: ["info", "warn", "error", "fatal"] } })],
-		tracesSampler: ({ name, attributes }) => {
-			return skipsTracing(name, attributes ?? {}) ? 0 : 1;
-		},
-		beforeSend: (event) => dropQueryValues(event),
-		beforeSendTransaction: (event) => {
-			return keepsTransaction(event, config.SENTRY_TRACES_SAMPLE_RATE) ? event : null;
-		},
-	});
+	Sentry.init(reportingOptions(config, release));
 
 	Sentry.setTags(tags);
 	Sentry.setTag("appview.flavor", config.APPVIEW_FLAVOR);

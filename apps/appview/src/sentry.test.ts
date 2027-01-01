@@ -1,6 +1,13 @@
 import { XrpcError } from "@colibri-social/space";
-import { describe, expect, it } from "vitest";
-import { isClientAbort, keepsTransaction, skipsTracing, upstreamTags } from "./sentry.js";
+import * as Sentry from "@sentry/node";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+	isClientAbort,
+	keepsTransaction,
+	reportingOptions,
+	skipsTracing,
+	upstreamTags,
+} from "./sentry.js";
 
 const transaction = (seconds: number, code?: number, status?: string) => {
 	return {
@@ -14,6 +21,60 @@ const transaction = (seconds: number, code?: number, status?: string) => {
 		},
 	};
 };
+
+const startAndReport = async (tracing: boolean) => {
+	const reported: (string | undefined)[] = [];
+
+	const options = reportingOptions(
+		{
+			SENTRY_DSN: "http://key@127.0.0.1:9/1",
+			NODE_ENV: "test",
+			SENTRY_TRACING: tracing,
+			SENTRY_TRACES_SAMPLE_RATE: 0.1,
+		},
+		"appview@test",
+	);
+
+	const client = Sentry.init({
+		...options,
+		beforeSend: (event) => {
+			reported.push(event.exception?.values?.[0]?.value);
+
+			return null;
+		},
+	});
+
+	Sentry.captureException(new Error("broken"));
+	await Sentry.flush(1_000);
+
+	return { client, reported };
+};
+
+describe("reportingOptions", () => {
+	afterEach(async () => {
+		await Sentry.close(100);
+	});
+
+	it("reports errors without instrumenting requests and queries when tracing is off", async () => {
+		const { client, reported } = await startAndReport(false);
+
+		expect(reported).toEqual(["broken"]);
+		expect(client?.getOptions().tracesSampler).toBeUndefined();
+		expect(client?.getIntegrationByName("Http")).toBeDefined();
+		expect(client?.getIntegrationByName("Pino")).toBeDefined();
+		expect(client?.getIntegrationByName("Express")).toBeUndefined();
+		expect(client?.getIntegrationByName("Postgres")).toBeUndefined();
+	});
+
+	it("instruments requests and queries when tracing is on", async () => {
+		const { client, reported } = await startAndReport(true);
+
+		expect(reported).toEqual(["broken"]);
+		expect(client?.getOptions().tracesSampler).toBeDefined();
+		expect(client?.getIntegrationByName("Express")).toBeDefined();
+		expect(client?.getIntegrationByName("Postgres")).toBeDefined();
+	});
+});
 
 describe("skipsTracing", () => {
 	it("never traces the health check", () => {

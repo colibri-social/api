@@ -32,6 +32,7 @@ export const NODE_LOCAL_KEYS: ReadonlySet<string> = new Set([
 	"ANSIBLE_DIR",
 	"STACK_DIR",
 	"BACKUP_SSH_KEY_FILE",
+	"SENTRY_TRACING",
 	"METRICS_HOST",
 	"METRICS_PORT",
 	"BLOB_DISK_CACHE_DIR",

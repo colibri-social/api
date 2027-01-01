@@ -24,6 +24,8 @@ describe("isSharedKey", () => {
 		expect(isSharedKey("DATABASE_MAX_CONNECTIONS")).toBe(true);
 		expect(isSharedKey("DATABASE_WRITE_MAX_CONNECTIONS")).toBe(false);
 		expect(isSharedKey("POLYFILL_S3_ENDPOINT")).toBe(false);
+		expect(isSharedKey("SENTRY_TRACING")).toBe(false);
+		expect(isSharedKey("SENTRY_TRACES_SAMPLE_RATE")).toBe(true);
 		expect(isSharedKey("NOT_A_SETTING")).toBe(false);
 	});
 

@@ -10,6 +10,7 @@ import {
 } from "@colibri-social/notifications";
 import { z } from "zod";
 import { DEVELOPMENT_ORIGINS, parseOrigins } from "./cors.js";
+import { envFlag } from "./env-flag.js";
 import { isLegacyJetstreamUrl, jetstreamEndpoint } from "./jetstream-url.js";
 import {
 	burstWindows,
@@ -108,7 +109,7 @@ const boolish = (fallback: boolean) => {
 	return z
 		.string()
 		.optional()
-		.transform((value) => (value === undefined || value === "" ? fallback : value !== "false"));
+		.transform((value) => envFlag(value, fallback));
 };
 
 export const configSchema = z.object({
@@ -353,6 +354,7 @@ export const configSchema = z.object({
 		.or(z.literal("").transform(() => undefined)),
 
 	SENTRY_DSN: optionalString,
+	SENTRY_TRACING: boolish(false),
 	SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.1),
 	METRICS_HOST: z.string().trim().min(1).default("127.0.0.1"),
 	METRICS_PORT: z.coerce.number().int().min(0).max(65535).default(9464),
