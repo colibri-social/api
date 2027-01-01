@@ -1,5 +1,11 @@
 # @colibri-social/embeds
 
+## 0.3.4
+
+### Patch Changes
+
+- 9bbe954: Linked GIFs and images up to 75 MB load in full, and linked media streams through the AppView without being held in memory
+
 ## 0.3.3
 
 ### Patch Changes
