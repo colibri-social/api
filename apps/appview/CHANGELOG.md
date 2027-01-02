@@ -1,5 +1,11 @@
 # @colibri-social/appview
 
+## 2.49.33
+
+### Patch Changes
+
+- d1b48c1: Fixes `colibri-admin db switchover` and `db failback` refusing to start because they counted themselves as a running switchover
+
 ## 2.49.32
 
 ### Patch Changes
