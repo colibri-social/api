@@ -85,6 +85,7 @@ export const toThread = (row: Schema["threads"]["$inferSelect"]): ThreadState =>
 		visibleToMembers: row.visibleToMembers,
 		closedAt: row.closedAt,
 		locked: row.locked,
+		lockedAt: row.lockedAt,
 	};
 };
 

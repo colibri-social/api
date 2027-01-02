@@ -46,6 +46,7 @@ export const thread: Projector<social.colibri.beta.thread.Main> = {
 			visibleToMembers: value.visibleToMembers ? [...value.visibleToMembers] : [],
 			closedAt: value.closedAt ?? null,
 			locked: value.locked ?? false,
+			lockedAt: value.locked ? (value.lockedAt ?? null) : null,
 			lastActivityAt,
 			indexedAt: now,
 		};

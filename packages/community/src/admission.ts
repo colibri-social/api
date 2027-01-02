@@ -1,6 +1,7 @@
 import type { Queryable, Schema } from "@colibri-social/appview-db";
 import type { Admit } from "@colibri-social/projections";
-import { decideSpaceAccess } from "./access.js";
+import { decideSpaceAccess, type SpaceAccessInput } from "./access.js";
+import type { ThreadState } from "./authz.js";
 import { CommunityLoader } from "./loader.js";
 import { loadWriteStates, type WriteStates } from "./write-states.js";
 
@@ -14,6 +15,10 @@ const ownerStates = async (
 	const authz = await loader.authz(community, community);
 
 	return { authz, ...(await loader.spaceStates(space.uri, space.spaceType)) };
+};
+
+const wouldBeAllowedUnlocked = (input: SpaceAccessInput, thread: ThreadState): boolean => {
+	return decideSpaceAccess({ ...input, thread: { ...thread, locked: false } }).authorized;
 };
 
 export const admitCommunityWrites = (tables: Schema): Admit => {
@@ -32,7 +37,7 @@ export const admitCommunityWrites = (tables: Schema): Admit => {
 						spaceType: ref.space.spaceType,
 					});
 
-		const decision = decideSpaceAccess({
+		const input: SpaceAccessInput = {
 			spaceType: ref.space.spaceType,
 			authz,
 			visibility: { profileIsPublic: false },
@@ -41,10 +46,17 @@ export const admitCommunityWrites = (tables: Schema): Admit => {
 			access: "write",
 			collection: ref.collection,
 			attaching: needs.includes("attach"),
-		});
+		};
+
+		const decision = decideSpaceAccess(input);
 
 		if (decision.authorized) return null;
 
-		return { reason: decision.reason, final: decision.final };
+		const lockedAt =
+			thread?.locked && thread.lockedAt && wouldBeAllowedUnlocked(input, thread)
+				? thread.lockedAt
+				: null;
+
+		return { reason: decision.reason, final: decision.final, ...(lockedAt ? { lockedAt } : {}) };
 	};
 };

@@ -260,6 +260,7 @@ const carryThread = async (
 			visibleToMembers: row.visibleToMembers,
 			closedAt: row.closedAt,
 			locked: row.locked,
+			lockedAt: row.lockedAt,
 			bridged: await storedBridged(ctx, row),
 		}),
 	});
