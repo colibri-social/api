@@ -537,12 +537,13 @@ const failback = async (
 		return refused(order, "this main node has no Postgres to hand over");
 	}
 
+	if (busyWith) {
+		return refused(order, `a ${busyWith} is running. Try again when it's done`);
+	}
+
 	const { run } = deps.failback;
 	const target = order.node === "" ? undefined : order.node;
-
-	const result = busyWith
-		? await run(target, order.force ?? false)
-		: await exclusive("switchover", () => run(target, order.force ?? false));
+	const result = await exclusive("switchover", () => run(target, order.force ?? false));
 
 	return result.ok ? done(order, result.message) : refused(order, result.message);
 };

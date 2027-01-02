@@ -252,7 +252,7 @@ export const runFailback = async (
 		return { ok: false, message: "this node's Postgres isn't the primary" };
 	}
 
-	const plan = await checkSwitchover(deps, targetId);
+	const plan = await checkSwitchover({ ...deps, busy: () => null }, targetId);
 	const blockers = blocking(plan.checks, options.force ?? false);
 	const target = plan.nodes.find((node) => node.id === plan.target);
 

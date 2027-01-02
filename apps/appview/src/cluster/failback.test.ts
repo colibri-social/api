@@ -136,6 +136,13 @@ describe("runFailback", () => {
 		expect(result.message).toMatch(/eu-2's DATABASE_URL lists fsn-1/);
 	});
 
+	it("ignores the switchover lock its own order holds", async () => {
+		const locked = { ...deps(primary), busy: () => "switchover" };
+
+		await expect(runFailback(locked, "hel-1")).rejects.toThrow();
+		expect(locked.rollouts.pauseRollout).toHaveBeenCalledTimes(1);
+	});
+
 	it("pauses rollouts for the move and resumes them when it fails", async () => {
 		const failing = deps(primary);
 
@@ -151,5 +158,16 @@ describe("checkSwitchover", () => {
 
 		expect(plan.target).toBe("hel-1");
 		expect(plan.checks.every((check) => check.ok)).toBe(true);
+	});
+
+	it("fails while a backup runs", async () => {
+		const plan = await checkSwitchover({ ...deps(primary), busy: () => "backup" }, "hel-1");
+
+		expect(plan.checks.filter((check) => !check.ok)).toEqual([
+			expect.objectContaining({
+				required: true,
+				detail: "A backup is running. Wait for it",
+			}),
+		]);
 	});
 });

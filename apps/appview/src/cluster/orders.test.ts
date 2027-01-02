@@ -552,6 +552,36 @@ describe("Ansible orders", () => {
 		expect(clusterBusy()).toBeNull();
 	});
 
+	it("refuses a second switchover while one is in flight", async () => {
+		let finish = () => {};
+
+		const run = vi.fn(async () => {
+			await new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+
+			return { ok: true, message: "done" };
+		});
+
+		const failbackDeps = { ...deps, failback: { run, check: vi.fn() } };
+		const first = handleOrder(failbackDeps, { kind: "failback", id: "f5", node: "hel-1" });
+
+		await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+
+		const secondOrder = handleOrder(failbackDeps, { kind: "failback", id: "f6", node: "hel-1" });
+
+		await vi.waitFor(() => expect(clusterBusy()).toBe("switchover"));
+		finish();
+
+		const second = await secondOrder;
+
+		expect(second.ok).toBe(false);
+		expect(second.message).toMatch(/a switchover is running/);
+		expect(run).toHaveBeenCalledTimes(1);
+		expect((await first).ok).toBe(true);
+		expect(clusterBusy()).toBeNull();
+	});
+
 	it("refuses to remove a node that still runs", async () => {
 		const { deps: ansibleDeps, run } = withAnsible();
 
